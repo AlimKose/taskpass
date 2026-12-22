@@ -18,6 +18,14 @@ const botTurn: Atom<boolean> = atom({ plugin: 'taskpass', key: 'botTurn' } as co
 // the ring on the row: it swings from a turn end or a wait the person is needed for until a press on its ×, the person's next
 // prompt or a tool that runs after that wait; taskpass's own turns raise none
 const ringing: Atom<boolean> = atom({ plugin: 'taskpass', key: 'ringing' } as const, false)
+// a prompt came since the last turn end that is no report of a background task: someone waits for this turn's answer. True until the
+// first turn end, so a restart in mid-turn costs no sound
+const owed: Atom<boolean> = atom({ plugin: 'taskpass', key: 'owed' } as const, true)
+export async function owe($: any): Promise<void> {
+  await update($, owed, () => true)
+}
+// the task types of a Stop's background_tasks that report back when they end and always do end; a shell can be a server
+const REPORTING = new Set(['subagent', 'workflow'])
 const lastBeep: Atom<number> = atom({ plugin: 'taskpass', key: 'lastBeep' } as const, 0)
 const BEEP_GAP_MS = 1_500
 // the last tone could not be played: the Sound pane says so until one plays
@@ -119,10 +127,17 @@ export function playTone($: any, tone: Tone, vol: number = VOL_MAX): void {
 }
 
 // the turn-end sound, where the global Stop and Notification beeps play today; every failure is silent, never a stopped hook
-export async function turnSound($: any, why: 'stop' | 'notify'): Promise<void> {
+// A turn that only took in a subagent's report, while others still work and nothing is asked, is no end the person waits for: it
+// plays nothing and leaves the ring as it was. The last report plays
+export async function turnSound($: any, why: 'stop' | 'notify', tasks: unknown = null, asks = false): Promise<void> {
   try {
     const bot = await read($, botTurn)
-    if (why === 'stop') await update($, botTurn, () => false)
+    if (why === 'stop') {
+      await update($, botTurn, () => false)
+      const waited = await read($, owed)
+      await update($, owed, () => false)
+      if (!waited && !asks && Array.isArray(tasks) && tasks.some(t => REPORTING.has(t?.type))) return
+    }
     await update($, ringing, () => why === 'notify' || !bot)
     if ((await notWindows($)) !== null) return
     const c = await loadSound($)

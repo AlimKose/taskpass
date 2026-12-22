@@ -35,6 +35,7 @@ All notable changes to this project are listed here. The format follows
 - The row stands in groups: the figures, a box with the mode and the threshold, a box with Auto and all its settings, then the buttons.
   In VS Code the boxes have a frame, and the Auto box is blue while Auto is on.
 - **Tasks** is always on the row while taskpass is on: `Tasks -` in a chat with no plan file, red when Auto cannot read the plan.
+- The threshold is 300k conversation tokens by default, 250k before. A value you clicked stays.
 - `h` is a plain figure. **Save handoff** takes its place past the threshold when the saved block is older than the last commit.
 - The Tasks window shows the plan's heading, a progress bar, the current step, what comes next and what waits. Done steps and findings are
   closed until you click them.
@@ -60,6 +61,8 @@ All notable changes to this project are listed here. The format follows
   such jobs are over with the command. `wait` with operands, `nohup`, `setsid` and `disown` still open one.
 - A chat that wrote its plan file with a shell command or a script was not bound to it: no Tasks, no Auto, and its handoff was not saved.
   Now it is, when its command names the file and only that plan changed.
+- With several subagents at work, each one that reported back played the turn-end sound and raised the ring. Now only the last one does, or
+  one after which Claude asks you something.
 - A plan named at the end of a sentence (`.task/login-page.md.`) is read as named.
 - A next-step line under a question no longer hides the question from Auto.
 - The plain block after a commit no longer looks at a setting that is not stored any more. A chat set to Off gets the block, as

@@ -7,10 +7,10 @@ import { MAX_GONE_CHARS } from './gone.ts'
 import { ARCHIVE_NAME, count, isUint, normPath, SAFE_FILE, samePath } from './text.ts'
 
 // renew: a new chat by default, so the old chat stays open to review; Clear is the person's pick
-export const DEFAULTS: BandSettings = { mode: 'off', threshold: 250_000, renew: 'tab' }
+export const DEFAULTS: BandSettings = { mode: 'off', threshold: 300_000, renew: 'tab' }
 // this chat's mode and threshold: a click writes chatSettings:<session id> and project:<cwd>, so a running chat keeps its own
 // value while the next chat in that folder starts from the last click. Read order: the chat's key, the project's key, then
-// DEFAULTS (a project nobody clicked in: off, 250k). The store's old global `settings` key is deleted at load. In $.store for
+// DEFAULTS (a project nobody clicked in: off, 300k). The store's old global `settings` key is deleted at load. In $.store for
 // the same reason as the bond: VS Code restarts the engine mid-chat
 const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
 export const chatKey = (session: string) => `chatSettings:${session}`

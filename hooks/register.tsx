@@ -75,7 +75,7 @@ import { boundFile, homeDir, measure, setHome } from '../src/place.ts'
 import { patchFont } from '../src/platform.ts'
 import { detaches, NOTE_ID, MAX_RUNNING, setRunning, taskRow, trackRun } from '../src/running.ts'
 import { loadSettings } from '../src/settings.ts'
-import { turnSound } from '../src/sound.ts'
+import { owe, turnSound } from '../src/sound.ts'
 import { AUTO_DEFAULTS, DEFAULTS, detachedKey, MAX_GOAL_ARGS, takeCarry } from '../src/store.ts'
 import { drawPlans } from '../src/plans-pane.tsx'
 import { drawContext, drawHelp, drawRow, drawSound, drawTasks } from '../src/ui.tsx'
@@ -159,6 +159,7 @@ export const register: Register = (on, options) => {
       if (id !== undefined) void setRunning($, rows => rows.filter(x => x.id !== id)).catch(() => {})
       return next(e)
     }
+    void owe($).catch(() => {})
     void update($, asked, () => false)
     void update($, asks, () => [])
     void update($, lastSeen, () => null)
@@ -217,7 +218,7 @@ export const register: Register = (on, options) => {
       const block = turnBlock(e.last_assistant_message)
       if (block !== null) await saveBlock($, block)
     } catch {}
-    await turnSound($, 'stop')
+    await turnSound($, 'stop', e.background_tasks, await read($, asked).catch(() => true))
     return next(e)
   })
 

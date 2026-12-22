@@ -168,7 +168,7 @@ Set on the row, for each chat; the next chat in the same folder starts from your
 - **Mode.** `Off`, the default: no plan rule, no notes, no Auto, and none of the buttons that act. taskpass still keeps the
   chat's record: its plan file, its title and the handoff block. `On`: Claude is told to plan work of more than one step in a
   file, and the buttons are there.
-- **Threshold.** 250k by default.
+- **Threshold.** 300k by default.
 - **New tab / Clear.** New tab by default.
 
 Set with `/plugin configure taskpass@taskpass`:
