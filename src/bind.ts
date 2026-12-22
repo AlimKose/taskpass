@@ -232,6 +232,14 @@ export async function bindWritten($: any, command: string): Promise<void> {
 // the plan a chat writes is its file: an unbound chat takes the first .task file its own Edit or Write names, in this
 // folder's .task and nowhere else. No token is spent: the bond is taskpass's, the model is told nothing
 const TASK_PATH = /^(.*[\\/]\.task)[\\/]([^\\/]+\.md)$/
+// the plan file of this project a path names, or null: no archive, no other folder
+export async function planAt($: any, p: unknown): Promise<{ dir: string; file: string } | null> {
+  const m = typeof p === 'string' ? TASK_PATH.exec(p) : null
+  const file = m?.[2]
+  if (!m || file === undefined || !SAFE_FILE.test(file) || ARCHIVE_NAME.test(file)) return null
+  const dir = await findTaskDir($)
+  return dir !== null && samePath(dir, m[1] ?? '') ? { dir, file } : null
+}
 export async function bindEdited($: any, p: string): Promise<void> {
   try {
     const m = TASK_PATH.exec(p)

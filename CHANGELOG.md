@@ -10,6 +10,8 @@ All notable changes to this project are listed here. The format follows
 - Option `person_mark`, by default `❓`: the sign of a question only the person can answer. Accept never takes it, whatever its tag.
 - With taskpass on, a chat with no plan is told once to write work of more than one step as a plan file Auto can run. The rules for
   the plan's form and order, both question signs, a suggestion with each question and the next-step line are in the system prompt.
+- A chat's plan file that lists its work with no `- [ ]` box: Claude is told the form once per file, right after writing it, and with Auto on
+  the row says that this is why nothing is sent.
 
 ### Changed
 

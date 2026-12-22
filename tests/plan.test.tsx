@@ -185,8 +185,9 @@ test('a file that lists work with no "- [ ]" box is a loose plan; one Auto can r
   for (const [name, text] of NOT_LOOSE) expect([name, readSteps('p.md', text)?.loose]).toEqual([name, undefined])
 })
 
-// the notes one Write of .task/<name> gives the model, the file on disk after it
+// the notes one Write of .task/<name> gives a chat with no plan yet, the file on disk after it
 const wrote = async ($: any, w: World, name: string, text: string, more: object = {}, folder = 'C:/repo/.task'): Promise<string[]> => {
+  delete w.store['bond:s1']
   w.tool = () => {
     w.files![name] = text
     return { result: {} }
@@ -226,6 +227,19 @@ test('no note for a plan Auto can read or a file that lists no work, and a later
   await start($, w)
   for (const [i, [name, text]] of NOT_LOOSE.entries()) expect([name, await wrote($, w, `p${i}.md`, text)]).toEqual([name, []])
   expect((await wrote($, w, 'p0.md', LOOSE[0]![1])).length).toBe(1)
+})
+
+// reports, briefs and proposals live in .task too, most of them with lists and no box: only the file Auto would run counts
+test("a chat with a plan writes another file with a list: no note, that file is not this chat's plan", async ($, on) => {
+  const w = runWorld({ files: { 'w.md': ['# w', '- [ ] 1. a'].join(nl) } })
+  engine(on, w)
+  await start($, w)
+  w.tool = () => {
+    w.files!['report.md'] = LOOSE[2]![1]
+    return { result: {} }
+  }
+  expect(((await write($, 'C:/repo/.task/report.md')) as any).context).toBe(undefined)
+  expect((w.store['bond:s1'] as { file: string }).file).toBe('w.md')
 })
 
 test('no note with the mode Off, for a subagent, an archive, another folder, a link, a file too big or a call that wrote nothing', async ($, on) => {

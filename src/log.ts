@@ -25,6 +25,7 @@ const HOLD: Record<Hold, string> = {
   cron: 'held: a /loop or wake-up of this chat sends its own prompts',
   onhold: 'on hold: every open step is marked (on hold: <reason>)',
   order: 'held: the plan\'s Order line and its box order disagree',
+  noplan: 'held: the plan file has no `- [ ]` step; ask Claude to write its steps as boxes',
   window: "held: VS Code could open the new tab in another window whose number starts with this one's; close and reopen this window",
   driver: 'held: another chat drives this plan; this chat sends nothing and saves no block',
 }

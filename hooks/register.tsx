@@ -67,7 +67,7 @@ import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
 import { actAuto, focusNote, resetRun, takeHandover, untaken } from '../src/auto.ts'
 import { bindNamed, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
 import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
-import { blockSection, isOver, keepSeen, midNote, modeNote, overNote, saveBlock } from '../src/handoff.ts'
+import { blockSection, isOver, keepSeen, midNote, modeNote, overNote, planNote, saveBlock } from '../src/handoff.ts'
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
 import { boundFile, homeDir, measure, setHome } from '../src/place.ts'
 import { patchFont } from '../src/platform.ts'
@@ -179,8 +179,8 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined || ran?.deny !== undefined) return ran
     // a tool ran after a wait: the person answered it
     if (await read($, ringing)) await update($, ringing, () => false)
-    const note = await midNote($)
-    return note === null ? ran : { ...ran, context: [...(ran?.context ?? []), note] }
+    const notes = [await planNote($, e), await midNote($)].filter((n): n is string => n !== null)
+    return notes.length === 0 ? ran : { ...ran, context: [...(ran?.context ?? []), ...notes] }
   })
 
   // a turn's end: no tool of the main loop is left, the engine's own list replaces ours and the answer says whether it asked

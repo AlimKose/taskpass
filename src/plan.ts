@@ -118,21 +118,29 @@ function lineKinds(lines: string[]): LineKind[] {
 }
 const indentOf = (line: string) => (/^[ \t]*/.exec(line)?.[0] ?? '').replace(/\t/g, '    ').length
 
+// work written in a form Auto does not read: list items of any kind, and headings that number a step ("## Step 1: a", "### 2. b").
+// Fewer than LOOSE_MIN {2..} of them is a note, not a plan
+const LOOSE_MIN = 2
+const STEP_HEAD = new RegExp(`^#{1,6}[ \\t]{1,4}(?:(?:${STEP}|phase|stage|task)[ \\t]{1,4})?\\d{1,3}(?:[.):]|[ \\t]|$)`, 'iu')
+
 type PlanBox = { at: number; indent: number; open: boolean; text: string }
 // the boxes of a plan outside fences, headings and handoff blocks: steps apart from the boxes of a Findings section
-export function scanPlan(text: string): { lines: string[]; boxes: PlanBox[]; found: PlanBox[] } {
+// listed = the lines outside a Findings section that list work, boxes or not
+export function scanPlan(text: string): { lines: string[]; boxes: PlanBox[]; found: PlanBox[]; listed: number } {
   const lines = text.split(/\r?\n/)
   const kinds = lineKinds(lines)
   const boxes: PlanBox[] = []
   const found: PlanBox[] = []
+  let listed = 0
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? ''
     const k = kinds[i] as LineKind
+    if (!k.fenced && !k.quoted && !k.finding && (k.heading ? STEP_HEAD : LIST_ITEM).test(line)) listed++
     if (k.fenced || k.heading || k.quoted) continue
     const m = STEP_BOX.exec(line)
     if (m) (k.finding ? found : boxes).push({ at: i, indent: indentOf(line), open: m[2] === ' ', text: m[3] ?? '' })
   }
-  return { lines, boxes, found }
+  return { lines, boxes, found, listed }
 }
 // a box's text with its wrapped lines, joined by one space
 function wholeOf(lines: string[], b: PlanBox): string {
@@ -150,7 +158,7 @@ const outermost = (bs: PlanBox[]) => {
 }
 
 // the box Auto works next, what is on hold before the plan's end, and the open sub-boxes: box order is run order
-function walk({ lines, boxes, found }: ReturnType<typeof scanPlan>): { first: PlanBox | undefined; holds: string[]; subOpen: number } {
+function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines' | 'boxes' | 'found'>): { first: PlanBox | undefined; holds: string[]; subOpen: number } {
   const top = boxes.reduce((min, b) => Math.min(min, b.indent), Infinity)
   const fouter = outermost(found)
   // an open box with sub-boxes is a container: its work is its first open, unheld sub-box (depth first), it is held when every
@@ -270,7 +278,9 @@ export function readSteps(file: string, text: string): Steps | null {
   // box order = run order: an order line that names another order is a file error, Auto sends nothing until it is fixed
   const drift = orderDrift(text)
   const off = drift !== null ? { orderDrift: drift } : {}
-  if (first === undefined) return { open, done: steps.length - open, next: null, ...held, ...sub, ...off, ...fnd }
+  // no box anywhere, and yet a list of work: a plan Auto cannot read
+  const loose = boxes.length === 0 && found.length === 0 && scan.listed >= LOOSE_MIN ? { loose: true as const } : {}
+  if (first === undefined) return { open, done: steps.length - open, next: null, ...held, ...sub, ...off, ...loose, ...fnd }
   const parts = [first.text]
   for (let i = first.at + 1; i < lines.length; i++) {
     const line = lines[i] ?? ''

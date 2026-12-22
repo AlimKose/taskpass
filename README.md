@@ -124,6 +124,7 @@ It **waits** and says why on the row when:
 - the handoff block is old, or another chat drives the same plan,
 - there are uncommitted files it cannot tell apart from another chat's,
 - every open step ends in `(on hold: <reason>)`,
+- the plan file lists its work with no `- [ ]` box; Claude is told the form once, right after it writes such a file,
 - the last fresh chat started less than 10 minutes ago.
 
 These checks lower the risk; they do not replace your permission settings. The tags come from the model, which can tag a

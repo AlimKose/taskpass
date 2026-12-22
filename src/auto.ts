@@ -294,7 +294,8 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
     if ((steps.held ?? 0) > 0) return 'onhold'
     // the last box closed: a file that never had one is no plan and nothing stops
     if (steps.done > 0) await stopRun($, key, run, 'done')
-    return null
+    // a list of work with no box looks like a plan and is none; past the threshold a renewal decides by itself
+    return steps.loose === true && r.msg !== null && r.msg < s.threshold ? 'noplan' : null
   }
   if (r.msg === null || !Number.isFinite(r.msg) || r.msg >= s.threshold) return null
   // I1: Auto sends only to the plan's driver; past the threshold handOver decides, and may have freed the lease just now

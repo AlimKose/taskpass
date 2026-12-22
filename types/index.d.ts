@@ -3,7 +3,7 @@ export type TaskItem = { done: boolean; text: string; hold?: string; depth?: 1 }
 
 /** a plan's steps: the outermost boxes outside fences and handoff blocks; next = the first open one not on hold, one line. held = open boxes whose line ends in (on hold: <reason>), hold = the first one's reason; both only when held > 0 */
 /** orderDrift: "<a> before <b>" when an Order line of the plan disagrees with the open boxes' file order (src/plan-order.mjs) */
-export type Steps = { open: number; done: number; next: string | null; held?: number; hold?: string; subOpen?: number; orderDrift?: string; findings?: { open: number; total: number; items: TaskItem[] } }
+export type Steps = { open: number; done: number; next: string | null; held?: number; hold?: string; subOpen?: number; orderDrift?: string; loose?: true; findings?: { open: number; total: number; items: TaskItem[] } }
 
 /** the runner's counters for one plan file, in $.store under run:<task dir>#<file>, so a /clear keeps them; only a person's prompt or their press of Auto deletes them. sent = continues taskpass sent since, same = turn ends in a row with the open count unchanged, open = the count at the last turn end, why = what stopped the run */
 export type Run = { sent: number; same: number; open: number | null; why: 'done' | 'stuck' | 'cap' | 'idle' | null }
@@ -70,7 +70,7 @@ export type Touched = { paths: string[]; full: boolean; at: number; why?: FullWh
 export type FullWhy = { cause: 'error' | 'exit' | 'truncated' | 'cap'; where: 'bash' | 'hold'; chars?: number; exit?: number; ms?: number; n?: number }
 
 /** what holds an Auto run that has a next step, at the last turn end or press of Auto; a running job is not one, the gear shows it */
-export type Hold = 'question' | 'person' | 'prod' | 'block' | 'cooldown' | 'surface' | 'platform' | 'unknown' | 'cron' | 'onhold' | 'order' | 'window' | 'driver'
+export type Hold = 'question' | 'person' | 'prod' | 'block' | 'cooldown' | 'surface' | 'platform' | 'unknown' | 'cron' | 'onhold' | 'order' | 'noplan' | 'window' | 'driver'
 
 /** [oto]: at the threshold open a fresh chat and submit by itself. One per handoff file, in $.store under autoChat:<folder>#<file>. max = opens per UTC day under that key, used = today's, lastAt = the last open; accept = the person ticked [Accept]: a question answer tagged reversible throughout is accepted by taskpass */
 export type AutoChat = { on: boolean; max: number; day: string; used: number; lastAt: number; accept?: true }
@@ -128,6 +128,6 @@ export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold
 
 declare module 'claude-code' {
   interface PluginState {
-    'taskpass': { reading: Reading | null; settings: BandSettings; autoChat: AutoChat; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; asks: string[]; context: CtxView | null; midTold: string | null; modeTold: { id: string; on: boolean } | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; lastBeep: number; os: string | null; soundFail: boolean }
+    'taskpass': { reading: Reading | null; settings: BandSettings; autoChat: AutoChat; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; asks: string[]; context: CtxView | null; midTold: string | null; modeTold: { id: string; on: boolean } | null; planTold: { id: string; files: string[] } | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; lastBeep: number; os: string | null; soundFail: boolean }
   }
 }

@@ -3,9 +3,9 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { BandSettings, Seen } from '../types'
-import { bind, claimLease, drivenByOther, noCas } from './bind.ts'
+import { bind, claimLease, drivenByOther, noCas, planAt } from './bind.ts'
 import { lastTurnAnswer, saneSeen, seenOf } from './block.ts'
-import { boundFile, findTaskDir } from './place.ts'
+import { boundBlock, boundFile, findTaskDir } from './place.ts'
 import { atOf, DEFAULTS, prune, seenKey } from './store.ts'
 import { oneLine, SAFE_FILE, shQuote } from './text.ts'
 
@@ -152,6 +152,36 @@ export async function midNote($: any): Promise<string | null> {
     if (!first) return null
     const file = await boundFile($)
     return midText(String($.plugin.root), file !== null && SAFE_FILE.test(file) ? file : null)
+  } catch {
+    return null
+  }
+}
+
+// a plan the chat just wrote that lists its work with no "- [ ]" box is one Auto cannot run: the model hears the form on that
+// tool result, once per file and session. Read from disk after the write, never from the call's text; a .task path alone costs
+// the one stat and read. A write through Bash is not seen here: the row's reason covers it
+const planTold: Atom<{ id: string; files: string[] } | null> = atom({ plugin: 'taskpass', key: 'planTold' } as const, null)
+const MAX_PLAN_TOLD = 50
+const looseText = (file: string) =>
+  `taskpass: .task/${file} lists work but has no \`- [ ]\` box, so taskpass reads no step in it and Auto cannot run it. If it is a plan, write each step now as its own outermost box, \`- [ ] 1. <step>\`, under \`## Steps\` in run order. If it is not a plan, leave it as it is.`
+export async function planNote($: any, e: any): Promise<string | null> {
+  try {
+    if ((e.tool !== 'Edit' && e.tool !== 'Write') || (await read($, settings)).mode === 'off') return null
+    const at = await planAt($, e.file_path)
+    // only the file Auto would run here: .task holds reports and briefs too, most with lists and no box
+    if (at === null || (await boundFile($)) !== at.file) return null
+    const id: string = await $.session.id()
+    const told = await read($, planTold)
+    if (told?.id === id && told.files.includes(at.file)) return null
+    if ((await boundBlock($, at.dir, at.file))?.steps?.loose !== true) return null
+    // two calls of one step end together: the claim is the atom's own update
+    let first = false
+    await update($, planTold, (v: { id: string; files: string[] } | null) => {
+      const files = v?.id === id ? v.files : []
+      first = !files.includes(at.file)
+      return first ? { id, files: [...files, at.file].slice(-MAX_PLAN_TOLD) } : v
+    })
+    return first ? looseText(at.file) : null
   } catch {
     return null
   }
