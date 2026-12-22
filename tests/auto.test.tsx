@@ -1,7 +1,8 @@
 // Auto: the next step after a turn, the holds, the limits, the accept and the record of each decision.
 import { expect, test } from 'claude-code/testing'
 import { focusText } from '../src/auto.ts'
-import { OLD_DOC_RUN } from '../src/legacy.mjs'
+import { OLD_DOC_READS, OLD_DOC_RUN, OLD_DOC_RUNS } from '../src/legacy.mjs'
+import { namesProd } from '../src/send.ts'
 import { autoLastText, saneAutoLog } from '../src/log.ts'
 import { ASK, AUTO, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world } from './world.ts'
 import type { World } from './world.ts'
@@ -1020,6 +1021,42 @@ test('a prod word outside the document name, a script, a remote path or a docume
     expect([next, await stepSent($, w, 'w.md', next)]).toEqual([next, []])
   for (const next of ['deploy per .task/prod-batch-prep.md', 'the last part of prod-batch-prep.md goes to prod', 'run scripts/prod-batch-prep.md'])
     expect([next, await stepSent($, w, PROD_FILE, next)]).toEqual([next, []])
+})
+
+// a prod document counts unless the step plainly reads or edits it: a step in doubt waits
+test('a prod document waits whatever words carry it out, and with no word at all; one that is read or edited goes', () => {
+  const doc = 'docs/prod-cutover.md'
+  const wait = [
+    doc,
+    `Carry out ${doc}`,
+    `Do the steps in ${doc}`,
+    'Go through docs/deploy.md and do each step',
+    'Read docs/deploy.md and do each step',
+    `Read ${doc}, then carry it out`,
+    'Complete docs/deploy-checklist.md',
+    'Execute every step of docs/deploy.md',
+    'Follow each step in docs/deploy.md',
+    'Follow the checklist in docs/deploy.md',
+    'Run through docs/deploy.md',
+    `Start ${doc}`,
+    `Work through ${doc}`,
+    'Use docs/deploy.md to ship v2',
+    'Following docs/deploy.md, ship the release',
+    'Ship the release (runbook: docs/deploy.md)',
+    `${doc} steps 1-4: run them`,
+    `Carry out the update in ${doc}`,
+    ...OLD_DOC_RUNS.map(x => `${doc}${x}`),
+  ]
+  expect(wait.filter(x => !namesProd(x, 'w.md'))).toEqual([])
+  const go = [
+    'Read docs/prod-pending.md and list gaps',
+    'Run the tests, then update docs/deployment.md',
+    '3. Write docs/deploy.md. Check: npm test passes',
+    'Read docs/prod-notes.md, then run the tests',
+    'grep -n "run it" docs/prod-notes.md',
+    ...OLD_DOC_READS.map(x => `docs/prod-pending.md${x}`),
+  ]
+  expect(go.filter(x => namesProd(x, 'w.md'))).toEqual([])
 })
 
 test('the Next of the answer is one line of at most 300 characters, control characters out', async ($, on) => {
