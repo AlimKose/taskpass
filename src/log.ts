@@ -1,0 +1,98 @@
+// Why Auto went on or held: the reasons, their text on the row, and the record kept per chat.
+import { atom, update } from 'claude-code'
+import type { Atom } from 'claude-code'
+
+import type { AutoError, AutoLog, FullWhy, Hold, Steps } from '../types'
+import { MAX_TOUCHED, saneWhy } from './own.ts'
+import { saneBusy } from './running.ts'
+import { autoLogKey, RUN_MAX_SAME, RUN_MAX_SENT } from './store.ts'
+import { age } from './text.ts'
+
+// the last Auto decision of this chat, for the hover row; the whole record is in autoLog:<sid>
+const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
+export const OTO_COOLDOWN_MS = 10 * 60_000
+export const RUN_WHY = { done: 'the plan has no open step left', stuck: `no step closed in ${RUN_MAX_SAME} turns`, cap: `${RUN_MAX_SENT} steps sent with no prompt of yours`, idle: 'the step sent last changed nothing' } as const
+// a run with a step left that nothing moves is never silent: the hover row names the hold and one toast says it when it changes
+const HOLD: Record<Hold, string> = {
+  question: 'waiting for you: a question',
+  person: 'waiting for you: a question that needs your account, device, browser or eyes',
+  prod: 'waiting for you: the next step names prod',
+  block: 'held: the handoff block is old, or names an open question or no Next',
+  cooldown: `held: a renewal ran less than ${OTO_COOLDOWN_MS / 60_000} min ago`,
+  surface: 'held: a renewal needs VS Code',
+  platform: 'held: a new tab opens by itself on Windows only; pick Clear on the row',
+  unknown: "held: uncommitted files it cannot tell from other chats'",
+  cron: 'held: a /loop or wake-up of this chat sends its own prompts',
+  onhold: 'on hold: every open step is marked (on hold: <reason>)',
+  order: 'held: the plan\'s Order line and its box order disagree',
+  window: "held: VS Code could open the new tab in another window whose number starts with this one's; close and reopen this window",
+  driver: 'held: another chat drives this plan; this chat sends nothing and saves no block',
+}
+// the hold line with what the plan says: an all-held plan names its first reason
+export const holdText = (h: Hold, steps: Steps | null) =>
+  h === 'onhold' && steps?.hold !== undefined ? `on hold: ${steps.hold}` : h === 'order' && steps?.orderDrift !== undefined ? `held: the Order line and the boxes disagree (${steps.orderDrift}), move the box` : HOLD[h]
+
+// every Auto decision past the threshold, and each later failure of its renewal, lands in autoLog:<sid>, newest last, at most
+// MAX_AUTO_LOG entries: a toast is gone once nobody looked. Only fixed words and two numbers: no prompt text, no path
+const MAX_AUTO_LOG = 20
+const AUTO_ERRORS: readonly AutoError[] = ['running', 'daily-limit', 'total-limit', 'no-window', 'tab-failed', 'clear-refused', 'untaken']
+const AUTO_ROUTES = new Set(['clear', 'tab', 'none'])
+const saneLogEntry = (v: any): AutoLog | null => {
+  if (v === null || typeof v !== 'object' || !Number.isFinite(v.at) || !AUTO_ROUTES.has(v.route)) return null
+  const msg = Number.isFinite(v.msg) && v.msg >= 0 ? (v.msg as number) : null
+  const threshold = Number.isFinite(v.threshold) && v.threshold >= 0 ? (v.threshold as number) : 0
+  const hold = typeof v.hold === 'string' && Object.hasOwn(HOLD, v.hold) ? (v.hold as Hold) : undefined
+  const error = AUTO_ERRORS.includes(v.error) ? (v.error as AutoError) : undefined
+  const why = hold === 'unknown' ? saneWhy(v.why) : null
+  const busy = error === 'running' ? saneBusy(v.busy) : null
+  return { at: v.at, route: v.route, ...(hold ? { hold } : {}), ...(why !== null ? { why } : {}), ...(error ? { error } : {}), ...(busy !== null ? { busy } : {}), msg, threshold }
+}
+export const saneAutoLog = (v: any): AutoLog[] =>
+  Array.isArray(v) ? v.slice(-MAX_AUTO_LOG).map(saneLogEntry).filter((x): x is AutoLog => x !== null) : []
+let logQueue: Promise<void> = Promise.resolve()
+export function logAuto($: any, sid: string, e: Omit<AutoLog, 'at'> & { at?: number }): Promise<void> {
+  logQueue = logQueue.then(async () => {
+    const at: number = e.at ?? (await $.clock.now())
+    const entry = saneLogEntry({ ...e, at })
+    if (entry === null) return
+    const key = autoLogKey(sid)
+    const all = [...saneAutoLog(await $.store.get(key).catch(() => null)), entry].slice(-MAX_AUTO_LOG)
+    await $.store.set(key, all)
+    if (sid === (await $.session.id())) await update($, autoLast, () => entry)
+  }).catch(() => {})
+  return logQueue
+}
+const AUTO_ERROR_TEXT: Record<AutoError, string> = {
+  running: 'held, a call or subagent ran',
+  'daily-limit': 'stopped at the daily limit',
+  'total-limit': 'stopped at the limit over all projects',
+  'no-window': 'no new tab, the VS Code window was not found',
+  'tab-failed': 'the new tab did not open',
+  'clear-refused': '/clear was refused',
+  untaken: 'the next chat did not take the hand-over',
+}
+function whyText(w: FullWhy): string {
+  const what =
+    w.cause === 'cap'
+      ? `more than ${MAX_TOUCHED} changed paths`
+      : w.cause === 'truncated'
+        ? `git status came back cut at ${w.chars ?? '?'} characters`
+        : w.cause === 'exit'
+          ? `git status exited ${w.exit ?? '?'}`
+          : `git status failed after ${w.ms ?? '?'} ms`
+  return `${what}, ${w.where === 'bash' ? 'around a Bash call' : 'at the turn end'}`
+}
+export function autoLastText(e: AutoLog | null, now: number): string | null {
+  if (e === null) return null
+  const what =
+    e.error === 'clear-refused'
+      ? `${AUTO_ERROR_TEXT['clear-refused']}, ${e.route === 'tab' ? 'a new tab took it' : 'no new tab'}`
+      : e.error !== undefined
+        ? AUTO_ERROR_TEXT[e.error] + (e.busy !== undefined ? ` (${e.busy.agents} subagents, ${e.busy.waiting} of them waiting; ${e.busy.calls} calls)` : '')
+        : e.hold !== undefined
+          ? HOLD[e.hold] + (e.why !== undefined ? ` (${whyText(e.why)})` : '')
+          : e.route === 'clear'
+            ? 'cleared this chat'
+            : 'opened a new tab'
+  return `last renewal ${age(now - e.at)} ago: ${what}`
+}

@@ -1,0 +1,228 @@
+// A .task file's plan: its "- [ ]" boxes, holds, findings and the rows the Tasks pane shows. Pure text in, values out.
+import type { Steps, TaskItem } from '../types'
+import { FINDINGS, HEAD } from './legacy.mjs'
+import { orderDrift } from './plan-order.mjs'
+import { ARCHIVE_NAME, cutWords, plain, SAFE_FILE } from './text.ts'
+
+const MAX_TASKS = 40
+export const MAX_TASK_CHARS = 120
+
+// the pane's rows. Steps = the outermost boxes readSteps counts: open ones in full (wrapped lines joined, up to MAX_STEP_CHARS)
+// with their open sub-boxes under them, held ones carry the reason, done ones after. Findings apart, open first. MAX_TASKS rows
+// over both: open steps, then open findings, then the newest done steps, then done findings; file order stays inside each part;
+// hidden = step rows left out.
+export function paneList(text: string): { steps: TaskItem[]; findings: TaskItem[]; hidden: number; done: number; total: number } {
+  const { lines, boxes, found } = scanPlan(text)
+  const outer = outermost(boxes)
+  const top = outer[0]?.indent ?? 0
+  const row = (b: PlanBox, depth: 0 | 1): TaskItem => {
+    const all = wholeOf(lines, b)
+    const own = b.open ? holdOf(b.text) : null
+    const hold = own ?? (b.open ? holdOf(all) : null)
+    // the marker leaves the shown text: off the first line when it ends there, else off the end of the whole box
+    const bare = own !== null ? b.text.replace(ON_HOLD, '') + all.slice(b.text.length) : hold !== null ? all.replace(ON_HOLD, '') : all
+    const shown = cutWords(plain(bare), b.open ? MAX_STEP_CHARS : MAX_TASK_CHARS)
+    return { done: !b.open, text: shown, ...(hold !== null ? { hold } : {}), ...(depth === 1 ? { depth: 1 as const } : {}) }
+  }
+  const open: TaskItem[] = []
+  const done: TaskItem[] = []
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i] as PlanBox
+    if (b.indent !== top) continue
+    if (!b.open) {
+      done.push(row(b, 0))
+      continue
+    }
+    open.push(row(b, 0))
+    for (let j = i + 1; j < boxes.length && (boxes[j] as PlanBox).indent > top; j++) if ((boxes[j] as PlanBox).open) open.push(row(boxes[j] as PlanBox, 1))
+  }
+  const fouter = outermost(found).map(b => row(b, 0))
+  const fopen = fouter.filter(x => !x.done)
+  const fdone = fouter.filter(x => x.done)
+  let room = MAX_TASKS
+  const take = (n: number) => {
+    const k = Math.min(n, room)
+    room -= k
+    return k
+  }
+  const so = take(open.length)
+  const fo = take(fopen.length)
+  const sd = take(done.length)
+  const fd = take(fdone.length)
+  const steps = [...open.slice(0, so), ...done.slice(done.length - sd)]
+  return { steps, findings: [...fopen.slice(0, fo), ...fdone.slice(0, fd)], hidden: open.length - so + done.length - sd, done: done.length, total: outer.length }
+}
+
+// past MAX_TASKS the pane keeps the open boxes first (the first MAX_TASKS of them), then fills up with the newest done
+// ones; file order stays, the rest is the "+N more" line
+function paneRows(all: TaskItem[]): TaskItem[] {
+  if (all.length <= MAX_TASKS) return all
+  const keep = new Set<number>()
+  all.forEach((x, i) => { if (!x.done && keep.size < MAX_TASKS) keep.add(i) })
+  for (let i = all.length - 1; i >= 0 && keep.size < MAX_TASKS; i--) if (all[i]?.done) keep.add(i)
+  return all.filter((_, i) => keep.has(i))
+}
+
+// a plan's steps come from the file, never from what the model says: the boxes at the outermost level that has any,
+// outside code fences and handoff blocks; next = the first open one with its wrapped lines, one line, capped.
+// An archive is never a plan.
+const STEP_BOX = /^([ \t]*)- \[([ xX])\] (.+)$/
+const FENCE = /^[ \t]*(`{3,}|~{3,})/
+const BLOCK_HEAD = new RegExp(`^## (?:${HEAD}) \\d{4}-\\d{2}-\\d{2}`)
+const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/
+export const MAX_STEP_CHARS = 300
+// a box line ending in (on hold: <reason>), reason {1..80} characters with no parentheses, inline code left out first so a step
+// that only quotes the marker is not held
+const ON_HOLD = /\(on hold:([^()\r\n]*)\)[ \t]*$/i
+const MAX_HOLD_CHARS = 80
+export function holdOf(line: string): string | null {
+  const reason = ON_HOLD.exec(line.replace(/`[^`]*`/g, ''))?.[1]?.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() ?? ''
+  return reason.length >= 1 && reason.length <= MAX_HOLD_CHARS ? reason : null
+}
+// findings are the boxes under a heading named Findings, Bulgular or Kusurlar (levels 1..4, any case, an optional colon or
+// closing hashes) up to the next heading of the same or a higher level
+const FINDINGS_HEAD = new RegExp(`^(#{1,4})[ \\t]+(?:${FINDINGS})[ \\t]*:?(?:[ \\t]+#+)?[ \\t]*$`, 'i')
+// a longer heading line is no Findings heading: the pattern's time grows with the square of a run of spaces
+const MAX_HEAD_CHARS = 200
+type LineKind = { fenced: boolean; heading: boolean; quoted: boolean; finding: boolean }
+// one pass over the lines: inside a code fence (fence lines included), a heading, inside a handoff block, inside a Findings section
+function lineKinds(lines: string[]): LineKind[] {
+  const out: LineKind[] = []
+  let fence: string | null = null
+  let quoted = false
+  let section: number | null = null
+  for (const line of lines) {
+    const f = FENCE.exec(line)?.[1]
+    if (fence !== null) {
+      if (f !== undefined && f[0] === fence[0] && f.length >= fence.length && line.trim() === f) fence = null
+      out.push({ fenced: true, heading: false, quoted, finding: section !== null })
+      continue
+    }
+    if (f !== undefined) {
+      fence = f
+      out.push({ fenced: true, heading: false, quoted, finding: section !== null })
+      continue
+    }
+    const h = /^(#{1,6})[ \t]/.exec(line)
+    if (h) {
+      const level = (h[1] as string).length
+      if (section !== null && level <= section) section = null
+      if (line.length <= MAX_HEAD_CHARS && FINDINGS_HEAD.test(line)) section = level
+      quoted = BLOCK_HEAD.test(line)
+      out.push({ fenced: false, heading: true, quoted, finding: false })
+      continue
+    }
+    out.push({ fenced: false, heading: false, quoted, finding: section !== null })
+  }
+  return out
+}
+const indentOf = (line: string) => (/^[ \t]*/.exec(line)?.[0] ?? '').replace(/\t/g, '    ').length
+
+type PlanBox = { at: number; indent: number; open: boolean; text: string }
+// the boxes of a plan outside fences, headings and handoff blocks: steps apart from the boxes of a Findings section
+export function scanPlan(text: string): { lines: string[]; boxes: PlanBox[]; found: PlanBox[] } {
+  const lines = text.split(/\r?\n/)
+  const kinds = lineKinds(lines)
+  const boxes: PlanBox[] = []
+  const found: PlanBox[] = []
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? ''
+    const k = kinds[i] as LineKind
+    if (k.fenced || k.heading || k.quoted) continue
+    const m = STEP_BOX.exec(line)
+    if (m) (k.finding ? found : boxes).push({ at: i, indent: indentOf(line), open: m[2] === ' ', text: m[3] ?? '' })
+  }
+  return { lines, boxes, found }
+}
+// a box's text with its wrapped lines, joined by one space
+function wholeOf(lines: string[], b: PlanBox): string {
+  const parts = [b.text]
+  for (let i = b.at + 1; i < lines.length; i++) {
+    const line = lines[i] ?? ''
+    if (line.trim() === '' || indentOf(line) <= b.indent || LIST_ITEM.test(line) || FENCE.test(line)) break
+    parts.push(line.trim())
+  }
+  return parts.join(' ')
+}
+const outermost = (bs: PlanBox[]) => {
+  const top = bs.reduce((min, b) => Math.min(min, b.indent), Infinity)
+  return bs.filter(b => b.indent === top)
+}
+
+export function readSteps(file: string, text: string): Steps | null {
+  if (!SAFE_FILE.test(file) || ARCHIVE_NAME.test(file)) return null
+  const { lines, boxes, found } = scanPlan(text)
+  // findings: their own outermost boxes; rows for the pane keep the open ones first, as the step rows do
+  const ftop = found.reduce((min, b) => Math.min(min, b.indent), Infinity)
+  const fouter = found.filter(b => b.indent === ftop)
+  const fnd = fouter.length > 0
+    ? { findings: { open: fouter.filter(b => b.open).length, total: fouter.length, items: paneRows(fouter.map(b => ({ done: !b.open, text: b.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, MAX_TASK_CHARS) }))) } }
+    : {}
+  const top = boxes.reduce((min, b) => Math.min(min, b.indent), Infinity)
+  const steps = boxes.filter(b => b.indent === top)
+  const open = steps.filter(b => b.open).length
+  // an open box with sub-boxes is a container: its work is its first open, unheld sub-box (depth first), it is held when every
+  // open sub-box is, and it is its own work once every sub-box is checked (closing it is what is left)
+  type Box = (typeof boxes)[number]
+  // a box's own text with its wrapped lines: a marker ends the first line or the whole box
+  const whole = (b: Box) => wholeOf(lines, b)
+  const pick = (i: number): { box: Box } | { hold: string } => {
+    const self = boxes[i] as Box
+    const own = holdOf(self.text) ?? holdOf(whole(self))
+    if (own !== null) return { hold: own }
+    let end = i + 1
+    while (end < boxes.length && (boxes[end] as Box).indent > self.indent) end++
+    const level = boxes.slice(i + 1, end).reduce((min, b) => Math.min(min, b.indent), Infinity)
+    let hold: string | null = null
+    for (let j = i + 1; j < end; j++) {
+      const kid = boxes[j] as Box
+      if (kid.indent !== level || !kid.open) continue
+      const r = pick(j)
+      if ('box' in r) return r
+      hold ??= r.hold
+    }
+    return hold !== null ? { hold } : { box: self }
+  }
+  let first: Box | undefined
+  const holds: string[] = []
+  let subOpen = 0
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i] as Box
+    if (b.indent !== top || !b.open) continue
+    for (let j = i + 1; j < boxes.length && (boxes[j] as Box).indent > top; j++) if ((boxes[j] as Box).open) subOpen++
+    const r = pick(i)
+    if ('hold' in r) holds.push(r.hold)
+    else first ??= r.box
+  }
+  // with no step left to send (every one closed or held) the first open, unheld finding goes out, in file order; a held finding
+  // is skipped and counted like a held step. A finding is one box: its sub-boxes are not walked as a step's are.
+  if (first === undefined) {
+    for (const b of fouter) {
+      if (!b.open) continue
+      const h = holdOf(b.text) ?? holdOf(wholeOf(lines, b))
+      if (h !== null) holds.push(h)
+      else first ??= b
+    }
+  }
+  const held = holds.length > 0 ? { held: holds.length, hold: holds[0] as string } : {}
+  const sub = subOpen > 0 ? { subOpen } : {}
+  // box order = run order: an order line that names another order is a file error, Auto sends nothing until it is fixed
+  const drift = orderDrift(text)
+  const off = drift !== null ? { orderDrift: drift } : {}
+  if (first === undefined) return { open, done: steps.length - open, next: null, ...held, ...sub, ...off, ...fnd }
+  const parts = [first.text]
+  for (let i = first.at + 1; i < lines.length; i++) {
+    const line = lines[i] ?? ''
+    if (line.trim() === '' || indentOf(line) <= first.indent || LIST_ITEM.test(line) || FENCE.test(line)) break
+    parts.push(line)
+  }
+  const one = parts.map(p => p.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()).join(' ').replace(/ {2,}/g, ' ')
+  return { open, done: steps.length - open, next: one.length > MAX_STEP_CHARS ? `${one.slice(0, MAX_STEP_CHARS - 1)}…` : one, ...held, ...sub, ...off, ...fnd }
+}
+
+// FNV-1a 32-bit over the UTF-16 units: a change check, not a security hash
+export function sigOf(text: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return h >>> 0
+}

@@ -1,0 +1,551 @@
+// What taskpass draws: the row above the prompt and the Sound, Help, Context and Tasks panes.
+import { atom, read, update } from 'claude-code'
+import type { Atom } from 'claude-code'
+
+import type { AutoChat, AutoLog, BandSettings, CtxView, Hold, Mode, Reading, Renew, Running, SoundCfg, Steps } from '../types'
+import { answerFresh, toggleAuto } from './auto.ts'
+import { askKind, fresh } from './block.ts'
+import { countUse, num, showContext, USE_DAYS } from './context.ts'
+import { HANDOFF_TEXT } from './handoff.ts'
+import { BADGE_H, HELP_BLUE, LOGO, LOGO_PX, RING, RING_H, RING_W, runBadge } from './icons.ts'
+import { autoLastText, holdText, RUN_WHY } from './log.ts'
+import { notWindows } from './platform.ts'
+import { approve, clearGoal, continueText, fillGoal, newChat } from './send.ts'
+import { setAuto, setSettings } from './settings.ts'
+import { playTone, setSound, SOUND_DEFAULTS, stepVol, TONES, VOL_STEP, volOf } from './sound.ts'
+import { AUTO_DEFAULTS, DEFAULTS, MAX_STEPS, MODES, STEPS } from './store.ts'
+import { age, cutWords, k, since, utcDay } from './text.ts'
+
+// one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
+const reading = atom({ plugin: 'taskpass', key: 'reading' } as const, null)
+const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
+const soundCfg: Atom<SoundCfg> = atom({ plugin: 'taskpass', key: 'sound' } as const, SOUND_DEFAULTS)
+const soundFail: Atom<boolean> = atom({ plugin: 'taskpass', key: 'soundFail' } as const, false)
+const ringing: Atom<boolean> = atom({ plugin: 'taskpass', key: 'ringing' } as const, false)
+const autoChat: Atom<AutoChat> = atom({ plugin: 'taskpass', key: 'autoChat' } as const, AUTO_DEFAULTS)
+const goalNote = atom({ plugin: 'taskpass', key: 'goal' } as const, null)
+const running: Atom<Running[]> = atom({ plugin: 'taskpass', key: 'running' } as const, [])
+const ticked: Atom<number> = atom({ plugin: 'taskpass', key: 'ticked' } as const, 0)
+const asks: Atom<string[]> = atom({ plugin: 'taskpass', key: 'asks' } as const, [])
+const asked: Atom<boolean> = atom({ plugin: 'taskpass', key: 'asked' } as const, false)
+const holding: Atom<Hold | null> = atom({ plugin: 'taskpass', key: 'holding' } as const, null)
+const driver: Atom<string | null> = atom({ plugin: 'taskpass', key: 'driver' } as const, null)
+const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
+const ctxView: Atom<CtxView | null> = atom({ plugin: 'taskpass', key: 'context' } as const, null)
+
+export const SOUND_PANE = 'sound'
+const MODE_LABEL: Record<Mode, string> = { all: 'Always', over: 'Over', off: 'Off' }
+// not "New chat": that is the label of the button that opens one now
+const RENEWS: Renew[] = ['tab', 'clear']
+const RENEW_LABEL: Record<Renew, string> = { tab: 'New tab', clear: 'Clear' }
+export const TASKS_PANE = 'tasks'
+export const HELP_PANE = 'help'
+// one line per item of taskpass: the hover row and the [?] pane read this table
+const HELP = [
+  { id: 'logo', name: 'Logo', text: "taskpass: hands a chat's work to the next chat." },
+  { id: 'ctx', name: 'c', text: 'Tokens the model reads on every turn: the whole context. Click to see what fills it, item by item, and what could be cut; the list is read when you click and is not sent to Claude.' },
+  { id: 'msg', name: 'm', text: 'Conversation tokens. A new chat drops these; the colour warns at the threshold.' },
+  { id: 'age', name: 'h', text: 'Age of the newest handoff block of this chat\'s .task file.' },
+  { id: 'mode', name: 'Always / Over / Off', text: "This chat's mode; a click changes no other chat. Click to cycle: Always keeps the h button, Over turns it blue at the threshold; in both each answer past it ends with the hidden handoff line. Off, the default: taskpass says and starts nothing, no notes, no buttons, no Auto; it still keeps the chat's record, its plan file, title and saved handoff. Click again to turn it on." },
+  { id: 'step', name: '250k', text: "This chat's threshold in conversation tokens. Click to change it, 50k to 400k. A new chat in this folder starts from the last value clicked here; a chat Auto or a button hands over to keeps this one." },
+  { id: 'renew', name: 'New tab / Clear', text: "How Auto renews this chat past the threshold. New tab, the default: a new chat goes on with the next step and this one stays open to review. Clear: this chat clears itself and goes on, or opens a new tab when a scheduled or detached job could outlive the clear. Like the threshold, a click sets this chat and the next chats in this folder." },
+  { id: 'handoff', name: 'h, blue', text: 'Click to ask this chat to write its handoff block now.' },
+  { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its handoff file. A plan with "- [ ]" steps: after each answer under the threshold the next open step is sent; past it the chat renews as the New tab / Clear button says and goes on with that step; it stops at the last step, after 3 turns with no step closed or 20 steps with no prompt of yours. Any other file opens a new chat at the threshold. Always only if the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Pressed on an idle chat it goes on at once. What holds a run shows here, with one toast. Grey with no count: this chat has no handoff file yet.' },
+  { id: 'max', name: '+', text: 'Click to change how many Auto chats this handoff file may open per day.' },
+  { id: 'accept', name: '☐ Accept', text: "Tick to let Auto take Claude's recommendation when every question of an answer is tagged [reversible]: taskpass says so in its next prompt, Claude writes it into the plan as a decision and the run goes on (past the threshold in a fresh chat). Off by default, per plan file. Never on a question tagged prod, outward, money, secret, delete or person, one with no tag, or one that names prod." },
+  { id: 'goal', name: 'Goal', text: 'Puts /goal in the prompt box to finish and send; an open task does the same with its text. Blue: a goal runs, click to clear it.' },
+  { id: 'tasks', name: 'Tasks d/t · ⚠n', text: 'Opens the checklist of this chat\'s handoff file: done/total plan steps, ⚠ open findings (boxes under ## Findings).' },
+  { id: 'newchat', name: 'New chat', text: "Opens a new chat that continues from the handoff and this chat's last answer, word for word, with its Next, the files left uncommitted and \"Continue with your recommendations.\" at the end, and sends it; after an answer that ended on a question it waits in the box: Enter takes the recommendations, or write your own answer. This chat stays open." },
+  { id: 'busy', name: 'Green badge n', text: 'Commands, subagents and workflows running for this chat. Hover to see them with their time; the Tasks pane lists them too.' },
+  { id: 'ok', name: '✓', text: 'Claude asked and gave its recommendation: click to approve it; when every question is tagged [reversible] it is also written into the plan. Hidden on a prod question and on one tagged outward, money, secret, delete or person: those are yours to type or do.' },
+  { id: 'answer', name: 'Clear & answer', text: 'Past the threshold, when Claude stopped on a question: clears this chat and puts the handoff file, the question word for word and the files it left uncommitted in the prompt box. Type your answer and send it; the work goes on in a fresh context.' },
+  { id: 'sound', name: '♪', text: 'Opens the Sound pane: turn the turn-end sound on or off and pick its tone; a pick plays once. Off until you turn it on; one value for every chat, whatever the mode. Windows only.' },
+  { id: 'ring', name: 'Blue ring ×', text: "Swings when a turn ends or Claude waits for you, in every mode; turns taskpass sent itself under Auto raise none. Press × or send your next prompt to stop it." },
+  { id: 'help', name: '?', text: 'Shows this list.' },
+] as const
+// the API sizes space in whole cells and VS Code refuses Text size; a thin space is the narrowest gap it can draw
+const GAP = '\u2009'
+// the grey Auto with no file says this on a press; a chat binds to a file by naming it in a prompt or by writing its block
+const NO_FILE_TOAST = 'taskpass: Auto needs a handoff file bound to this chat. Name one in a prompt (continue from .task/<work>.md) or have the chat write its handoff block.'
+// cells between the items of a pane: a quarter, was a half
+const PANE_GAP = 0.25
+
+// the step count is the one Auto reads (readSteps, outermost boxes, findings apart), the box count only for a file readSteps
+// does not read; the warning part only while a finding is open; the handoff Next row adds one
+function tasksBadge(t: NonNullable<Reading['tasks']>, s: Steps | null): string {
+  const done = s !== null ? s.done : t.done
+  const total = (s !== null ? s.done + s.open : t.total) + (t.handoffNext != null ? 1 : 0)
+  const warn = s?.findings !== undefined && s.findings.open > 0 ? ` · ⚠${s.findings.open}` : ''
+  return `Tasks ${done}/${total}${warn}`
+}
+
+async function noTab($: any, file: string | null): Promise<void> {
+  await $.ui.toast((await notWindows($)) !== null ? `taskpass: a new chat tab opens by itself on Windows only: open one and type: ${continueText(file)}` : 'taskpass: could not open a new chat')
+}
+
+export async function drawRow($: any, e: any, next: any): Promise<any> {
+  const r = await read($, reading)
+  if (e.props.hasSurvey || r === null) return next(e)
+  const s = await read($, settings)
+  const snd = await read($, soundCfg)
+  const ring = await read($, ringing)
+  const a = await read($, autoChat)
+  const g = await read($, goalNote)
+  const goalOn = g?.running === true && g.startedAt === r.startedAt
+  // Off: the row keeps its figures and the mode button, so a click turns taskpass back on for this chat
+  const off = s.mode === 'off'
+  const auto = e.surface === 'vscode' && !off
+  const bound = r.blockFile !== null
+
+  const ui = $.ui.resolve(e)
+  const { Box, Button, Text } = ui
+  // the terminal has no Svg
+  const Svg = 'Svg' in ui ? ui.Svg : null
+  // a keyed Box lights its hint; the hints sit above the row, so a row added there leaves the row under the pointer in place
+  const tip = (id: string, node: any) => (
+    <Box key={`tip-${id}`} hover={{ scope: `tip-${id}` }}>
+      {node}
+    </Box>
+  )
+  const vscode = e.surface === 'vscode'
+  // what taskpass does for the chat, not what it measures
+  const acts = vscode && !off
+  const over = r.msg !== null && r.msg >= s.threshold
+  const hot = r.msg !== null && r.msg >= 2 * s.threshold
+  const ctxText = r.tokens !== null ? `c ${k(r.tokens)}` : r.percent !== null ? `c ${Math.round(r.percent)}%` : 'c -'
+  const msgText = r.msg !== null ? `m ${k(r.msg)}` : 'm -'
+  const handoffAge = r.blockAt !== null ? `h ${age(r.at - r.blockAt)}` : 'h -'
+  const quiet = r.agents === 0
+  const showButton = s.mode === 'all' || (s.mode === 'over' && over && quiet)
+  const rows = await read($, running)
+  const busy = Math.max(rows.length, r.agents)
+  // the badge's hover row names what runs, with its time, as the pane does; the badge itself takes no press
+  const now = await read($, ticked)
+  const busyRows = [r.agents > 0 ? `${r.agents} subagent${r.agents > 1 ? 's' : ''}` : null, ...rows.map((x, i) => `${i + 1}. ${x.label} · ${since(now - x.startedAt)}`)].filter(x => x !== null)
+  const busyHint = busyRows.length > 0 ? `Running: ${busyRows.join('  ·  ')}` : HELP.find(item => item.id === 'busy')!.text
+  // a Stop hook can send the turn on: the button waits until it really ended
+  const askNow = askKind(await read($, asks))
+  const ask = !off && (await read($, asked)) && !e.props.isWorking && askNow !== 'protected' && askNow !== 'person'
+  // past the threshold a question is better answered in a fresh context; prod too, since the answer is typed
+  const answer = acts && bound && over && !e.props.isWorking && (await read($, asks)).length > 0
+  const badge = runBadge(busy)
+  // the Auto hover row: where the plan is, what stopped it, what it waits for
+  const st = r.steps
+  const total = st !== null ? st.open + st.done : 0
+  const hold = await read($, holding)
+  const drv = hold === 'driver' ? await read($, driver) : null
+  const autoNow = [
+    st !== null && total > 0 ? `Step ${Math.min(st.done + 1, total)}/${total}${st.held ? `, ${st.held} on hold` : ''}` : null,
+    total > 0 && r.run?.why ? `stopped: ${RUN_WHY[r.run.why]}` : null,
+    a.on && hold !== null ? (hold === 'driver' && drv !== null ? `${holdText(hold, st)} (driver: ${drv})` : holdText(hold, st)) : null,
+    a.on && busy > 0 ? `waiting: ${busy} running` : null,
+    autoLastText(await read($, autoLast), r.at),
+  ].filter(x => x !== null)
+  const autoHelp = HELP.find(item => item.id === 'oto')!.text
+  const autoHint = bound && autoNow.length > 0 ? `${autoNow.join(' · ')}. ${autoHelp}` : autoHelp
+  return (
+    <Box flexDirection="column">
+      {HELP.map(item => (
+        <Box key={`hint-${item.id}`} display="none" hover={{ scope: `tip-${item.id}`, display: 'flex' }}>
+          <Text dimColor>{item.id === 'mode' ? `Now ${MODE_LABEL[s.mode]}. ${item.text}` : item.id === 'busy' ? busyHint : item.id === 'oto' ? autoHint : item.text}</Text>
+        </Box>
+      ))}
+      <Box flexWrap="wrap" alignItems="center">
+      {Svg !== null ? tip('logo', <Svg source={LOGO} alt="taskpass" width={LOGO_PX} height={LOGO_PX} />) : null}
+      {Svg !== null ? <Text>{' '}</Text> : null}
+      {tip(
+        'ctx',
+        <Button key="ctx" dimColor onPress={() => void showContext($).catch(() => {})}>
+          {ctxText}
+        </Button>,
+      )}
+      <Text dimColor> · </Text>
+      {tip(
+        'msg',
+        <Text color={hot ? 'error' : over ? 'warning' : 'text'} bold={over}>
+          {msgText}
+        </Text>,
+      )}
+      {off ? null : <Text dimColor> · </Text>}
+      {off ? null : showButton ? (
+        tip(
+          'handoff',
+          <Button key="handoff" variant="primary" onPress={() => void update($, ringing, () => false).then(() => $.prompt.submit({ text: HANDOFF_TEXT, asUser: true }))}>
+            {handoffAge}
+          </Button>,
+        )
+      ) : (
+        tip('age', <Text dimColor>{handoffAge}</Text>)
+      )}
+      <Text>{GAP}</Text>
+      {tip(
+        'mode',
+        <Button
+          key="mode"
+          dimColor
+          onPress={() => setSettings($, x => ({ ...x, mode: MODES[(MODES.indexOf(x.mode) + 1) % MODES.length] ?? DEFAULTS.mode }))}
+        >
+          {MODE_LABEL[s.mode]}
+        </Button>,
+      )}
+      {off ? null : tip(
+        'step',
+        <Button
+          key="step"
+          dimColor
+          onPress={() => setSettings($, x => ({ ...x, threshold: STEPS[(STEPS.indexOf(x.threshold) + 1) % STEPS.length] ?? DEFAULTS.threshold }))}
+        >
+          {k(s.threshold)}
+        </Button>,
+      )}
+      {auto
+        ? tip(
+            'renew',
+            <Button key="renew" dimColor onPress={() => setSettings($, x => ({ ...x, renew: RENEWS[(RENEWS.indexOf(x.renew) + 1) % RENEWS.length] ?? DEFAULTS.renew }))}>
+              {RENEW_LABEL[s.renew]}
+            </Button>,
+          )
+        : null}
+      {auto ? <Text>{GAP}</Text> : null}
+      {auto
+        ? tip(
+            'oto',
+            bound ? (
+              <Button key="oto" variant={a.on ? 'primary' : 'secondary'} dimColor={!a.on} onPress={() => void toggleAuto($, !e.props.isWorking).catch(() => {})}>
+                {`Auto ${a.day === utcDay(r.at) ? a.used : 0}/${a.max}`}
+              </Button>
+            ) : (
+              <Button key="oto" variant="secondary" dimColor onPress={() => $.ui.toast(NO_FILE_TOAST)}>
+                Auto
+              </Button>
+            ),
+          )
+        : null}
+      {auto && bound
+        ? tip(
+            'max',
+            <Button
+              key="max"
+              dimColor
+              onPress={() => setAuto($, x => ({ ...x, max: MAX_STEPS[(MAX_STEPS.indexOf(x.max) + 1) % MAX_STEPS.length] ?? AUTO_DEFAULTS.max }))}
+            >
+              +
+            </Button>,
+          )
+        : null}
+      {auto && bound ? <Text>{GAP}</Text> : null}
+      {auto && bound
+        ? tip(
+            'accept',
+            <Button
+              key="accept"
+              dimColor={a.accept !== true}
+              onPress={() =>
+                setAuto($, x => {
+                  const { accept, ...rest } = x
+                  return accept === true ? rest : { ...rest, accept: true }
+                })
+              }
+            >
+              {a.accept === true ? '☑ Accept' : '☐ Accept'}
+            </Button>,
+          )
+        : null}
+      {acts ? <Text>{GAP}</Text> : null}
+      {acts
+        ? tip(
+            'goal',
+            <Button key="goal" variant={goalOn ? 'primary' : 'secondary'} dimColor={!goalOn} onPress={() => void (goalOn ? clearGoal($).catch(() => $.ui.toast('taskpass: could not clear the goal')) : fillGoal($, ''))}>
+              Goal
+            </Button>,
+          )
+        : null}
+      {acts && r.tasks !== null ? <Text>{GAP}</Text> : null}
+      {acts && r.tasks !== null
+        ? tip(
+            'tasks',
+            <Button key="tasks" dimColor onPress={() => void $.ui.open({ id: TASKS_PANE, title: 'Tasks' })}>
+              {tasksBadge(r.tasks, r.steps)}
+            </Button>,
+          )
+        : null}
+      {acts && fresh(r) ? <Text>{GAP}</Text> : null}
+      {acts && fresh(r)
+        ? tip(
+            'newchat',
+            <Button
+              key="newchat"
+              variant="primary"
+              onPress={() => void newChat($, r).then(ok => (ok ? undefined : noTab($, r.blockFile)))}
+            >
+              New chat
+            </Button>,
+          )
+        : null}
+      {ask ? <Text>{GAP}</Text> : null}
+      {ask
+        ? tip(
+            'ok',
+            <Button key="ok" variant="primary" onPress={() => void approve($)}>
+              ✓
+            </Button>,
+          )
+        : null}
+      {answer ? <Text>{GAP}</Text> : null}
+      {answer
+        ? tip(
+            'answer',
+            <Button key="answer" variant="primary" onPress={() => void answerFresh($).catch(() => $.ui.toast('taskpass: could not clear and fill the prompt box'))}>
+              Clear & answer
+            </Button>,
+          )
+        : null}
+      <Text>{GAP}</Text>
+      {tip(
+        'sound',
+        <Button key="sound" dimColor={!snd.on} onPress={() => void $.ui.open({ id: SOUND_PANE, title: 'Sound' })}>
+          ♪
+        </Button>,
+      )}
+      {ring && vscode && Svg !== null ? <Text>{GAP}</Text> : null}
+      {ring && vscode && Svg !== null
+        ? tip(
+            'ring',
+            <Box alignItems="center">
+              <Svg source={RING} alt="turn ended" width={RING_W} height={RING_H} />
+              <Button key="ring" dimColor onPress={() => void update($, ringing, () => false)}>
+                ×
+              </Button>
+            </Box>,
+          )
+        : null}
+      {off ? null : <Text>{GAP}</Text>}
+      {off ? null : tip(
+        'help',
+        <Button key="help" dimColor onPress={() => void $.ui.open({ id: HELP_PANE, title: 'taskpass help' })}>
+          ?
+        </Button>,
+      )}
+      {busy > 0 && !vscode ? <Text color="success"> · running {busy}</Text> : null}
+      {busy > 0 && vscode ? <Text>{GAP}</Text> : null}
+      {busy > 0 && vscode && Svg !== null
+        ? tip('busy', <Svg source={badge.source} alt={`running ${busy}`} width={badge.width} height={BADGE_H} />)
+        : null}
+      </Box>
+    </Box>
+  )
+}
+
+// the turn-end sound: a switch and the tone list; a pick plays that tone once, even with the switch off
+export async function drawSound($: any, e: any): Promise<any> {
+  const { Box, Button, Text } = $.ui.resolve(e)
+  const c = await read($, soundCfg)
+  const where = await notWindows($)
+  if (where !== null) {
+    return (
+      <Box flexDirection="column">
+        <Text>{`Sound is off: it plays through PowerShell on Windows, and this is ${where}.`}</Text>
+      </Box>
+    )
+  }
+  const failed = await read($, soundFail)
+  return (
+    <Box flexDirection="column">
+      <Box marginBottom={PANE_GAP}>
+        <Button key="snd-on" variant={c.on ? 'primary' : 'secondary'} onPress={() => void setSound($, x => ({ ...x, on: !x.on })).catch(() => {})}>
+          {c.on ? '☑ Sound' : '☐ Sound'}
+        </Button>
+      </Box>
+      <Box key="snd-vol-row" marginBottom={PANE_GAP}>
+        <Button key="snd-vol-down" onPress={() => void stepVol($, -VOL_STEP).catch(() => {})}>−</Button>
+        <Text key="snd-vol">{` Volume ${volOf(c)} % of system `}</Text>
+        <Button key="snd-vol-up" onPress={() => void stepVol($, VOL_STEP).catch(() => {})}>+</Button>
+      </Box>
+      {failed ? <Text color="warning">The last tone did not play: PowerShell could not run or play it.</Text> : null}
+      <Text dimColor>Tone, one for every chat. A click plays it.</Text>
+      {TONES.map(t => (
+        <Box key={`snd-row-${t.id}`}>
+          <Button
+            key={`snd-${t.id}`}
+            dimColor={c.tone !== t.id}
+            onPress={() => {
+              void setSound($, x => ({ ...x, tone: t.id })).catch(() => {})
+              playTone($, t.id, volOf(c))
+            }}
+          >
+            {`${c.tone === t.id ? '●' : '○'} ${t.name}`}
+          </Button>
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
+export async function drawHelp($: any, e: any): Promise<any> {
+  const { Box, Text } = $.ui.resolve(e)
+  return (
+    <Box flexDirection="column">
+      {HELP.map(item => (
+        <Box key={`help-${item.id}`} flexDirection="column" marginBottom={PANE_GAP}>
+          <Text bold color={HELP_BLUE}>{item.name}</Text>
+          <Text>{item.text}</Text>
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
+// what fills the context, read on the press that opened the pane: the render itself reads only the stored view
+export async function drawContext($: any, e: any): Promise<any> {
+  const { Box, Button, Text } = $.ui.resolve(e)
+  const v = await read($, ctxView)
+  if (v === null) {
+    return (
+      <Box flexDirection="column">
+        <Text dimColor>Reading the context…</Text>
+      </Box>
+    )
+  }
+  return (
+    <Box flexDirection="column">
+      <Text bold>{`${num(v.total)} of ${k(v.window)} tokens in use`}</Text>
+      <Text dimColor>Estimates, read when you clicked; text that is not English reads a few percent low. Nothing here is sent to Claude.</Text>
+      <Box marginBottom={PANE_GAP}>
+        <Button key="ctx-refresh" dimColor onPress={() => void showContext($).catch(() => {})}>
+          Refresh
+        </Button>
+        <Text>{GAP}</Text>
+        <Button key="ctx-use" dimColor onPress={() => void countUse($).catch(() => {})}>
+          {`Count ${USE_DAYS}-day use`}
+        </Button>
+      </Box>
+      {v.use !== null ? (
+        <Text dimColor>
+          {v.use.files === 0
+            ? `No transcripts of this folder in the last ${v.use.days} days (counted ${v.use.day}).`
+            : `Calls: ${num(v.use.files)} transcripts of this folder, last ${v.use.days} days, counted ${v.use.day}${v.use.cut ? '; the newest only, the scan hit its cap' : ''}.`}
+        </Text>
+      ) : null}
+      {v.error !== null ? <Text color="warning">{v.error}</Text> : null}
+      {v.advice.length > 0 ? <Text bold color={HELP_BLUE}>What to look at</Text> : null}
+      {v.advice.map((a, i) => (
+        <Box key={`ctx-advice-${i}`} flexDirection="column" marginBottom={PANE_GAP}>
+          <Text bold>{`${num(a.tokens)} tokens`}</Text>
+          <Text>{a.text}</Text>
+        </Box>
+      ))}
+      {v.groups.map(g => (
+        <Box key={`ctx-group-${g.id}`} flexDirection="column" marginBottom={PANE_GAP}>
+          {g.outside ? (
+            <Text bold dimColor>{`${g.title} · ${num(g.tokens)} · loads on demand, outside the window`}</Text>
+          ) : (
+            <Text bold color={HELP_BLUE}>{`${g.title} · ${num(g.tokens)}`}</Text>
+          )}
+          {g.items.map((x, i) => (
+            <Text key={`ctx-item-${g.id}-${i}`}>
+              <Text dimColor>{`${num(x.tokens)}  `}</Text>
+              <Text>{x.name}</Text>
+              <Text dimColor>{`${x.note !== null ? ` · ${x.note}` : ''}${x.calls !== undefined ? ` · ${x.calls} call${x.calls === 1 ? '' : 's'}` : ''}`}</Text>
+            </Text>
+          ))}
+          {g.more !== null ? <Text dimColor>{`+${g.more.n} more · ${num(g.more.tokens)}`}</Text> : null}
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
+// the checklist of this chat's .task file: docks beside the chat from 800 px, above the prompt below it
+export async function drawTasks($: any, e: any): Promise<any> {
+  const { Box, Button, Text } = $.ui.resolve(e)
+  const r = await read($, reading)
+  const list = r?.tasks ?? null
+  const g = await read($, goalNote)
+  const goal = g !== null && g.startedAt === r?.startedAt ? g : null
+  const rows = await read($, running)
+  const now = await read($, ticked)
+  const fnd = r?.steps?.findings
+  // a done row is one line: cut to the pane's width (20..400 columns, 60 when unknown) less the mark
+  const w = (e.props as { bodyColumns?: unknown }).bodyColumns
+  const cols = typeof w === 'number' && Number.isFinite(w) ? Math.min(400, Math.max(20, Math.floor(w))) : 60
+  return (
+    <Box flexDirection="column">
+      {list !== null ? <Text bold>{`.task/${list.file}`}</Text> : null}
+      {list !== null && list.total > 0 ? <Text dimColor>{`Steps ${r?.steps?.done ?? list.done}/${r?.steps != null ? r.steps.done + r.steps.open : list.total}`}</Text> : null}
+      {rows.length > 0 ? <Text bold color="success">Running now</Text> : null}
+      {rows.map((x, i) => (
+        <Text key={`run-${x.id}`}>
+          <Text color="success">{`${i + 1}. `}</Text>
+          <Text>{x.label}</Text>
+          <Text dimColor>{` · ${x.kind}${x.background ? ' · background' : ''} · ${since(now - x.startedAt)}`}</Text>
+        </Text>
+      ))}
+      {goal === null ? (
+        <Text dimColor>No goal set</Text>
+      ) : goal.running ? (
+        <Text bold color={HELP_BLUE}>{`Goal: ${goal.text}`}</Text>
+      ) : (
+        <Text dimColor>{`Last goal: ${goal.text}`}</Text>
+      )}
+      {list === null ? <Text dimColor>{r?.blockFile ? 'No task list. Add "- [ ] item" lines to the .task file.' : 'This chat has no task file yet.'}</Text> : null}
+      {/* open steps on top in full, a held one faded with ⏸ and its reason, then Done
+          one line each, then Findings; one element keeps the mark on the line of the text; a finished line is faded, not
+          struck through, so the open steps are the bright ones */}
+      {list?.items.map((t, i) =>
+        t.done ? null : t.hold !== undefined ? (
+          <Text key={`task-${i}`} dimColor>
+            {t.depth === 1 ? <Text>{'  '}</Text> : null}
+            <Text>⏸ </Text>
+            <Text dimColor>{t.text}</Text>
+            <Text dimColor>{` · on hold: ${t.hold}`}</Text>
+          </Text>
+        ) : (
+          <Button key={`task-${i}`} onPress={() => void fillGoal($, t.text)}>
+            {t.depth === 1 ? <Text>{'  '}</Text> : null}
+            <Text color="error">● </Text>
+            <Text>{t.text}</Text>
+          </Button>
+        ),
+      )}
+      {list !== null && list.items.some(t => t.done) ? <Text bold dimColor>Done</Text> : null}
+      {list?.items.map((t, i) =>
+        t.done ? (
+          <Text key={`task-${i}`} dimColor>
+            <Text color="success">● </Text>
+            <Text dimColor>{cutWords(t.text, cols - 2)}</Text>
+          </Text>
+        ) : null,
+      )}
+      {list !== null && list.hidden > 0 ? <Text dimColor>{`+${list.hidden} more`}</Text> : null}
+      {fnd !== undefined && fnd.total > 0 ? (
+        <Text bold color={fnd.open > 0 ? 'warning' : undefined} dimColor={fnd.open === 0}>{`Findings ⚠${fnd.open} open / ${fnd.total}`}</Text>
+      ) : null}
+      {list?.findings.map((t, i) =>
+        t.done ? (
+          <Text key={`finding-${i}`} dimColor>
+            <Text color="success">● </Text>
+            <Text dimColor>{cutWords(t.text, cols - 2)}</Text>
+          </Text>
+        ) : t.hold !== undefined ? (
+          <Text key={`finding-${i}`} dimColor>
+            <Text>⏸ </Text>
+            <Text dimColor>{t.text}</Text>
+            <Text dimColor>{` · on hold: ${t.hold}`}</Text>
+          </Text>
+        ) : (
+          <Button key={`finding-${i}`} onPress={() => void fillGoal($, t.text)}>
+            <Text color="warning">⚠ </Text>
+            <Text>{t.text}</Text>
+          </Button>
+        ),
+      )}
+      {fnd !== undefined && list !== null && fnd.total > list.findings.length ? <Text dimColor>{`+${fnd.total - list.findings.length} more`}</Text> : null}
+      {list?.handoffNext != null ? (
+        <Button key="task-next" onPress={() => void fillGoal($, list.handoffNext as string)}>
+          <Text color="error">● </Text>
+          <Text>{`Next (handoff): ${list.handoffNext}`}</Text>
+        </Button>
+      ) : null}
+    </Box>
+  )
+}

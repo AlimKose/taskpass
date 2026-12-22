@@ -1,0 +1,133 @@
+/** one "- [ ] text" line of a .task file; hold = its (on hold: <reason>) reason, depth 1 = an open sub-box shown under its open step */
+export type TaskItem = { done: boolean; text: string; hold?: string; depth?: 1 }
+
+/** a plan's steps: the outermost boxes outside fences and handoff blocks; next = the first open one not on hold, one line. held = open boxes whose line ends in (on hold: <reason>), hold = the first one's reason; both only when held > 0 */
+/** orderDrift: "<a> before <b>" when an Order line of the plan disagrees with the open boxes' file order (src/plan-order.mjs) */
+export type Steps = { open: number; done: number; next: string | null; held?: number; hold?: string; subOpen?: number; orderDrift?: string; findings?: { open: number; total: number; items: TaskItem[] } }
+
+/** the runner's counters for one plan file, in $.store under run:<task dir>#<file>, so a /clear keeps them; only a person's prompt or their press of Auto deletes them. sent = continues taskpass sent since, same = turn ends in a row with the open count unchanged, open = the count at the last turn end, why = what stopped the run */
+export type Run = { sent: number; same: number; open: number | null; why: 'done' | 'stuck' | 'cap' | 'idle' | null }
+
+/** what the tree looked like when taskpass last sent a prompt of the run, in $.store under mark:<task dir>#<file>: sig = the bound file's hash, head = Reading.headAt, touched = this chat's Touched.at. A taskpass-sent turn that ends with all three unchanged did nothing */
+export type Mark = { sig: number; head: number | null; touched: number }
+
+export type Reading = {
+  /** context fill 0–100, null before the first API response */
+  percent: number | null
+  /** input tokens the last response was answered over, null before the first API response */
+  tokens: number | null
+  /** tokens in the /context "Messages" row (local estimate), null when not measurable */
+  msg: number | null
+  /** subagents whose status is running, pending or waiting */
+  agents: number
+  /** header time of the newest HANDOFF block under .task/, null when none */
+  blockAt: number | null
+  /** the newest block names a next step and no open question */
+  blockClear: boolean
+  /** name of the .task file holding the newest block */
+  blockFile: string | null
+  /** the "Goal:" line of that file while an open checkbox is left, null otherwise */
+  blockGoal: string | null
+  /** checkboxes of the chat's .task file (items = the step rows for the pane, open ones first, then done; findings = the rows of the Findings section, open first; 40 rows over both; hidden = step rows left out; done/total = the outermost steps), null when it has neither or the chat is unbound; handoffNext = the newest block's Next (one line, at most 120 characters) when every box is checked, null otherwise */
+  tasks: { file: string; items: TaskItem[]; done: number; total: number; handoffNext: string | null; findings: TaskItem[]; hidden: number } | null
+  /** the bound plan's steps as readSteps reads them, null when the chat is unbound */
+  steps: Steps | null
+  /** the runner's counters of the bound plan, null when the chat is unbound */
+  run: Run | null
+  /** mtime of <repo>/.git/logs/HEAD (last commit, checkout or reset), null when unknown */
+  headAt: number | null
+  /** FNV-1a 32-bit hash of the bound file's text, null when the chat is unbound */
+  sig: number | null
+  /** when this reading was taken ($.clock.now()) */
+  at: number
+  /** $.session.usage().startedAt: changes on /clear */
+  startedAt: number
+}
+
+/** all = HANDOFF button always shown · over = shown when msg ≥ threshold · off = the threshold does nothing: no button, no due line, Auto holds */
+export type Mode = 'all' | 'over' | 'off'
+
+/** how Auto renews a plan chat past the threshold: tab = a new chat tab, the old chat stays open to review · clear = /clear in the same tab when nothing of the chat runs, else a new tab */
+export type Renew = 'tab' | 'clear'
+
+export type BandSettings = { mode: Mode; threshold: number; renew: Renew }
+
+/** the turn-end tone: one global value in $.store under `sound`, independent of the mode; glass = the wav the plugin ships */
+export type Tone = 'glass' | 'ping' | 'drop' | 'harp' | 'musicbox' | 'hum' | 'crystal' | 'three' | 'pop' | 'marimba' | 'bell' | 'messaging' | 'email' | 'notify' | 'ding' | 'chimes' | 'beep' | 'silent'
+/** vol = the tone's share of the system volume in %, {10..100} in steps of 10; none is 100 */
+export type SoundCfg = { on: boolean; tone: Tone; vol?: number }
+
+/** a chat's own mode and threshold, in $.store under chatSettings:<session id>; at = the click that set it, the oldest go first past the ceiling */
+export type ChatSettings = BandSettings & { at: number }
+
+/** a chat's values passed on, in $.store under carry:<folder>#<from>: the next chat started after `at` in `cwd`, not the chat `from`, takes them once */
+export type Carry = { cwd: string; at: number; from: string; settings: BandSettings }
+
+/** the paths this chat changed, for Auto's clean-tree check: absolute from Edit/Write, `:(top)`-relative from a Bash diff; full = check the whole tree */
+export type Touched = { paths: string[]; full: boolean; at: number; why?: FullWhy }
+
+/** why a chat's changes cannot be told apart: git status threw (a timeout or a spawn error, ms says which), exited non-zero, came back cut (chars = what came back), or a Bash call's list passed the cap (n paths). where = around a Bash call or at the turn end. Fixed words and whole numbers only */
+export type FullWhy = { cause: 'error' | 'exit' | 'truncated' | 'cap'; where: 'bash' | 'hold'; chars?: number; exit?: number; ms?: number; n?: number }
+
+/** what holds an Auto run that has a next step, at the last turn end or press of Auto; a running job is not one, the gear shows it */
+export type Hold = 'question' | 'person' | 'prod' | 'block' | 'cooldown' | 'surface' | 'platform' | 'unknown' | 'cron' | 'onhold' | 'order' | 'window' | 'driver'
+
+/** [oto]: at the threshold open a fresh chat and submit by itself. One per handoff file, in $.store under autoChat:<folder>#<file>. max = opens per UTC day under that key, used = today's, lastAt = the last open; accept = the person ticked [Accept]: a question answer tagged reversible throughout is accepted by taskpass */
+export type AutoChat = { on: boolean; max: number; day: string; used: number; lastAt: number; accept?: true }
+
+/** the /goal this chat ran, as command.run saw it: running until its loop ends, then the last one. startedAt ties it to the chat, /clear removes a goal */
+export type GoalNote = { text: string; startedAt: number; running: boolean }
+
+/** a hand-over in flight, in $.store under handover:<folder>#<file>: the next chat started after `at` in `cwd` runs /goal with `goal`, or submits `text`, once. via clear: the chat `from` (a session id) cleared itself and only its cleared session takes it */
+export type Handover = { cwd: string; at: number; text: string; goal: string | null; file: string | null; via?: 'clear'; from?: string; fill?: true; own?: string[] }
+
+/** the .task file this chat works on: named by its first prompt, carried by a hand-over, written by its own handoff-write call, named by its own Edit or Write, or created from its turn-end line past the threshold. In $.store under bond:<session id>, so an engine restart keeps it and a /clear, a new id, leaves it behind. at = when bound, the oldest go first past the ceiling. dir = the .task folder that holds the file, home = the folder the chat started in: both fixed at the bind, the chat's own cd moves neither (absent on a bond made by an older version) */
+export type Bond = { file: string; at: number; dir?: string; home?: string }
+
+/** the folder the chat `sid` started in; a /clear keeps it for the cleared session */
+export type Home = { sid: string; cwd: string }
+
+/** the startedAt of the chat taskpass has named, or tried to: a chat is named once, /clear starts over */
+export type Titled = number
+
+/** a title a bind made where no command may run, for the chat started at `at`; written once and dropped */
+export type TitleDue = { at: number; title: string }
+
+/** work running for this chat: a long tool of the main loop. id = tool_use_id, then the task id once it runs in the background; kind = tool name, or the task's type when only classic.Stop named it */
+export type Running = { id: string; kind: string; label: string; startedAt: number; background: boolean }
+
+/** one row of the Context pane: a memory file, a skill, an agent, an MCP server, a tool's calls. note = its kind or source; calls = times called in the counted days, absent until a count ran and where a count does not apply */
+export type CtxItem = { name: string; tokens: number; note: string | null; calls?: number }
+
+/** one /context row with its heaviest items, at most 15. outside = tool schemas loaded on demand, not in the window; more = the items past the listed ones, summed */
+export type CtxGroup = { id: string; title: string; tokens: number; outside: boolean; items: CtxItem[]; more: { n: number; tokens: number } | null }
+
+/** one thing to look at: tokens = what the named items take now, not a promised saving */
+export type CtxAdvice = { tokens: number; text: string }
+
+/** a memory file as read for the pane: its size and the share of non-ASCII letters among its characters, 0 to 1 */
+export type CtxFile = { bytes: number; share: number }
+
+/** calls in this project's transcripts of the last `days` days, by name: skills (Skill tool and slash commands), agents, MCP servers. In $.store under ctxUse:<cwd>. day = the UTC day it was counted, files = transcripts read, cut = the scan stopped at its file or byte cap */
+export type CtxUse = { day: string; days: number; files: number; cut: boolean; skill: Record<string, number>; agent: Record<string, number>; mcp: Record<string, number> }
+
+/** what the Context pane shows: built on a press of `c`, never on a turn. at = when it was read; error = why there is nothing to show */
+export type CtxView = { at: number; total: number; window: number; groups: CtxGroup[]; advice: CtxAdvice[]; use: { day: string; days: number; files: number; cut: boolean } | null; error: string | null }
+
+/** what [New chat] carries: the last answer of this chat as the screen showed it, its Next and its question lines, kept at the turn end; a prompt clears it, so an interrupted turn carries nothing stale */
+export type Seen = { last: string; next: string | null; asks: string[] }
+
+/** what a 'running' hold saw: agents = running, pending or waiting ones, waiting = the waiting among them, calls = this chat's own running calls */
+export type Busy = { agents: number; waiting: number; calls: number }
+
+/** why Auto stopped or held at a turn end past the threshold, other than a Hold */
+export type AutoError = 'running' | 'daily-limit' | 'total-limit' | 'no-window' | 'tab-failed' | 'clear-refused' | 'untaken'
+
+/** one Auto decision past the threshold, or a later failure of its renewal, in $.store under autoLog:<sid>; only fixed words and numbers */
+export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold; why?: FullWhy; error?: AutoError; busy?: Busy; msg: number | null; threshold: number }
+
+declare module 'claude-code' {
+  interface PluginState {
+    'taskpass': { reading: Reading | null; settings: BandSettings; autoChat: AutoChat; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; asks: string[]; context: CtxView | null; midTold: string | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; lastBeep: number; os: string | null; soundFail: boolean }
+  }
+}

@@ -1,0 +1,111 @@
+// The prompts taskpass sends or puts in the box: a continue, an accept, a goal, a new chat's first prompt.
+import { atom, read, update } from 'claude-code'
+import type { Atom } from 'claude-code'
+
+import type { Handover, Reading } from '../types'
+import { askKind } from './block.ts'
+import { seenNow } from './handoff.ts'
+import { LIVE } from './legacy.mjs'
+import { ownDirty, ownNote, UNKNOWN_OWN_NOTE } from './own.ts'
+import { boundFile, homeDir } from './place.ts'
+import { openChat } from './platform.ts'
+import { dropCarry, dropHandover, putHandover, sendCarry } from './store.ts'
+import { NL, SAFE_FILE } from './text.ts'
+
+// one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
+const ringing: Atom<boolean> = atom({ plugin: 'taskpass', key: 'ringing' } as const, false)
+
+const goalNote = atom({ plugin: 'taskpass', key: 'goal' } as const, null)
+const asked: Atom<boolean> = atom({ plugin: 'taskpass', key: 'asked' } as const, false)
+const asks: Atom<string[]> = atom({ plugin: 'taskpass', key: 'asks' } as const, [])
+const CONTINUE_TEXT = 'continue'
+// a step that names prod waits for the person: word-bounded, so "product" passes
+export const RUN_PROD = new RegExp(`\\bprod(?:uction)?\\b|\\b${LIVE}|\\bdeploy`, 'i')
+// every goal taskpass sets ends by itself: https://code.claude.com/docs/en/goal
+const GOAL_TURNS = 20
+const APPROVE_TEXT = 'Approved, go with your recommendation.'
+const fileText = (file: string | null) => (file !== null && SAFE_FILE.test(file) ? `.task/${file}` : 'the plan file')
+// taskpass speaks as itself, never as the person: its accept is no one's approval
+export const acceptText = (file: string | null) => `taskpass (Auto, not the person): take your recommendation on each question above, write each into ${fileText(file)} as a decision, then go on with the plan.`
+// a person's press of [✓] when every question is reversible
+const personAccept = (file: string | null) => `Accepted: take your recommendation on each question above, write each into ${fileText(file)} as a decision, then go on.`
+export const ACCEPT_SEED = 'The previous chat stopped on these questions. Auto accepted the recommendation of each (taskpass, not the person): record each in the plan as a decision, then go on.'
+export const LAST_SEED = "The previous chat's last answer, word for word:"
+// the last line of what [New chat] carries: the new chat goes on with the old one's recommendations. It is sent only when the
+// answer asked nothing; after a question it waits in the box, so one Enter takes them and any edit overrides (a prod question still
+// needs a sentence that names prod)
+const CONTINUE_RECS = 'Continue with your recommendations.'
+export const ACCEPT_LAST_SEED = 'The previous chat stopped on the questions above. Auto accepted the recommendation of each (taskpass, not the person): record each in the plan as a decision, then go on.'
+
+// a mod's own $.prompt.submit skips its prompt.submit hook: the button goes here
+// every question tagged reversible: the press takes the recommendation and has it written into the plan
+export async function approve($: any): Promise<void> {
+  const kind = askKind(await read($, asks))
+  const file = kind === 'reversible' ? await boundFile($).catch(() => null) : null
+  await update($, asked, () => false)
+  await update($, ringing, () => false)
+  await $.prompt.submit({ text: kind === 'reversible' ? personAccept(file) : APPROVE_TEXT, asUser: true })
+}
+
+// names the handoff file: handoff-inject alone picks the repo's newest block, which may be a parallel chat's
+export const continueText = (file: string | null) => (file !== null && SAFE_FILE.test(file) ? `${CONTINUE_TEXT} from .task/${file}` : CONTINUE_TEXT)
+export const goalArgs = (goal: string, file: string | null) => `${goal} (${continueText(file)}; or stop after ${GOAL_TURNS} turns)`
+
+// a goal cannot go through the URL, only SAFE_FILE text can: the click hands it over the way Auto does. With a last answer the
+// click hands over what Auto's renewal does, the answer's Next, the answer word for word, the files left and CONTINUE_RECS, and
+// the new chat sends it; an answer that ended on a question waits in the box. The bare URL lands in the focused window, the one just
+// clicked: no ?windowId, so no router clash either
+export async function newChat($: any, r: Reading): Promise<boolean> {
+  const cwd: string = await homeDir($)
+  const at: number = await $.clock.now()
+  await sendCarry($, cwd, at)
+  const seen = r.blockGoal === null && r.blockFile !== null ? await seenNow($, r.blockFile) : null
+  if (seen !== null) {
+    const next = seen.next ?? r.steps?.next ?? null
+    const head = next !== null && !RUN_PROD.test(next) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
+    const own = await ownDirty($)
+    const note = own === null ? UNKNOWN_OWN_NOTE : ownNote(own)
+    const ask = seen.asks.length > 0
+    const text = [head, ...(seen.last !== '' ? [LAST_SEED, seen.last] : []), ...(note === '' ? [] : [note]), CONTINUE_RECS].join(NL)
+    const handover: Handover = {
+      cwd,
+      at,
+      text,
+      goal: null,
+      file: r.blockFile,
+      ...(ask ? { fill: true as const } : {}),
+      ...(own !== null && own.files.length > 0 ? { own: own.files } : {}),
+    }
+    await putHandover($, handover)
+    if (await openChat($, null)) return true
+    await dropHandover($, handover)
+    await dropCarry($, cwd)
+    return false
+  }
+  if (r.blockGoal === null) {
+    if (await openChat($, continueText(r.blockFile))) return true
+    await dropCarry($, cwd)
+    return false
+  }
+  const handover: Handover = { cwd, at, text: continueText(r.blockFile), goal: goalArgs(r.blockGoal, r.blockFile), file: r.blockFile }
+  await putHandover($, handover)
+  if (await openChat($, null)) return true
+  await dropHandover($, handover)
+  await dropCarry($, cwd)
+  return false
+}
+
+// a draft stays the person's; the turn clause goes in with the condition, the caret stops before it
+export async function fillGoal($: any, task: string): Promise<void> {
+  const box = await $.prompt.read()
+  if (box.text.trim() !== '') return void $.ui.toast('taskpass: the prompt box holds a draft')
+  const head = `/goal ${task.replace(/^\d+\.\s*/, '')}`
+  const filled = await $.prompt.fill({ text: `${head} (or stop after ${GOAL_TURNS} turns)`, cursor: head.length })
+  if (!filled.isFilled) $.ui.toast('taskpass: could not fill the prompt box')
+}
+
+// the blue [Goal] is the off switch; a mod's own $.command.run skips its command.run hook, so the note is dropped here
+export async function clearGoal($: any): Promise<void> {
+  await $.command.run({ command: 'goal', args: 'clear' })
+  await update($, goalNote, () => null)
+}
