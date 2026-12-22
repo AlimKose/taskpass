@@ -219,8 +219,8 @@ export function isAsk(text: unknown): boolean {
 
 // ts = header time of the newest block; null for a bound file that has none yet (its checkboxes still show)
 // items = the step rows of the pane (paneList); done/total count the outermost steps
-// findingRows = the Findings rows the pane shows; hidden = step rows past the MAX_TASKS cap
-export type Block = { ts: number | null; clear: boolean; file: string; goal: string | null; items: TaskItem[]; findingRows?: TaskItem[]; hidden?: number; done: number; total: number; next: string | null; anyOpen: boolean }
+// findingRows = the Findings rows the pane shows; hidden = step rows past the MAX_TASKS cap; title = the plan's heading
+export type Block = { ts: number | null; clear: boolean; file: string; goal: string | null; items: TaskItem[]; findingRows?: TaskItem[]; hidden?: number; title?: string | null; done: number; total: number; next: string | null; anyOpen: boolean }
 
 // clear = the block names a next step and no open question; anything else is a person's call; next = that step's raw text, null when empty or '-'
 export function newestBlock(text: string, file: string): Block | null {
@@ -245,7 +245,7 @@ export function withItems(text: string, latest: Block): Block {
   const anyOpen = boxes.some(b => b.open)
   const live = goal !== '' && goal !== '-' && goal.length <= MAX_GOAL_CHARS && anyOpen
   const pane = paneList(text)
-  return { ...latest, anyOpen, goal: live ? goal : null, items: pane.steps, findingRows: pane.findings, hidden: pane.hidden, done: pane.done, total: pane.total }
+  return { ...latest, anyOpen, goal: live ? goal : null, items: pane.steps, findingRows: pane.findings, hidden: pane.hidden, title: pane.title, done: pane.done, total: pane.total }
 }
 
 // every box is checked (anyOpen looks past the MAX_TASKS the pane lists) and the newest block still names a Next: the pane shows it as one more open row

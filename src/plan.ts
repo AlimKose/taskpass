@@ -10,19 +10,22 @@ export const MAX_TASK_CHARS = 120
 // the pane's rows. Steps = the outermost boxes readSteps counts: open ones in full (wrapped lines joined, up to MAX_STEP_CHARS)
 // with their open sub-boxes under them, held ones carry the reason, done ones after. Findings apart, open first. MAX_TASKS rows
 // over both: open steps, then open findings, then the newest done steps, then done findings; file order stays inside each part;
-// hidden = step rows left out.
-export function paneList(text: string): { steps: TaskItem[]; findings: TaskItem[]; hidden: number; done: number; total: number } {
-  const { lines, boxes, found } = scanPlan(text)
+// hidden = step rows left out. The box Auto works next is marked and always has a row.
+export function paneList(text: string): { steps: TaskItem[]; findings: TaskItem[]; hidden: number; done: number; total: number; title: string | null } {
+  const scan = scanPlan(text)
+  const { lines, boxes, found } = scan
+  const { first, stuck } = walk(scan)
   const outer = outermost(boxes)
   const top = outer[0]?.indent ?? 0
   const row = (b: PlanBox, depth: 0 | 1): TaskItem => {
     const all = wholeOf(lines, b)
     const own = b.open ? holdOf(b.text) : null
-    const hold = own ?? (b.open ? holdOf(all) : null)
+    const said = own ?? (b.open ? holdOf(all) : null)
+    const hold = said ?? stuck.get(b) ?? null
     // the marker leaves the shown text: off the first line when it ends there, else off the end of the whole box
-    const bare = own !== null ? b.text.replace(ON_HOLD, '') + all.slice(b.text.length) : hold !== null ? all.replace(ON_HOLD, '') : all
+    const bare = own !== null ? b.text.replace(ON_HOLD, '') + all.slice(b.text.length) : said !== null ? all.replace(ON_HOLD, '') : all
     const shown = cutWords(plain(bare), b.open ? MAX_STEP_CHARS : MAX_TASK_CHARS)
-    return { done: !b.open, text: shown, ...(hold !== null ? { hold } : {}), ...(depth === 1 ? { depth: 1 as const } : {}) }
+    return { done: !b.open, text: shown, ...(hold !== null ? { hold } : {}), ...(depth === 1 ? { depth: 1 as const } : {}), ...(b === first ? { now: true as const } : {}) }
   }
   const open: TaskItem[] = []
   const done: TaskItem[] = []
@@ -45,12 +48,27 @@ export function paneList(text: string): { steps: TaskItem[]; findings: TaskItem[
     room -= k
     return k
   }
-  const so = take(open.length)
+  const so = take(Math.min(open.length, MAX_TASKS - (fopen.some(x => x.now) ? 1 : 0)))
+  nowInside(open, so)
   const fo = take(fopen.length)
+  nowInside(fopen, fo)
   const sd = take(done.length)
   const fd = take(fdone.length)
   const steps = [...open.slice(0, so), ...done.slice(done.length - sd)]
-  return { steps, findings: [...fopen.slice(0, fo), ...fdone.slice(0, fd)], hidden: open.length - so + done.length - sd, done: done.length, total: outer.length }
+  return { steps, findings: [...fopen.slice(0, fo), ...fdone.slice(0, fd)], hidden: open.length - so + done.length - sd, done: done.length, total: outer.length, title: titleText(scan.head) }
+}
+// the row of the box Auto works next, past the n rows that show, takes the last of them
+function nowInside(rows: TaskItem[], n: number): void {
+  const at = rows.findIndex(x => x.now)
+  if (n > 0 && at >= n) rows.splice(n - 1, 0, ...rows.splice(at, 1))
+}
+// a heading line as display text: it comes from a file anyone may have written, so C1 controls and the characters that draw
+// nothing or turn the text around go too
+const UNSEEN = /[\u0080-\u009f\u061c\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]+/g
+function titleText(head: string | null): string | null {
+  if (head === null) return null
+  const text = plain(head.slice(0, MAX_HEAD_CHARS).replace(/^#[ \t]+/, '').replace(/[ \t]#+[ \t]*$/, '').replace(UNSEEN, ''))
+  return text === '' ? null : cutWords(text, MAX_TASK_CHARS)
 }
 
 // past MAX_TASKS the pane keeps the open boxes first (the first MAX_TASKS of them), then fills up with the newest done
@@ -125,22 +143,24 @@ const STEP_HEAD = new RegExp(`^#{1,6}[ \\t]{1,4}(?:(?:${STEP}|phase|stage|task)[
 
 export type PlanBox = { at: number; indent: number; open: boolean; text: string }
 // the boxes of a plan outside fences, headings and handoff blocks: steps apart from the boxes of a Findings section
-// listed = the lines outside a Findings section that list work, boxes or not
-export function scanPlan(text: string): { lines: string[]; boxes: PlanBox[]; found: PlanBox[]; listed: number } {
+// listed = the lines outside a Findings section that list work, boxes or not; head = the first level 1 heading, Findings apart
+export function scanPlan(text: string): { lines: string[]; boxes: PlanBox[]; found: PlanBox[]; listed: number; head: string | null } {
   const lines = text.split(/\r?\n/)
   const kinds = lineKinds(lines)
   const boxes: PlanBox[] = []
   const found: PlanBox[] = []
   let listed = 0
+  let head: string | null = null
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? ''
     const k = kinds[i] as LineKind
     if (!k.fenced && !k.quoted && !k.finding && (k.heading ? STEP_HEAD : LIST_ITEM).test(line)) listed++
+    if (head === null && k.heading && /^#[ \t]/.test(line) && !(line.length <= MAX_HEAD_CHARS && FINDINGS_HEAD.test(line))) head = line
     if (k.fenced || k.heading || k.quoted) continue
     const m = STEP_BOX.exec(line)
     if (m) (k.finding ? found : boxes).push({ at: i, indent: indentOf(line), open: m[2] === ' ', text: m[3] ?? '' })
   }
-  return { lines, boxes, found, listed }
+  return { lines, boxes, found, listed, head }
 }
 // a hash of what a chat or person wrote in the plan: the handoff blocks and the Code line, which taskpass writes, and blank lines
 // are left out, so a handoff alone is no change of the plan
@@ -164,14 +184,16 @@ const outermost = (bs: PlanBox[]) => {
   return bs.filter(b => b.indent === top)
 }
 
-// the box Auto works next, what is on hold before the plan's end, and the open sub-boxes: box order is run order
-function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines' | 'boxes' | 'found'>): { first: PlanBox | undefined; holds: string[]; subOpen: number } {
+// the box Auto works next, what is on hold before the plan's end, and the open sub-boxes: box order is run order.
+// stuck = the open boxes with no hold of their own whose open sub-boxes all wait, with the first reason
+function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines' | 'boxes' | 'found'>): { first: PlanBox | undefined; holds: string[]; subOpen: number; stuck: Map<PlanBox, string> } {
   const top = boxes.reduce((min, b) => Math.min(min, b.indent), Infinity)
   const fouter = outermost(found)
   // an open box with sub-boxes is a container: its work is its first open, unheld sub-box (depth first), it is held when every
   // open sub-box is, and it is its own work once every sub-box is checked (closing it is what is left)
   // a box's own text with its wrapped lines: a marker ends the first line or the whole box
   const whole = (b: PlanBox) => wholeOf(lines, b)
+  const stuck = new Map<PlanBox, string>()
   const pick = (i: number): { box: PlanBox } | { hold: string } => {
     const self = boxes[i] as PlanBox
     const own = holdOf(self.text) ?? holdOf(whole(self))
@@ -187,6 +209,7 @@ function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines'
       if ('box' in r) return r
       hold ??= r.hold
     }
+    if (hold !== null) stuck.set(self, hold)
     return hold !== null ? { hold } : { box: self }
   }
   let first: PlanBox | undefined
@@ -210,7 +233,7 @@ function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines'
       else first ??= b
     }
   }
-  return { first, holds, subOpen }
+  return { first, holds, subOpen, stuck }
 }
 
 // the ids a text starts with: "step 3", "3." or "3)", and letters with digits (P1.4, F-1, X-S14), alone or after a number. A bare

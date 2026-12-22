@@ -1,5 +1,8 @@
-/** one "- [ ] text" line of a .task file; hold = its (on hold: <reason>) reason, depth 1 = an open sub-box shown under its open step */
-export type TaskItem = { done: boolean; text: string; hold?: string; depth?: 1 }
+/** one "- [ ] text" line of a .task file; hold = its (on hold: <reason>) reason, or the first one of its sub-boxes when they all wait; depth 1 = an open sub-box shown under its open step; now = the box Auto works next */
+export type TaskItem = { done: boolean; text: string; hold?: string; depth?: 1; now?: true }
+
+/** the parts of the Tasks pane a press opened, for one plan file; another file starts closed */
+export type Folds = { file: string; done: boolean; findings: boolean }
 
 /** a plan's steps: the outermost boxes outside fences and handoff blocks; next = the first open one not on hold, one line. held = open boxes whose line ends in (on hold: <reason>), hold = the first one's reason; both only when held > 0 */
 /** orderDrift: "<a> before <b>" when an Order line of the plan disagrees with the open boxes' file order (src/plan-order.mjs) */
@@ -26,6 +29,8 @@ export type Reading = {
   blockClear: boolean
   /** name of the .task file holding the newest block */
   blockFile: string | null
+  /** the plan's own "# " heading as display text, {1..120} characters; null when it has none */
+  blockTitle: string | null
   /** the "Goal:" line of that file while an open checkbox is left, null otherwise */
   blockGoal: string | null
   /** checkboxes of the chat's .task file (items = the step rows for the pane, open ones first, then done; findings = the rows of the Findings section, open first; 40 rows over both; hidden = step rows left out; done/total = the outermost steps), null when it has neither or the chat is unbound; handoffNext = the newest block's Next (one line, at most 120 characters) when every box is checked, null otherwise */
@@ -137,6 +142,6 @@ export type Gone = { at: number; items: string[]; more: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'taskpass': { reading: Reading | null; settings: BandSettings; autoChat: AutoChat; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; asks: string[]; context: CtxView | null; midTold: string | null; modeTold: { id: string; on: boolean } | null; planTold: { id: string; files: string[] } | null; planSeen: PlanSeen | null; boxesGone: { file: string; n: number } | null; checkDue: { id: string; file: string } | null; checkDone: string | null; endAsked: string | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; lastBeep: number; os: string | null; soundFail: boolean }
+    'taskpass': { reading: Reading | null; settings: BandSettings; autoChat: AutoChat; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; asks: string[]; context: CtxView | null; midTold: string | null; modeTold: { id: string; on: boolean } | null; planTold: { id: string; files: string[] } | null; planSeen: PlanSeen | null; boxesGone: { file: string; n: number } | null; folds: Folds | null; checkDue: { id: string; file: string } | null; checkDone: string | null; endAsked: string | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; lastBeep: number; os: string | null; soundFail: boolean }
   }
 }
