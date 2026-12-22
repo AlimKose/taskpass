@@ -7,7 +7,7 @@ import { answerFresh, toggleAuto } from './auto.ts'
 import { askKind, fresh } from './block.ts'
 import { countUse, num, showContext, USE_DAYS } from './context.ts'
 import { HANDOFF_TEXT } from './handoff.ts'
-import { BADGE_H, HELP_BLUE, LOGO, LOGO_PX, RING, RING_H, RING_W, runBadge } from './icons.ts'
+import { BADGE_H, HELP_BLUE, LOGO, LOGO_H, LOGO_W, RING, RING_H, RING_W, runBadge } from './icons.ts'
 import { autoLastText, holdText, RUN_WHY } from './log.ts'
 import { notWindows } from './platform.ts'
 import { approve, clearGoal, continueText, fillGoal, newChat } from './send.ts'
@@ -151,7 +151,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
         </Box>
       ))}
       <Box flexWrap="wrap" alignItems="center">
-      {Svg !== null ? tip('logo', <Svg source={LOGO} alt="taskpass" width={LOGO_PX} height={LOGO_PX} />) : null}
+      {Svg !== null ? tip('logo', <Svg source={LOGO} alt="taskpass" width={LOGO_W} height={LOGO_H} />) : null}
       {Svg !== null ? <Text>{' '}</Text> : null}
       {tip(
         'ctx',

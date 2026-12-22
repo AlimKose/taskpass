@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="taskpassFill" gradientUnits="userSpaceOnUse" x1="150" y1="790" x2="900" y2="250">
+      <stop offset="0%" stop-color="#7a0012"/>
+      <stop offset="38%" stop-color="#c60f21"/>
+      <stop offset="72%" stop-color="#ef1826"/>
+      <stop offset="100%" stop-color="#ff2430"/>
+    </linearGradient>
+    <linearGradient id="taskpassStroke" gradientUnits="userSpaceOnUse" x1="120" y1="800" x2="920" y2="230">
+      <stop offset="0%" stop-color="#b51627"/>
+      <stop offset="45%" stop-color="#f53644"/>
+      <stop offset="100%" stop-color="#ff5a62"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#taskpassFill)" stroke="url(#taskpassStroke)" stroke-width="11" stroke-linejoin="miter" stroke-miterlimit="6">
+    <path d="M 100.75 232.0 L 595.75 232.0 L 489.75 350.0 L 377.75 350.0 L 377.75 476.0 L 311.75 415.0 L 251.75 475.0 L 251.75 350.0 L 100.75 350.0 Z"/>
+    <path d="M 251.75 587.0 L 377.75 709.0 L 377.75 792.0 L 251.75 792.0 Z"/>
+    <path d="M 645.75 232.0 L 722.75 232.0 A 200.5 200.5 0 0 1 722.75 633.0 L 622.75 633.0 L 622.75 792.0 L 497.75 792.0 L 497.75 591.0 L 566.75 516.0 L 783.75 516.0 A 14 14 0 0 0 797.75 502.0 L 797.75 468.0 A 35.5 35.5 0 0 1 797.75 397.0 L 797.75 364.0 A 14 14 0 0 0 783.75 350.0 L 563.75 350.0 L 563.75 395.0 L 598.75 426.0 L 383.75 661.0 L 248.75 532.0 L 311.75 466.0 L 380.75 530.0 Z"/>
+  </g>
+</svg>

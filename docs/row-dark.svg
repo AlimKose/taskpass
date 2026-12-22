@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 793 92" width="793" height="92" role="img" aria-label="The taskpass row above the Claude Code prompt" font-family="Segoe UI, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5">
 <style>text{dominant-baseline:central}</style>
 <rect x=".5" y=".5" width="792" height="91" rx="8" fill="#1f1f1f" stroke="#454545"/>
-<g transform="translate(14 14.5) scale(.94)"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></g>
+<g transform="translate(11.4 11.8) scale(.85)"><path d="M1.5 4.851L14.138 4.851L11.432 7.864L8.572 7.864L8.572 11.081L6.887 9.523L5.355 11.055L5.355 7.864L1.5 7.864ZM5.355 13.915L8.572 17.03L8.572 19.149L5.355 19.149ZM15.415 4.851L17.381 4.851A5.119 5.119 0 0 1 17.381 15.089L14.828 15.089L14.828 19.149L11.636 19.149L11.636 14.017L13.398 12.102L18.938 12.102A0.357 0.357 0 0 0 19.296 11.745L19.296 10.877A0.906 0.906 0 0 1 19.296 9.064L19.296 8.221A0.357 0.357 0 0 0 18.938 7.864L13.321 7.864L13.321 9.013L14.215 9.804L8.726 15.804L5.279 12.511L6.887 10.826L8.649 12.46Z" fill="#EF1826"/></g>
 <rect x="35.0" y="11.5" width="50.5" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="60.3" y="22" text-anchor="middle" fill="#cccccc">c 182k</text>
 <text x="92.5" y="22" text-anchor="middle" fill="#9d9d9d">·</text>
 <text x="117.1" y="22" text-anchor="middle" fill="#cccccc">m 96k</text>
