@@ -268,17 +268,23 @@ export async function bindShell($: any, e: any, next: (e: any) => Promise<any>):
     if (names.includes(held)) await measure($).catch(() => null)
     return ran
   }
-  const dir = await findTaskDir($).catch(() => null)
-  if (dir === null) return next(e)
-  const stamp = async (n: string): Promise<string | null> => {
-    const st = await $.fs.stat(`${dir}/${n}`).catch(() => null)
-    return st !== null && st.kind === 'file' && st.isLink !== true ? `${st.mtimeMs} ${st.size}` : null
+  const stamp = async (dir: string | null, n: string): Promise<{ at: number; size: number } | null> => {
+    const st = dir !== null ? await $.fs.stat(`${dir}/${n}`).catch(() => null) : null
+    return st !== null && st.kind === 'file' && st.isLink !== true ? { at: st.mtimeMs, size: st.size } : null
   }
-  const before = await Promise.all(names.map(stamp))
+  const dir = await findTaskDir($).catch(() => null)
+  const since: number = await $.clock.now()
+  const before = await Promise.all(names.map(n => stamp(dir, n)))
   const ran = await next(e)
   try {
-    const after = await Promise.all(names.map(stamp))
-    const wrote = names.filter((_, i) => after[i] !== null && after[i] !== before[i])
+    // the first plan of a project: its command makes the .task folder too, maybe below one of a folder above. A folder a cd brought
+    // into sight has older plans
+    const now = await findTaskDir($)
+    const after = await Promise.all(names.map(n => stamp(now, n)))
+    const wrote = names.filter((_, i) => {
+      const [a, b] = [after[i] ?? null, before[i] ?? null]
+      return a !== null && (now !== dir ? a.at >= since : b === null || a.at !== b.at || a.size !== b.size)
+    })
     const [one] = wrote
     if (wrote.length === 1 && one !== undefined && (await boundFile($)) === null && !(await drivenByOther($, one))) await bind($, one)
   } catch {}

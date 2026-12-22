@@ -415,6 +415,17 @@ test('the first plan of a project, whose command makes the .task folder too, bin
   })
   expect(bond(w)).toBe('w.md')
 })
+test('the same below a folder that has a .task of its own: the nearer one the command made counts', async ($, on) => {
+  const w = unbound({ msg: 40_000, files: {}, taskDirs: ['C:/.task'], filesIn: 'C:/repo/.task', now: 1 })
+  engine(on, w)
+  await start($, w)
+  await shell($, w, "mkdir -p .task && cat > .task/w.md <<'EOF'\n# w\nEOF", () => {
+    w.taskDirs = ['C:/.task', 'C:/repo/.task']
+    w.files!['w.md'] = PLAN
+  })
+  expect(bond(w)).toBe('w.md')
+  expect((w.store['bond:s1'] as { dir: string }).dir).toBe('C:/repo/.task')
+})
 test('a .task folder that only comes into sight with a command, its plan older than the command, binds nothing', async ($, on) => {
   const w = unbound({ msg: 40_000, files: { 'w.md': PLAN }, taskDirs: [] })
   engine(on, w)

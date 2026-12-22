@@ -74,6 +74,8 @@ export type World = {
   links?: RegExp
   // the .task folders on disk; unset = every folder has one
   taskDirs?: string[]
+  // the .task folder the files lie in; a stat of one in another folder finds nothing
+  filesIn?: string
   // the folder each process.run of `runs` ran in, same order: init.cwd, else the session's current one
   runCwds?: string[]
 }
@@ -223,6 +225,7 @@ export function engine(on: any, w: World) {
     if (git === null) throw new Error('ENOENT')
     if (git !== undefined) return { value: { kind: typeof git === 'number' && /\/\.git$/.test(slashed(e.path)) ? 'dir' : 'file', size: typeof git === 'string' ? git.length : 1, mtimeMs: typeof git === 'number' ? git : 1, isLink } }
     if (inTask(e.path)) {
+      if (w.filesIn !== undefined && slashed(e.path).replace(/\/[^/]+$/, '') !== w.filesIn) throw new Error('ENOENT')
       const text = w.files ? w.files[base(e.path)] : base(e.path) === w.fileName ? w.file : undefined
       if (text === undefined) throw new Error('ENOENT')
       return { value: { kind: 'file', size: w.size ?? 100, mtimeMs: sum(text), isLink } }
