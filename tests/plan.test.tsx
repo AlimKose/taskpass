@@ -2,8 +2,9 @@
 import { expect, test } from 'claude-code/testing'
 import { blockSection } from '../src/handoff.ts'
 import { OLD_STEP } from '../src/legacy.mjs'
-import { aheadOf } from '../src/plan.ts'
-import { AUTO, autoWorld, block, drain, engine, nl, PROJECT, runWorld, said, sent, settle, slot, start, turn, typedPrompt, world, write } from './world.ts'
+import { aheadOf, readSteps } from '../src/plan.ts'
+import { AUTO, autoWorld, block, drain, engine, mount, nl, PROJECT, runWorld, said, sent, settle, slot, start, turn, typedPrompt, world, write } from './world.ts'
+import type { World } from './world.ts'
 
 const MODE_ON = 'taskpass is on in this chat'
 const context = async ($: any, text: string): Promise<string[]> => ((await typedPrompt($, text)) as any).additionalContext ?? []
@@ -151,4 +152,146 @@ test('a plan the main chat writes runs from the first box to the last, in order'
     await settle()
   }
   expect(sent(w)).toEqual([1, 2, 3, 4].map(n => (n === 4 ? 'continue from .task/page.md: step 4, part 4' : `continue from .task/page.md: ${n}. part ${n}`)))
+})
+
+// a plan in a form Auto cannot read: work written as a list or as step headings, and no "- [ ]" box anywhere
+const LOOSE: [string, string][] = [
+  ['numbered lines', ['# p', '', 'Goal: a page', '', '## Steps', '1. a', '2. b'].join(nl)],
+  ['numbered with a bracket', ['# p', '1) a', '2) b'].join(nl)],
+  ['plain bullets', ['# p', '## Steps', '- a', '- b'].join(nl)],
+  ['stars and pluses', ['# p', '* a', '+ b'].join(nl)],
+  ['boxes on numbered lines', ['# p', '1. [ ] a', '2. [ ] b'].join(nl)],
+  ['boxes on stars', ['# p', '* [ ] a', '* [ ] b'].join(nl)],
+  ['a box with no space in it', ['# p', '- [] a', '- [] b'].join(nl)],
+  ['step headings', ['# p', '## Step 1: a', 'text', '## Step 2: b', 'text'].join(nl)],
+  ['numbered headings', ['# p', '### 1. a', 'text', '### 2. b'].join(nl)],
+  ['old step headings', ['# p', `## ${OLD_STEP} 1: a`, `## ${OLD_STEP} 2: b`].join(nl)],
+]
+const NOT_LOOSE: [string, string][] = [
+  ['a good plan', ['# p', '## Steps', '- [ ] 1. a', '- [ ] 2. b', '## Decisions', '- x', '- y'].join(nl)],
+  // the outermost boxes count at whatever level they stand, so Auto runs these
+  ['boxes under plain bullets', ['# p', '- part one', '  - [ ] 1. a', '- part two', '  - [ ] 2. b'].join(nl)],
+  ['every step closed', ['# p', '- [x] 1. a', '- [x] 2. b', '', '- note', '- note'].join(nl)],
+  ['findings alone', ['# p', '- note', '- note', '## Findings', '- [ ] F-1 x'].join(nl)],
+  ['a handoff block alone', ['# p', '', block('1. a', '-'), '- quoted', '- quoted'].join(nl)],
+  ['prose', ['# p', '', 'Goal: a page', '', 'one line', 'another line'].join(nl)],
+  ['one bullet', ['# p', '- a'].join(nl)],
+  ['a list in a code fence', ['# p', '```', '1. a', '2. b', '```'].join(nl)],
+  ['dates and counts in headings', ['# p', '## 2026-12-22', '## 2026-12-23'].join(nl)],
+  ['empty', ''],
+]
+test('a file that lists work with no "- [ ]" box is a loose plan; one Auto can run, or one that lists none, is not', () => {
+  for (const [name, text] of LOOSE) expect([name, readSteps('p.md', text)?.loose]).toEqual([name, true])
+  for (const [name, text] of NOT_LOOSE) expect([name, readSteps('p.md', text)?.loose]).toEqual([name, undefined])
+})
+
+// the notes one Write of .task/<name> gives the model, the file on disk after it
+const wrote = async ($: any, w: World, name: string, text: string, more: object = {}, folder = 'C:/repo/.task'): Promise<string[]> => {
+  w.tool = () => {
+    w.files![name] = text
+    return { result: {} }
+  }
+  return ((await write($, `${folder}/${name}`, more)) as any).context ?? []
+}
+const bare = (mode = 'all'): World => {
+  const w = world({ msg: 40_000, files: {} })
+  delete w.store['bond:s1']
+  w.store[PROJECT] = { mode, threshold: 250_000, renew: 'tab', at: 1 }
+  return w
+}
+
+test('a plan written with no box gets one note that names the file and the form, and none at the next write', async ($, on) => {
+  const w = bare()
+  engine(on, w)
+  await start($, w)
+  for (const [i, [name, text]] of LOOSE.entries()) {
+    const file = `p${i}.md`
+    const notes = await wrote($, w, file, text)
+    expect([name, notes.length]).toEqual([name, 1])
+    expect(notes[0]).toContain(`.task/${file}`)
+    expect(notes[0]).toContain('`- [ ] 1. <step>`')
+    expect([name, await wrote($, w, file, text)]).toEqual([name, []])
+  }
+  // an Edit counts as a write, and a new session hears it again
+  w.tool = () => ({ result: {} })
+  const edit = async () => ((await $.tool.call({ tool: 'Edit', file_path: 'C:/repo/.task/p0.md', old_string: 'x', new_string: 'y' } as any)) as any).context ?? []
+  expect(await edit()).toEqual([])
+  w.session = 's2'
+  expect((await edit()).length).toBe(1)
+})
+
+test('no note for a plan Auto can read or a file that lists no work, and a later loose version of it still gets one', async ($, on) => {
+  const w = bare()
+  engine(on, w)
+  await start($, w)
+  for (const [i, [name, text]] of NOT_LOOSE.entries()) expect([name, await wrote($, w, `p${i}.md`, text)]).toEqual([name, []])
+  expect((await wrote($, w, 'p0.md', LOOSE[0]![1])).length).toBe(1)
+})
+
+test('no note with the mode Off, for a subagent, an archive, another folder, a link, a file too big or a call that wrote nothing', async ($, on) => {
+  const w = bare('off')
+  engine(on, w)
+  await start($, w)
+  const text = LOOSE[0]![1]
+  expect(await wrote($, w, 'a.md', text)).toEqual([])
+  w.store[PROJECT] = { mode: 'all', threshold: 250_000, renew: 'tab', at: 2 }
+  w.store['chatSettings:s1'] = { mode: 'all', threshold: 250_000, renew: 'tab', at: 2 }
+  await start($, w)
+  expect(await wrote($, w, 'b.md', text, { agentId: 'a1' })).toEqual([])
+  expect(await wrote($, w, 'handoff-archive.md', text)).toEqual([])
+  expect(await wrote($, w, 'c.md', text, {}, 'C:/other/.task')).toEqual([])
+  expect(await wrote($, w, 'd.md', text, {}, 'C:/repo/docs')).toEqual([])
+  w.links = /e\.md$/
+  expect(await wrote($, w, 'e.md', text)).toEqual([])
+  w.size = 2_000_000
+  expect(await wrote($, w, 'f.md', text)).toEqual([])
+  delete w.size
+  w.tool = () => ({ deny: 'no' })
+  w.files!['g.md'] = text
+  expect(((await write($, 'C:/repo/.task/g.md')) as any).context).toBe(undefined)
+  // the guards told nothing, so the file's one note is still there
+  expect((await wrote($, w, 'b.md', text)).length).toBe(1)
+})
+
+test('Auto on a loose plan sends nothing and the row says why; the boxes there, it goes on', async ($, on) => {
+  const hint = async () => {
+    const row = await mount($, 'vscode')
+    const text = JSON.stringify(await row.find({ type: 'Box', key: 'hint-oto' } as any))
+    await row.unmount()
+    return text
+  }
+  const w = runWorld({ file: LOOSE[0]![1] })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(sent(w)).toEqual([])
+  expect(w.toasts).toEqual(['taskpass: Auto held: the plan file has no `- [ ]` step; ask Claude to write its steps as boxes'])
+  expect(await hint()).toContain('held: the plan file has no `- [ ]` step')
+  w.file = ['# p', '- [ ] 1. a', '- [ ] 2. b'].join(nl)
+  await $.turn.complete(turn)
+  await drain()
+  expect(sent(w)).toEqual(['continue from .task/w.md: 1. a'])
+  expect(await hint()).not.toContain('has no `- [ ]` step')
+})
+
+test('a file that lists no work holds nothing, Auto off says nothing, and past the threshold a loose plan is still renewed', async ($, on) => {
+  const w = runWorld({ file: ['# w', '', block('ls', '-')].join(nl) })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.toasts).toEqual([])
+  w.file = LOOSE[0]![1]
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.toasts).toEqual([])
+  Object.assign(w, autoWorld())
+  w.file = [LOOSE[0]![1], '', block('ls', '-')].join(nl)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(slot(w, 'handover')).not.toBeNull()
+  expect(w.toasts.filter(t => t.includes('no `- [ ]` step'))).toEqual([])
 })

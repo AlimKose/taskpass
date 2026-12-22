@@ -78,7 +78,7 @@ test('archive files and unsafe names have no steps at all', async () => {
 
 test('zero steps: no boxes, all done, or an empty file', async () => {
   expect(readSteps('p.md', '')).toEqual({ open: 0, done: 0, next: null })
-  expect(readSteps('p.md', '# plan\n\n- a bullet\n- [] not a box\n-[ ] not a box\n')).toEqual({ open: 0, done: 0, next: null })
+  expect(readSteps('p.md', '# plan\n\n- a bullet\n- [] not a box\n-[ ] not a box\n')).toEqual({ open: 0, done: 0, next: null, loose: true })
   expect(readSteps('p.md', '- [x] 1. a\n- [x] 2. b\n')).toEqual({ open: 0, done: 2, next: null })
 })
 
