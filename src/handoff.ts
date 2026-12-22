@@ -6,9 +6,9 @@ import type { BandSettings, PlanSeen, Seen } from '../types'
 import { bind, claimLease, drivenByOther, namedFile, noCas, planAt } from './bind.ts'
 import { lastTurnAnswer, saneSeen, seenOf } from './block.ts'
 import { boxesOf, goneFrom } from './gone.ts'
-import { boundBlock, boundFile, findTaskDir, planText } from './place.ts'
-import { sigOf } from './plan.ts'
-import { atOf, DEFAULTS, goneKey, MAX_GONE, prune, saneGone, seenKey } from './store.ts'
+import { boundBlock, boundFile, findTaskDir, headTime, planText } from './place.ts'
+import { bodySig, sigOf } from './plan.ts'
+import { atOf, DEFAULTS, goneKey, MAX_GONE, prune, saneGone, seenKey, touchedKey } from './store.ts'
 import { oneLine, SAFE_FILE, shQuote } from './text.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -71,8 +71,10 @@ export async function modeNote($: any): Promise<string | null> {
   }
 }
 // a full chat is where a lost handoff costs most: there the line is due on every answer
+// the next chat has only the file: what this one agreed, did or found and did not write there is lost with it
+const FRESHEN = 'If the plan file is behind this chat, bring it up to date first, in this same answer: `[x]` on each step whose check passed, a box for each agreed piece of work that has none, each defect under `## Findings`.'
 const OVER_TEXT =
-  'taskpass: message context passed the threshold. End this answer with the handoff line of the system prompt even if nothing moved; skip it only if this chat has no .task file.'
+  `taskpass: message context passed the threshold. ${FRESHEN} End this answer with the handoff line of the system prompt even if nothing moved; skip it only if this chat has no .task file.`
 // an unbound chat past the threshold is the one a new chat cannot continue (30 of 639 such chats in 30 days wrote no handoff,
 // measured): the line names a new file and saveBlock makes it, so no tool call and no extra turn
 const overNewText = (root: string) =>
@@ -84,7 +86,7 @@ const midText = (root: string, file: string | null) =>
   [
     'taskpass: message context passed the threshold in the middle of this turn. The person may stop the turn and go on in a new chat, so save the work to disk now, then carry on with the task. This is wanted mid-work.',
     file !== null
-      ? `This chat's file is .task/${file}. Write its block: ${midBlock(root, file)}`
+      ? `This chat's file is .task/${file}. ${FRESHEN} Write its block: ${midBlock(root, file)}`
       : `taskpass knows no .task file for this chat. If the chat works from one, use it; else Write .task/<short-kebab-name>.md (at most 20 characters before .md, no date, no number) with the goal, "- [ ]" steps and decisions. Then write its block: ${midBlock(root, '<name>.md')}`,
     'Then put "saved: .task/<name>.md" on its own line in your text, so the person can copy it. Write the block again the same way after each later finished step. Skip all of this only when a new chat would have nothing to continue.',
   ].join(' ')
@@ -207,9 +209,17 @@ async function readPlan($: any, dir: string, file: string, was: PlanSeen | null,
   if (text === null) return null
   const id: string = await $.session.id()
   const sig = sigOf(text)
-  const same = was !== null && was.id === id && was.file === file && was.sig === sig
-  const boxes = same ? was.boxes : boxesOf(text)
-  return boxes === null ? null : { id, file, sig, boxes, inTurn }
+  const old = was !== null && was.id === id && was.file === file ? was : null
+  const same = old !== null && old.sig === sig ? old : null
+  const boxes = same !== null ? same.boxes : boxesOf(text)
+  if (boxes === null) return null
+  const body = same !== null ? same.body : bodySig(text)
+  const head = await headTime($, dir)
+  const at: unknown = (await $.store.get(touchedKey(id)).catch(() => null))?.at
+  const touched = typeof at === 'number' && Number.isFinite(at) ? at : 0
+  // what moved between two turns is not this chat's: only a turn's end sets behind, and a change of the plan by anyone clears it
+  const moved = old !== null && !inTurn && (old.head !== head || old.touched !== touched)
+  return { id, file, sig, body, boxes, head, touched, behind: old !== null && old.body === body && (old.behind || moved), inTurn }
 }
 // prompt: the one that binds the chat may be ahead of its bond
 export async function planBefore($: any, prompt: string): Promise<void> {
@@ -240,6 +250,20 @@ export async function planAfter($: any): Promise<void> {
     await $.store.set(key, { at: await $.clock.now(), items: all.slice(0, MAX_GONE), more: (kept?.more ?? 0) + Math.max(0, all.length - MAX_GONE) })
     await prune($, 'gone:', atOf, MAX_GONE_KEYS, MAX_GONE_KEYS - 10)
   } catch {}
+}
+// for the next chat's first prompt: this one changed files or HEAD and left its plan as it was. The plan is read again here, since
+// the person may have changed it after the turn. HEAD is the repo's, so another chat's commit counts too: the note asks for a look
+export async function behindNote($: any, file: string | null): Promise<string> {
+  try {
+    const was = await read($, planSeen)
+    if (file === null || was === null || !was.behind || was.file !== file || was.id !== (await $.session.id())) return ''
+    const dir = await findTaskDir($)
+    const text = dir !== null ? await planText($, dir, file) : null
+    if (text === null || bodySig(text) !== was.body) return ''
+    return `Files or HEAD changed in the previous chat and .task/${file} did not. Before the next step compare its boxes with \`git log\` and \`git status\`: tick those whose check passed, and add a box for agreed work that has none.`
+  } catch {
+    return ''
+  }
 }
 // kept by plan file, so the chat a renewal starts hears it when this one never got another prompt
 export async function goneNote($: any, prompt: string): Promise<string | null> {

@@ -142,6 +142,13 @@ export function scanPlan(text: string): { lines: string[]; boxes: PlanBox[]; fou
   }
   return { lines, boxes, found, listed }
 }
+// a hash of what a chat or person wrote in the plan: the handoff blocks and the Code line, which taskpass writes, and blank lines
+// are left out, so a handoff alone is no change of the plan
+export function bodySig(text: string): number {
+  const lines = text.split(/\r?\n/)
+  const kinds = lineKinds(lines)
+  return sigOf(lines.filter((l, i) => l.trim() !== '' && !(kinds[i] as LineKind).quoted && !/^Code:[ \t]/.test(l)).join('\n'))
+}
 // a box's text with its wrapped lines, joined by one space
 export function wholeOf(lines: string[], b: PlanBox): string {
   const parts = [b.text]

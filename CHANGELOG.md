@@ -17,6 +17,8 @@ All notable changes to this project are listed here. The format follows
   press asks it to write one, and Auto stays off until you press again.
 - An open box that leaves the plan file during a turn with no `[x]`, no hold and no move: the row says so and Claude is told its text on
   the next prompt, also in the chat that renews this one. A reworded, split or merged box is matched by its number or words.
+- Past the threshold Claude is asked to bring the plan file up to date in the same answer as the handoff. When files or HEAD changed and
+  the plan did not, the first prompt of the next chat says so and asks it to compare the boxes with `git log`.
 
 ### Changed
 

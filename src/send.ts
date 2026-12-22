@@ -4,7 +4,7 @@ import type { Atom } from 'claude-code'
 
 import type { Handover, Reading } from '../types'
 import { askKind } from './block.ts'
-import { seenNow } from './handoff.ts'
+import { behindNote, seenNow } from './handoff.ts'
 import { DOC_RUN, LIVE } from './legacy.mjs'
 import { ownDirty, ownNote, UNKNOWN_OWN_NOTE } from './own.ts'
 import { boundFile, homeDir, inOrder } from './place.ts'
@@ -83,8 +83,9 @@ export async function newChat($: any, r: Reading): Promise<boolean> {
     const head = next !== null && !namesProd(next, r.blockFile) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
     const own = await ownDirty($)
     const note = own === null ? UNKNOWN_OWN_NOTE : ownNote(own)
+    const behind = await behindNote($, r.blockFile)
     const ask = seen.asks.length > 0
-    const text = [head, ...(seen.last !== '' ? [LAST_SEED, seen.last] : []), ...(note === '' ? [] : [note]), CONTINUE_RECS].join(NL)
+    const text = [head, ...(seen.last !== '' ? [LAST_SEED, seen.last] : []), ...[note, behind].filter(x => x !== ''), CONTINUE_RECS].join(NL)
     const handover: Handover = {
       cwd,
       at,

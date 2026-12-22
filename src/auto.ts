@@ -5,7 +5,7 @@ import type { Atom } from 'claude-code'
 import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, FullWhy, Handover, Hold, Reading, Run, Seen, Steps } from '../types'
 import { bind, bindNamed, claimLease, holdsLease, leaseHolder, namedFile, putTitle, releaseLease } from './bind.ts'
 import { askKind, askLines, fresh } from './block.ts'
-import { hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
+import { behindNote, hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
 import { holdText, logAuto, OTO_COOLDOWN_MS, RUN_WHY } from './log.ts'
 import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NOTE } from './own.ts'
 import { boundBlock, boundFile, findTaskDir, homeDir, inOrder, measure } from './place.ts'
@@ -172,7 +172,7 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], se
   const next = plan ? await inOrder($, r.blockFile, seen?.next ?? null, steps.next) : null
   const head = next !== null && !namesProd(next, r.blockFile) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
   const carried = last !== null ? [LAST_SEED, last, ...(accepting ? [ACCEPT_LAST_SEED] : [])] : accepting ? [ACCEPT_SEED, ...lines] : []
-  const text = [head, ...carried, ...(note === '' ? [] : [note])].join(NL)
+  const text = [head, ...carried, ...[note, plan ? await behindNote($, r.blockFile) : ''].filter(x => x !== '')].join(NL)
   const goal = plan || r.blockGoal === null ? null : goalArgs(r.blockGoal, r.blockFile)
   // route B: the same chat clears itself only when the person picked Clear for this project, and never when a cron or a
   // detached process of it could outlive the clear
@@ -455,7 +455,7 @@ export async function answerFresh($: any): Promise<void> {
   const cwd: string = await homeDir($)
   const own = await ownDirty($)
   const note = own === null ? UNKNOWN_OWN_NOTE : ownNote(own)
-  const text = [continueText(file), 'The previous chat stopped on this question:', ...lines, ...(note === '' ? [] : [note]), 'My answer: '].join(NL)
+  const text = [continueText(file), 'The previous chat stopped on this question:', ...lines, ...[note, await behindNote($, file)].filter(x => x !== ''), 'My answer: '].join(NL)
   const h: Handover = { cwd, at: await $.clock.now(), text, goal: null, file, via: 'clear', from: sid, fill: true, ...(own !== null && own.files.length > 0 ? { own: own.files } : {}) }
   await putHandover($, h)
   await sendCarry($, cwd, h.at)

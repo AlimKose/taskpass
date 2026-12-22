@@ -94,6 +94,11 @@ export async function inOrder($: any, file: string | null, said: string | null, 
   }
 }
 
+// .git/logs/HEAD moves on every commit, checkout or reset; a worktree's .git is a file and reads as unknown
+export async function headTime($: any, dir: string): Promise<number | null> {
+  return (await $.fs.stat(`${dir.replace(/[\\/]\.task$/, '')}/.git/logs/HEAD`).catch(() => null))?.mtimeMs ?? null
+}
+
 export const LIVE_AGENT = new Set(['running', 'pending', 'waiting'])
 export async function measure($: any): Promise<Reading> {
   let percent: number | null = null
@@ -139,9 +144,7 @@ export async function measure($: any): Promise<Reading> {
       steps = block?.steps ?? null
       sig = block?.sig ?? null
       run = file !== null && steps !== null ? saneRun(await $.store.get(runKey(dir, file)).catch(() => null)) : null
-      // .git/logs/HEAD moves on every commit, checkout or reset; a worktree's .git is a file and reads as unknown
-      const root = dir.replace(/[\\/]\.task$/, '')
-      headAt = (await $.fs.stat(`${root}/.git/logs/HEAD`).catch(() => null))?.mtimeMs ?? null
+      headAt = await headTime($, dir)
     }
   } catch {}
   // read each time: a /clear, a restart or another chat of the file moves it and no event says so

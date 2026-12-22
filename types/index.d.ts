@@ -129,8 +129,8 @@ export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold
 /** one box of a plan as the turn-end check keeps it: body = its first line with no id, hold or marks, lower case; words = those of the whole box up to its "Check:"; shown = what a note says; parent = the index of the box around it */
 export type KeptBox = { open: boolean; ids: string[]; body: string; words: string[]; shown: string; parent: number | null }
 
-/** the bound plan as it stood when the running turn began (inTurn) or the last one ended, for the chat `id`. sig = the file's hash */
-export type PlanSeen = { id: string; file: string; sig: number; boxes: KeptBox[]; inTurn: boolean }
+/** the bound plan as it stood when the running turn began (inTurn) or the last one ended, for the chat `id`. sig = the file's hash, body = the hash of what is no handoff block, head = Reading.headAt, touched = this chat's Touched.at; behind = files or HEAD changed in a turn and the body has not since */
+export type PlanSeen = { id: string; file: string; sig: number; body: number; boxes: KeptBox[]; head: number | null; touched: number; behind: boolean; inTurn: boolean }
 
 /** open boxes that left a plan in a turn with no [x], hold or move, in $.store under gone:<task dir>#<file> until the next prompt of a chat on that file tells them: items = the first ones' text, more = how many past those */
 export type Gone = { at: number; items: string[]; more: number }
