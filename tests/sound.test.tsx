@@ -189,6 +189,44 @@ test('a turn end plays the chosen tone once, in any mode, with the glass wav by 
   expect(slashed(seen.wavs[0]!)).toContain('/sounds/soft-glass.wav')
 })
 
+// a turn that only takes in a subagent's report ends while others still work: nobody is waited for. Seen live 2026-12-22, five left
+const AGENT = { id: 'a1', type: 'subagent', status: 'running', description: 'x', agent_type: 'Explore' }
+const SHELL = { id: 'b1', type: 'shell', status: 'running', description: 'server', command: 'node server.js' }
+const REPORT = { text: '<task-notification><task-id>a0</task-id></task-notification>', origin: { kind: 'task-notification' } }
+const PERSON = { text: 'go on', origin: { kind: 'composer' } }
+const REPORT_CASES: [string, object[], object[], string, boolean][] = [
+  ['a report while another subagent runs is quiet', [REPORT], [AGENT], 'Noted.', false],
+  ['a report while a workflow runs is quiet', [REPORT], [{ ...AGENT, type: 'workflow' }], 'Noted.', false],
+  ['the last report plays', [REPORT], [], 'All done.', true],
+  ['a report beside a background shell alone plays: a server never ends', [REPORT], [SHELL], 'All done.', true],
+  ['a report whose answer asks plays', [REPORT], [AGENT], '❗ [reversible] Shall I go on? Suggestion: yes, because x', true],
+  ['the answer to a person plays while subagents run', [PERSON], [AGENT], 'Started.', true],
+  ['a report that lands in the turn of a person takes no sound from it', [PERSON, REPORT], [AGENT], 'Started.', true],
+]
+for (const [name, prompts, tasks, answer, plays] of REPORT_CASES) {
+  test(`turn-end sound: ${name}`, async ($, on) => {
+    const seen = engine(on)
+    on('prompt.submit', (_: unknown, e: { text: string }) => ({ text: e.text }))
+    await $.session.start({ cwd: '/repo', surface: 'vscode', isInteractive: true })
+    // the turn before is over, and its ring was stopped
+    await stop($)
+    await settle()
+    const quiet = await ringOf($)
+    await quiet.ui.press({ key: 'ring' } as any)
+    await settle()
+    await quiet.ui.unmount()
+    seen.ran.length = 0
+    seen.now += 60_000
+    for (const p of prompts) await $.prompt.submit(p as any)
+    await settle()
+    await $.classic.Stop({ hook_event_name: 'Stop', session_id: 's1', transcript_path: 't', cwd: '/repo', last_assistant_message: answer, background_tasks: tasks, session_crons: [] } as any)
+    await settle()
+    const up = await ringOf($)
+    expect([seen.ran.length, up.ring !== undefined]).toEqual([plays ? 1 : 0, plays])
+    await up.ui.unmount()
+  })
+}
+
 test('Sound off, or the Silent tone, plays nothing at a turn end or a wait', async ($, on) => {
   const seen = engine(on, { sound: { on: false, tone: 'ding' } })
   await $.session.start({ cwd: '/repo', surface: 'vscode', isInteractive: true })

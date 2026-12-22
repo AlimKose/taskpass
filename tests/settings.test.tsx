@@ -50,7 +50,7 @@ test("a click writes this chat's key and its project's; a running chat keeps its
   expect(await label($, 'step')).toBe('100k')
 })
 
-test('a project nobody clicked in starts Off at 250k; the old global key is deleted and read by no chat', async ($, on) => {
+test('a project nobody clicked in starts Off at 300k; the old global key is deleted and read by no chat', async ($, on) => {
   const w = world()
   delete w.store[PROJECT]
   w.store.settings = { mode: 'all', threshold: 50_000 }
@@ -62,7 +62,7 @@ test('a project nobody clicked in starts Off at 250k; the old global key is dele
   expect('settings' in w.store && w.store.settings != null).toBe(false)
   // Off hides the threshold button; one click shows the default threshold
   await press($, 'mode')
-  expect(await label($, 'step')).toBe('250k')
+  expect(await label($, 'step')).toBe('300k')
 })
 
 test('the project key follows the folder, whatever its case or slash; 250k is a step between 200k and 300k', async ($, on) => {
