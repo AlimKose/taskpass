@@ -5,7 +5,7 @@ import type { Atom } from 'claude-code'
 import type { Handover, Reading } from '../types'
 import { askKind } from './block.ts'
 import { behindNote, seenNow } from './handoff.ts'
-import { DOC_RUN, LIVE } from './legacy.mjs'
+import { DOC_READ, DOC_RUN, LIVE } from './legacy.mjs'
 import { ownDirty, ownNote, UNKNOWN_OWN_NOTE } from './own.ts'
 import { boundFile, homeDir, inOrder } from './place.ts'
 import { openChat } from './platform.ts'
@@ -21,16 +21,33 @@ const asks: Atom<string[]> = atom({ plugin: 'taskpass', key: 'asks' } as const, 
 const CONTINUE_TEXT = 'continue'
 // a step that names prod waits for the person: word-bounded, so "product" passes
 const RUN_PROD = new RegExp(`\\bprod(?:uction)?\\b|\\b${LIVE}|\\bdeploy`, 'i')
-// a document's name is no prod step: a step that reads docs/prod-x.md goes. Only a local .md path is left out; a script, a remote
-// path (prod:/x.md, a URL), every other word of the step, and a document the step says to carry out still count
+// the name of a document a step only reads or edits is no prod step: "read docs/prod-x.md" goes. Only a local .md path is left out,
+// and only when a reading word governs it and nothing says to carry it out: a step in doubt waits. A script, a remote path
+// (prod:/x.md, a URL) and every other word of the step still count
 const DOC = /(?<![^\s"'`()[\],;|])(?:[a-z]:)?[^\s"'`()[\],;|:]*\.md(?![\w-]|[./\\]\w)/gi
-const RUN_BEFORE = /(?:^|[^\p{L}\p{N}_])(?:run|follow|execute|apply|perform)(?:\s+(?:the|all|steps?|runbook|in|of|from))*[\s"'`([]+$/iu
-const RUN_AFTER = new RegExp(`^["'\`)\\]]*\\s+(?:${DOC_RUN})`, 'iu')
+const READS = 'read|reread|reading|grep|rg|cat|head|tail|sed|view|see|look|check|review|compare|search|summari[sz]e|update|edit|write|rewrite|fix|correct|add|create|draft|commit|rename|link|translate'
+const DOES = 'run|running|follow|following|execute|apply|perform|carry|do|go|work|walk|step|complete|finish|start|begin|use|using|per'
+const READ_BEFORE = new RegExp(`\\b(?:${READS})\\b`, 'i')
+const DO_BEFORE = new RegExp(`\\b(?:${DOES})\\b`, 'i')
+// "run grep -n x docs/prod-x.md" reads
+const RUN_READ = new RegExp(`\\brun\\s+(?=(?:${READS})\\b)`, 'gi')
+const READ_AFTER = new RegExp(`^[^.;,]{0,40}?[^\\p{L}\\p{N}](?:${DOC_READ})`, 'iu')
+// "then run the tests" is other work; "carry it out" is not
+const DO_AFTER = new RegExp(`\\b(?:${DOES})\\s+(?:out\\s+|through\\s+)?(?:it|them|each|every|all|its|those|these|that|this|what|the\\s+(?:steps?|runbook|checklist|commands?|procedure))\\b|(?:${DOC_RUN})`, 'iu')
+const GOES_LIVE = /\b(?:ship|releas|launch|publish|migrat|roll(?:ing)?[ -]?out|cut[ -]?over|go(?:es|ing)?[ -]live)/i
+const CLAUSE = /[.;,]\s|\b(?:then|and)\b/i
+function onlyRead(before: string, after: string): boolean {
+  const clause = (before.replace(/"[^"]*"/g, ' ').split(CLAUSE).pop() ?? '').replace(RUN_READ, ' ')
+  if (DO_BEFORE.test(clause) || DO_AFTER.test(after)) return false
+  return READ_BEFORE.test(clause) || READ_AFTER.test(after)
+}
 // the plan's own name, bare or under .task/, never counts, whatever stands before it: the plan is what Auto runs
 export const namesProd = (step: string, file: string | null): boolean => {
   const name = file === null ? null : file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const rest = name === null ? step : step.replace(new RegExp(`(?:(?<![\\w.-])\\.task[\\\\/]|(?<![\\w./\\\\-]))${name}(?![\\w-]|[./\\\\]\\w)`, 'g'), ' ')
-  return RUN_PROD.test(rest.replace(DOC, (doc: string, at: number) => (RUN_BEFORE.test(rest.slice(0, at)) || RUN_AFTER.test(rest.slice(at + doc.length)) ? doc : ' ')))
+  if (!RUN_PROD.test(rest)) return false
+  if (GOES_LIVE.test(rest.replace(DOC, ' '))) return true
+  return RUN_PROD.test(rest.replace(DOC, (doc: string, at: number) => (onlyRead(rest.slice(0, at), rest.slice(at + doc.length)) ? ' ' : doc)))
 }
 // every goal taskpass sets ends by itself: https://code.claude.com/docs/en/goal
 const GOAL_TURNS = 20

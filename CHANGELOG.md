@@ -46,7 +46,7 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 
 - Auto and a renewal keep the plan's order: when an answer's Next starts with a later step or one on hold, the first open step goes out.
-- A step that only reads a `.md` file whose name says prod or deploy, the plan itself included, no longer waits as a production step.
+- A step that only reads or edits a `.md` file whose name says prod or deploy, the plan itself included, no longer waits as a production step.
 - A prompt you send right after an answer, while Auto is about to send the next step, no longer makes Auto send that step and every
   later one twice.
 - When the answer to such a prompt ends on a question, the step Auto had already sent no longer runs before you answered.

@@ -20,8 +20,9 @@ export const TAG = 'devir|handoff'
 // a step that goes live, in the old plans' language; the English words sit with their readers. It ends on a lookahead: \b is
 // ASCII-only and never matches after ı
 export const LIVE = 'canl[ıi](?:ya)?(?![a-zçğıöşü0-9_])'
-// "carry it out", said after a document's name; the English words stand before the name and sit with their reader
-export const DOC_RUN = 'uygula|çalıştır|yürüt'
+// "carry it out" and "read or edit it", said after a document's name; the English words sit with their reader
+export const DOC_RUN = 'uygula|çalıştır|yürüt|gerçekleştir|tamamla|yap'
+export const DOC_READ = 'oku|incele|güncelle|düzelt|yaz|ekle|bak'
 // field names as the writer turns them into the present ones
 export const OLD_FIELDS = { Nerede: 'Where', Sıradaki: 'Next', Tuzak: 'Pitfall', 'Açık soru': 'Open question' }
 // samples for the tests
