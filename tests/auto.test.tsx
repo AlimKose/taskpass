@@ -194,11 +194,15 @@ test('three turn ends in a row with the open count unchanged stop the run: Auto 
   await $.turn.complete(turn)
   await settle()
   expect(sent(w).length).toBe(3)
-  // the press on an idle chat starts the run over and acts as its turn end: the next step goes at once, counted from zero
+  // the press on an idle chat starts the run over and acts as its turn end: the check of the plan goes first (check.test.tsx), the
+  // next step at the end of that turn, counted from zero
   const band = await mount($, 'vscode')
   await band.press({ key: 'oto' } as any)
   await drain()
   await band.unmount()
+  expect(sent(w).length).toBe(3)
+  await $.turn.complete(turn)
+  await settle()
   expect(sent(w).slice(3)).toEqual(['continue from .task/w.md: 3. c'])
   expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 1, why: null })
 })

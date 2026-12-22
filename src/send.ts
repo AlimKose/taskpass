@@ -38,6 +38,13 @@ const APPROVE_TEXT = 'Approved, go with your recommendation.'
 const fileText = (file: string | null) => (file !== null && SAFE_FILE.test(file) ? `.task/${file}` : 'the plan file')
 // taskpass speaks as itself, never as the person: its accept is no one's approval
 export const acceptText = (file: string | null) => `taskpass (Auto, not the person): take your recommendation on each question above, write each into ${fileText(file)} as a decision, then go on with the plan.`
+// sent once after a person's press of Auto, before any step: only the chat knows what was agreed in talk and never written down.
+// It starts no step, so the step that goes out after it is read from the file by the same guards as every other
+export const checkText = (file: string) =>
+  `taskpass (Auto, not the person): before the first step, compare ${fileText(file)} with this chat. Every piece of work the person agreed to here is an outermost \`- [ ]\` box under \`## Steps\`, in run order, each with the check that proves it; \`[x]\` stands only where that check passed; a step that waits ends with \`(on hold: <reason>)\`; every defect met here is a box under \`## Findings\`. Steps written in another form become boxes. Add nothing the person did not agree to, and take nothing out without saying so. Change only this file and start no step: Auto sends the first open box after this answer. If the file already matches, say so in one line.`
+// the same for a chat with no plan file. Nothing runs after it: the person reads the plan and presses Auto again
+export const PLAN_TEXT =
+  'taskpass (Auto, not the person): this chat has no plan file yet. Write the work agreed here to .task/<short-kebab-name>.md in the form the Plan file rules of the system prompt give: the goal, one outermost `- [ ]` box per step in run order, decisions, defects under `## Findings`. Add nothing the person did not agree to, and start no step: the person reads the plan and presses Auto again. If nothing was agreed yet, write no file and say so.'
 // a person's press of [✓] when every question is reversible
 const personAccept = (file: string | null) => `Accepted: take your recommendation on each question above, write each into ${fileText(file)} as a decision, then go on.`
 export const ACCEPT_SEED = 'The previous chat stopped on these questions. Auto accepted the recommendation of each (taskpass, not the person): record each in the plan as a decision, then go on.'

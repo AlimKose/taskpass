@@ -12,6 +12,9 @@ All notable changes to this project are listed here. The format follows
   the plan's form and order, both question signs, a suggestion with each question and the next-step line are in the system prompt.
 - A chat's plan file that lists its work with no `- [ ]` box: Claude is told the form once per file, right after writing it, and with Auto on
   the row says that this is why nothing is sent.
+- Turning Auto on in a chat that has answered first has the chat compare its plan file with the conversation: work agreed and never
+  written, order, checks and defects. It changes only that file; the first step goes out after it. In a chat with no plan file the
+  press asks it to write one, and Auto stays off until you press again.
 
 ### Changed
 

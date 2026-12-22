@@ -3,7 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { AutoChat, AutoLog, BandSettings, CtxView, Hold, Mode, Reading, Renew, Running, SoundCfg, Steps } from '../types'
-import { answerFresh, toggleAuto } from './auto.ts'
+import { answerFresh, askPlan, toggleAuto } from './auto.ts'
 import { askKind, fresh } from './block.ts'
 import { countUse, num, showContext, USE_DAYS } from './context.ts'
 import { HANDOFF_TEXT } from './handoff.ts'
@@ -50,7 +50,7 @@ const HELP = [
   { id: 'step', name: '250k', text: "This chat's threshold in conversation tokens. Click to change it, 50k to 400k. A new chat in this folder starts from the last value clicked here; a chat Auto or a button hands over to keeps this one." },
   { id: 'renew', name: 'New tab / Clear', text: "How Auto renews this chat past the threshold. New tab, the default: a new chat goes on with the next step and this one stays open to review. Clear: this chat clears itself and goes on, or opens a new tab when a scheduled or detached job could outlive the clear. Like the threshold, a click sets this chat and the next chats in this folder." },
   { id: 'handoff', name: 'h, blue', text: 'Click to ask this chat to write its handoff block now.' },
-  { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its handoff file. A plan with "- [ ]" steps: after each answer under the threshold the next open step is sent; past it the chat renews as the New tab / Clear button says and goes on with that step; it stops at the last step, after 3 turns with no step closed or 20 steps with no prompt of yours. Any other file opens a new chat at the threshold. Always only if the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Pressed on an idle chat it goes on at once. What holds a run shows here, with one toast. Grey with no count: this chat has no handoff file yet.' },
+  { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its handoff file. A plan with "- [ ]" steps: after each answer under the threshold the next open step is sent; past it the chat renews as the New tab / Clear button says and goes on with that step; it stops at the last step, after 3 turns with no step closed or 20 steps with no prompt of yours. Any other file opens a new chat at the threshold. Always only if the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Pressed on, the chat first compares its plan file with what you agreed, then the steps go. Pressed on an idle chat it goes on at once. What holds a run shows here, with one toast. Grey with no count: this chat has no handoff file yet; a press asks it to write its plan.' },
   { id: 'max', name: '+', text: 'Click to change how many Auto chats this handoff file may open per day.' },
   { id: 'accept', name: '☐ Accept', text: "Tick to let Auto take Claude's recommendation when every question of an answer is tagged [reversible]: taskpass says so in its next prompt, Claude writes it into the plan as a decision and the run goes on (past the threshold in a fresh chat). Off by default, per plan file. Never on a question tagged prod, outward, money, secret, delete or person, one with no tag, or one that names prod." },
   { id: 'goal', name: 'Goal', text: 'Puts /goal in the prompt box to finish and send; an open task does the same with its text. Blue: a goal runs, click to clear it.' },
@@ -215,7 +215,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
                 {`Auto ${a.day === utcDay(r.at) ? a.used : 0}/${a.max}`}
               </Button>
             ) : (
-              <Button key="oto" variant="secondary" dimColor onPress={() => $.ui.toast(NO_FILE_TOAST)}>
+              <Button key="oto" variant="secondary" dimColor onPress={() => void askPlan($, !e.props.isWorking).catch(() => false).then(asked => (asked ? undefined : $.ui.toast(NO_FILE_TOAST)))}>
                 Auto
               </Button>
             ),

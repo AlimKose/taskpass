@@ -4,14 +4,14 @@ import type { Atom } from 'claude-code'
 
 import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, FullWhy, Handover, Hold, Reading, Run, Seen, Steps } from '../types'
 import { bind, bindNamed, claimLease, holdsLease, leaseHolder, namedFile, putTitle, releaseLease } from './bind.ts'
-import { askKind, fresh } from './block.ts'
-import { seenNow } from './handoff.ts'
+import { askKind, askLines, fresh } from './block.ts'
+import { hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
 import { holdText, logAuto, OTO_COOLDOWN_MS, RUN_WHY } from './log.ts'
 import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NOTE } from './own.ts'
 import { boundBlock, boundFile, findTaskDir, homeDir, inOrder, measure } from './place.ts'
 import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
-import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, continueText, goalArgs, LAST_SEED, namesProd } from './send.ts'
+import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, goalArgs, LAST_SEED, namesProd, PLAN_TEXT } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
 import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, RUN_MAX_SENT, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
@@ -29,6 +29,10 @@ const asks: Atom<string[]> = atom({ plugin: 'taskpass', key: 'asks' } as const, 
 const holding: Atom<Hold | null> = atom({ plugin: 'taskpass', key: 'holding' } as const, null)
 // the chat that drives the bound plan, named when the hold is 'driver'
 const driver: Atom<string | null> = atom({ plugin: 'taskpass', key: 'driver' } as const, null)
+// the check a press of Auto asks for (checkText): due = the session and file that still owe it, done = the session that had it with
+// no prompt of the person since, so a second press asks for none. Atoms: a reload drops them, and then the next step goes unchecked
+const checkDue: Atom<{ id: string; file: string } | null> = atom({ plugin: 'taskpass', key: 'checkDue' } as const, null)
+const checkDone: Atom<string | null> = atom({ plugin: 'taskpass', key: 'checkDone' } as const, null)
 // a bound chat drifts off its plan: each prompt a person sends names the plan and its first open step. Bounded {1..300}
 // characters, about 80 tokens a prompt
 const MAX_FOCUS_CHARS = 300
@@ -284,6 +288,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
   if (a === null || a.on !== true || file === null || steps === null) return null
   const dir = await findTaskDir($)
   if (dir === null) return null
+  if (await sendCheck($, r, s, file, lines)) return null
   const key = runKey(dir, file)
   const run = saneRun(await $.store.get(key).catch(() => null))
   // a closed sub-box is progress: the stall counter watches every open box under an open step, not only the outer ones; a
@@ -358,6 +363,49 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
   return null
 }
 
+// the check goes before the first step, also where no step can go yet: a plan in another form, one whose order disagrees, one with
+// every box closed. It waits behind a question, running work and a cron as a step does, and past the threshold the renewal goes
+// without it. It is no step: the counters and the mark stay as the press left them, or a check that finds nothing to change would
+// stop the run as idle. true = sent, the turn end's one act
+async function sendCheck($: any, r: Reading, s: BandSettings, file: string, lines: string[]): Promise<boolean> {
+  const due = await read($, checkDue)
+  const id: string = await $.session.id()
+  if (due === null || due.id !== id || due.file !== file) return false
+  if (r.msg === null || !(r.msg < s.threshold) || askKind(lines) !== null) return false
+  const lease = await claimLease($, file)
+  if (lease === null || !(await idle($, r)) || (await read($, crons)) > 0 || !(await holdsLease($, file, lease.token))) return false
+  // the claim is the atom's own update: two turn ends close together send one
+  let mine = false
+  await update($, checkDue, (v: { id: string; file: string } | null) => {
+    mine = v !== null
+    return null
+  })
+  if (!mine) return false
+  await update($, checkDone, () => id)
+  await update($, botTurn, () => true)
+  await update($, ringing, () => false)
+  void $.prompt.submit({ text: checkText(file) }).catch(() => {})
+  return true
+}
+
+// a press in a chat with no plan file: the chat is asked to write one, and Auto stays off until the person has read it and presses
+// again. false = nothing was sent, the row says what Auto needs
+export async function askPlan($: any, idleNow: boolean): Promise<boolean> {
+  if (!idleNow || (await boundFile($)) !== null) return false
+  const r = await measure($)
+  if (r.msg === null || !(r.msg < (await read($, settings)).threshold) || !(await idle($, r)) || (await read($, crons)) > 0) return false
+  const id: string = await $.session.id()
+  // no answer is kept without a bound file: the transcript says what the last one asked
+  const last = await transcriptAnswer($, id).catch(() => null)
+  if (last === null || askLines(last).length > 0 || (await read($, asks)).length > 0 || (await read($, checkDone)) === id) return false
+  await update($, checkDone, () => id)
+  await update($, botTurn, () => true)
+  await update($, ringing, () => false)
+  void $.prompt.submit({ text: PLAN_TEXT }).catch(() => {})
+  $.ui.toast('taskpass: asked this chat to write its plan. Read it, then press Auto again')
+  return true
+}
+
 // the chat that drives the file, named in the hover row next to the 'driver' hold
 async function noteDriver($: any, file: string): Promise<void> {
   const who = await leaseHolder($, file)
@@ -429,23 +477,35 @@ export async function toggleAuto($: any, idleNow: boolean): Promise<void> {
     on = !x.on
     return { ...x, on }
   })
-  if (!on) return void (await update($, holding, () => null))
+  if (!on) {
+    await update($, checkDue, () => null)
+    return void (await update($, holding, () => null))
+  }
   const dir = await findTaskDir($)
   const file = await boundFile($)
   if (dir !== null && file !== null) {
     await $.store.delete(runKey(dir, file))
     await $.store.delete(markKey(dir, file))
   }
-  if (!idleNow) return
+  const id: string = await $.session.id()
+  const owes = file !== null && (await read($, checkDone)) !== id
+  const owe = () => update($, checkDue, () => (file !== null ? { id, file } : null))
+  // a chat at work answers by the end of its turn
+  if (!idleNow) return void (owes && (await owe()))
   const r = await measure($)
   // the press stands for the last answer's turn end: its words, Next and question lines, from the store after a reload
   const seen = await seenNow($, r.blockFile)
-  await actAuto($, r, await read($, settings), seen !== null ? seen.asks : await read($, asks), seen)
+  const s = await read($, settings)
+  // an idle chat that has said nothing has nothing to compare; past the threshold the renewal goes without the check
+  if (owes && r.msg !== null && r.msg < s.threshold && (seen !== null || (await hasAnswered($)))) await owe()
+  await actAuto($, r, s, seen !== null ? seen.asks : await read($, asks), seen)
 }
 
 // a person's prompt starts the counters over for the file the chat is bound to, once the prompt has bound it
 export async function resetRun($: any, text: string): Promise<void> {
   cancelRetry()
+  // what the person says now may not be in the plan yet
+  await update($, checkDone, () => null)
   await bindNamed($, text, false)
   const dir = await findTaskDir($)
   const file = await boundFile($)

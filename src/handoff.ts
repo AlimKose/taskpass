@@ -98,7 +98,7 @@ export async function keepSeen($: any, seen: Seen | null): Promise<void> {
 // MAX_TRANSCRIPT_BYTES {1..64 MB}, on a press only, never on a turn
 const MAX_TRANSCRIPT_BYTES = 64 * 1024 * 1024
 const SAFE_SID = /^[A-Za-z0-9-]{1,64}$/
-async function transcriptAnswer($: any, sid: string): Promise<string | null> {
+export async function transcriptAnswer($: any, sid: string): Promise<string | null> {
   const path = (await $.session.info()).transcriptPath
   if (!SAFE_SID.test(sid) || typeof path !== 'string' || path.split(/[\\/]/).pop() !== `${sid}.jsonl`) return null
   const st = await $.fs.stat(path).catch(() => null)
@@ -113,6 +113,12 @@ export async function seenNow($: any, file: string | null): Promise<Seen | null>
   const stored = saneSeen(await $.store.get(seenKey(sid)).catch(() => null))
   if (stored !== null) return stored
   return seenOf(await transcriptAnswer($, sid).catch(() => null), file)
+}
+// true once the chat has said anything, also with no plan bound, where no answer is kept. On a press only
+export async function hasAnswered($: any): Promise<boolean> {
+  if ((await read($, lastSeen)) !== null) return true
+  const sid: string = await $.session.id()
+  return saneSeen(await $.store.get(seenKey(sid)).catch(() => null)) !== null || (await transcriptAnswer($, sid).catch(() => null)) !== null
 }
 // msg read now, not from the last turn's reading: a /clear in between must not carry the old count
 export async function isOver($: any): Promise<boolean> {
