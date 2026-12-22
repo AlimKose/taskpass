@@ -57,9 +57,9 @@
 // Nothing is asked, toasted or opened while a subagent or a background call of this chat runs. Gap: a process a command starts
 // by itself (&, nohup) is no task.
 //
-// Files. This one only wires events to src/, where each file imports only from the ones before it: text, plan, gone, block, title
-// (pure); store, place, bind, handoff; platform, sound, settings, running, own, log, send, auto; context, icons, ui. The host
-// follows $ into another file only through a function declaration, so a helper there that takes $ is never a const.
+// Files. This one only wires events to src/, where each file imports only from the ones before it: text, plan, gone, block, title,
+// plans (pure); store, place, bind, handoff; platform, sound, settings, running, own, log, send, auto; context, icons, plans-pane,
+// ui. The host follows $ into another file only through a function declaration, so a helper there that takes $ is never a const.
 import { atom, read, update } from 'claude-code'
 import type { Atom, Register } from 'claude-code'
 
@@ -75,6 +75,7 @@ import { DETACHED, NOTE_ID, MAX_RUNNING, setRunning, shellLevel, taskRow, trackR
 import { loadSettings } from '../src/settings.ts'
 import { turnSound } from '../src/sound.ts'
 import { AUTO_DEFAULTS, DEFAULTS, detachedKey, MAX_GOAL_ARGS, takeCarry } from '../src/store.ts'
+import { drawPlans } from '../src/plans-pane.tsx'
 import { drawContext, drawHelp, drawRow, drawSound, drawTasks } from '../src/ui.tsx'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -339,4 +340,6 @@ export const register: Register = (on, options) => {
   on('ui.render', { component: 'Pane', requestId: 'context' }, ($, e) => drawContext($, e))
 
   on('ui.render', { component: 'Pane', requestId: 'tasks' }, ($, e) => drawTasks($, e))
+
+  on('ui.render', { component: 'Pane', requestId: 'plans' }, ($, e) => drawPlans($, e))
 }
