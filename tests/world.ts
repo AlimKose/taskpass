@@ -1,4 +1,5 @@
 // The test world: a folder, a store, git, a window and a clock in memory, beneath the plugin. Shared by the hook tests.
+import { saidCode, SANE_CODE } from '../src/names.mjs'
 import { codeAt } from '../src/title.ts'
 
 const BLOCK_AT = Date.parse('2026-10-30T10:00:00Z')
@@ -60,6 +61,10 @@ export type World = {
   // what is on disk at and under each .git, path to text (a file) or to a time (a .git folder, a log); unset = every .git/logs/HEAD is there, at headAt
   git?: Record<string, string | number>
   gitAsked?: string[]
+  // what scripts/top-code.mjs answers in place of the codes of `files`; the folders it was asked for; the folder listings by $.fs
+  codes?: { exitCode: number; stdout: string } | 'throws'
+  codesOf?: string[]
+  lists?: number
   // what session.info answers; unset platform = windows
   platform?: string
   transcriptPath?: string
@@ -174,7 +179,7 @@ export function engine(on: any, w: World) {
   const sum = (text: string) => [...text].reduce((n, c) => n + (c.codePointAt(0) ?? 0), 0)
   const base = (p: string) => p.split(/[\\/]/).pop() ?? ''
   const inTask = (p: string) => /[\\/]\.task[\\/][^\\/]+$/.test(p)
-  on('fs.list', () => ({
+  on('fs.list', () => (w.lists = (w.lists ?? 0) + 1, {
     value: w.files
       ? Object.entries(w.files).map(([name, text]) => ({ name, kind: 'file', size: 100, mtimeMs: sum(text), isLink: false }))
       : [{ name: w.fileName, kind: 'file', size: 100, mtimeMs: sum(w.file), isLink: false }],
@@ -251,6 +256,12 @@ export function engine(on: any, w: World) {
       return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (e.argv[0] === 'powershell') return { value: { exitCode: w.windowId === '' ? 1 : 0, stdout: w.windowId + String.fromCharCode(13, 10) + (w.live ?? '') + String.fromCharCode(13, 10), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    if (e.argv[1]?.endsWith('/scripts/top-code.mjs')) {
+      ;(w.codesOf ??= []).push(slashed(e.argv[3] ?? ''))
+      if (w.codes === 'throws') throw new Error('timed out')
+      const said = Object.values(w.files ?? { [w.fileName]: w.file }).map(saidCode).filter(c => c !== undefined && SANE_CODE.test(c))
+      return { value: { stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...(w.codes ?? { exitCode: 0, stdout: `${JSON.stringify([...new Set(said)])}${nl}` }) } }
+    }
     ;(w.runs ??= []).push([...e.argv])
     ;(w.runCwds ??= []).push(ranIn)
     w.opened.push(e.argv[e.argv.length - 1] as string)

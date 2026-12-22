@@ -106,12 +106,43 @@ for (const bad of ['Code: A1', 'Code: o1', 'Code: abc', 'Code:', 'Code: a1; rm -
   })
 }
 
-test('without the counter the next code follows the highest code among the newest files; T numbers do not count', async ($, on) => {
+test('without the counter the next code follows the highest code of the folder; T numbers do not count', async ($, on) => {
   const w = world({ files: { 'w.md': block('x', '-'), 'other.md': headed(`Code: ${codeAt(7)}`), 'old.md': headed('ID: T500-Old') } })
   engine(on, w)
   await start($, w)
   expect((await prompt($, NAMED)).sessionTitle).toBe(`${codeAt(8)}-w-1`)
   expect(w.store[SEQ]).toBe(8)
+})
+
+// a listing by $.fs took 7 to 26 s in the largest folder, and the newest 20 files need not hold the highest code
+test('without the counter every plan file is asked, by one run of a program and no listing by $.fs', async ($, on) => {
+  const many = Object.fromEntries(Array.from({ length: 25 }, (_, i) => [`p${i}.md`, headed(`Code: ${codeAt(i + 1)}${nl}${'newer '.repeat(9)}`)]))
+  const w = world({ files: { 'w.md': block('x', '-'), 'oldest.md': headed(`Code: ${codeAt(40)}`), ...many } })
+  engine(on, w)
+  await start($, w)
+  expect((await prompt($, NAMED)).sessionTitle).toBe(`${codeAt(41)}-w-1`)
+  expect(w.codesOf).toEqual(['C:/repo/.task'])
+  expect(w.lists).toBeUndefined()
+})
+
+const BAD_CODES: [string, World['codes']][] = [
+  ['fails', { exitCode: 1, stdout: '' }],
+  ['is not there or runs out of time', 'throws'],
+  ['prints no list', { exitCode: 0, stdout: '{"a":1}' }],
+  ['prints no JSON', { exitCode: 0, stdout: 'x' }],
+  ['names a code out of its bounds', { exitCode: 0, stdout: '["k7","o1"]' }],
+  ['prints more than it can', { exitCode: 0, stdout: `["k7"${' '.repeat(20_000)}]` }],
+]
+for (const [name, codes] of BAD_CODES) test(`the reader of the codes ${name}: no code is guessed, the title is the name alone and the next chat asks again`, async ($, on) => {
+  const w = world({ files: { 'w.md': block('x', '-'), 'other.md': headed(`Code: ${codeAt(7)}`) }, codes })
+  engine(on, w)
+  await start($, w)
+  expect((await prompt($, NAMED)).sessionTitle).toBe('w-1')
+  expect([w.writes, w.store[SEQ], w.store[OUT], w.lists]).toEqual([[], undefined, undefined, undefined])
+  w.codes = undefined
+  w.startedAt = 2
+  await start($, w)
+  expect((await prompt($, NAMED)).sessionTitle).toBe(`${codeAt(8)}-w-2`)
 })
 
 test('with the counter the files are not asked: the next code follows the store', async ($, on) => {
@@ -120,6 +151,7 @@ test('with the counter the files are not asked: the next code follows the store'
   engine(on, w)
   await start($, w)
   expect((await prompt($, NAMED)).sessionTitle).toBe(`${codeAt(51)}-w-1`)
+  expect(w.codesOf).toBeUndefined()
   expect(w.store[SEQ]).toBe(51)
 })
 
