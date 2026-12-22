@@ -4,6 +4,8 @@ import { asChat, AUTO, clears, drain, engine, mount, nl, prompt, runWorld, sent,
 import type { World } from './world.ts'
 
 const HEAD = 'taskpass (Auto, not the person): every step of .task/w.md is closed.'
+const HELD_HEAD = 'taskpass (Auto, not the person): no step of .task/w.md can go on now, each is closed or on hold.'
+const heldAsks = (w: World) => w.submitted.filter(t => t.startsWith(HELD_HEAD))
 const asksOf = (w: World) => w.submitted.filter(t => t.startsWith(HEAD))
 const DONE = ['# w', '', '- [x] 1. a', '- [x] 2. b', ''].join(nl)
 const LAST = ['# w', '', '- [x] 1. a', '- [ ] 2. b', ''].join(nl)
@@ -80,13 +82,94 @@ test('only held findings left: the ask first, then the row and one toast give th
   expect(isOn(w)).toBe(true)
 })
 
-test('a held step is no end: no ask, the old words', async ($, on) => {
-  const w = runWorld({ file: LAST.replace('2. b', '2. b (on hold: a date)') + found('- [ ] one (on hold: x)') })
+// a plan whose open steps all wait: Auto stays on there, so the person's next prompt alone must not bring the ask back
+const WAITS = LAST.replace('2. b', '2. b (on hold: a date)')
+const WAITS3 = ['# w', '', '- [x] 1. a', '- [ ] 2. b (on hold: a date)', '- [ ] 3. c', ''].join(nl)
+
+test('every open step on hold: one ask in its own words, then the row says why Auto waits, and it stays on', async ($, on) => {
+  const w = runWorld({ file: WAITS + found('- [ ] one (on hold: x)') })
+  engine(on, w)
+  await start($, w)
+  await answer($)
+  expect(w.submitted).toEqual(heldAsks(w))
+  expect(heldAsks(w).length).toBe(1)
+  expect(heldAsks(w)[0]).toContain('`## Findings`')
+  expect(w.asUser).toEqual([false])
+  await answer($, 'None.')
+  await answer($)
+  expect(w.submitted.length).toBe(1)
+  expect(w.toasts).toEqual(['taskpass: Auto on hold: a date'])
+  expect(isOn(w)).toBe(true)
+})
+
+test('steps on hold: a finding the answer added goes out, and closed it brings no second ask', async ($, on) => {
+  const w = runWorld({ file: WAITS })
+  engine(on, w)
+  await start($, w)
+  await answer($)
+  w.file = WAITS + found('- [ ] The logo is blurred')
+  await answer($)
+  expect(sent(w)).toEqual(['continue from .task/w.md: The logo is blurred'])
+  w.file = WAITS + found('- [x] The logo is blurred')
+  await answer($)
+  expect(heldAsks(w).length).toBe(1)
+  expect(w.submitted.length).toBe(2)
+})
+
+test('steps on hold: the person\'s prompts bring no new ask, a step closed since does', async ($, on) => {
+  const w = runWorld({ file: WAITS })
+  engine(on, w)
+  await start($, w)
+  await answer($)
+  await answer($)
+  for (let i = 0; i < 2; i++) {
+    await typedPrompt($, 'what is this step for?')
+    await answer($)
+  }
+  expect(heldAsks(w).length).toBe(1)
+  w.file = WAITS3
+  await answer($)
+  expect(sent(w)).toEqual(['continue from .task/w.md: 3. c'])
+  w.file = WAITS3.replace('- [ ] 3.', '- [x] 3.')
+  await answer($)
+  expect(heldAsks(w).length).toBe(2)
+})
+
+test('the ask at a hold does not spend the one at the end', async ($, on) => {
+  const w = runWorld({ file: WAITS })
+  engine(on, w)
+  await start($, w)
+  await answer($)
+  await answer($)
+  w.file = LAST
+  await answer($)
+  expect(sent(w)).toEqual(['continue from .task/w.md: 2. b'])
+  w.file = DONE
+  await answer($)
+  expect([heldAsks(w).length, asksOf(w).length]).toEqual([1, 1])
+  await answer($)
+  expect(isOn(w)).toBe(false)
+})
+
+test('a plan with no step closed yet and every one on hold is not asked', async ($, on) => {
+  const w = runWorld({ file: WAITS.replace('- [x] 1. a', '- [ ] 1. a (on hold: a date)') })
   engine(on, w)
   await start($, w)
   await answer($)
   expect(w.submitted).toEqual([])
   expect(w.toasts).toEqual(['taskpass: Auto on hold: a date'])
+})
+
+test('steps on hold: a question or a cron of this chat holds the ask, and Auto stays on', async ($, on) => {
+  const w = runWorld({ file: WAITS })
+  engine(on, w)
+  await start($, w)
+  await answer($, '❓ [person] Which one? Suggestion: A, because it is free')
+  expect(w.submitted).toEqual([])
+  await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: 'ok', background_tasks: [], session_crons: [{ id: 'c1' }] } as any)
+  await answer($)
+  expect(w.submitted).toEqual([])
+  expect(isOn(w)).toBe(true)
 })
 
 test('a question, a running job or another driver holds the ask and Auto stays on; past the threshold it is still asked, in this chat', async ($, on) => {

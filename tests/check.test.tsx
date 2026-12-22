@@ -94,6 +94,18 @@ test('an order that disagrees with the boxes, and a plan with every box closed, 
   expect(w.toasts).toEqual(['taskpass: Auto chat is off, the plan has no open step left'])
 })
 
+test('the check on a plan whose open steps all wait stands for the ask for unwritten defects', async ($, on) => {
+  const w = talked({ file: ['# w', '', '- [x] 1. a', '- [ ] 2. b (on hold: a date)', ''].join(nl) })
+  engine(on, w)
+  await start($, w)
+  await answer($)
+  await press($, 'oto')
+  await answer($)
+  expect(w.submitted).toEqual(checks(w))
+  expect(checks(w).length).toBe(1)
+  expect(isOn(w)).toBe(true)
+})
+
 test('a chat that has not answered gets no check: the step goes at once', async ($, on) => {
   const w = talked()
   engine(on, w)
