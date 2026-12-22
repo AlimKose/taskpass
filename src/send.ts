@@ -5,7 +5,7 @@ import type { Atom } from 'claude-code'
 import type { Handover, Reading } from '../types'
 import { askKind } from './block.ts'
 import { seenNow } from './handoff.ts'
-import { LIVE } from './legacy.mjs'
+import { DOC_RUN, LIVE } from './legacy.mjs'
 import { ownDirty, ownNote, UNKNOWN_OWN_NOTE } from './own.ts'
 import { boundFile, homeDir, inOrder } from './place.ts'
 import { openChat } from './platform.ts'
@@ -20,7 +20,18 @@ const asked: Atom<boolean> = atom({ plugin: 'taskpass', key: 'asked' } as const,
 const asks: Atom<string[]> = atom({ plugin: 'taskpass', key: 'asks' } as const, [])
 const CONTINUE_TEXT = 'continue'
 // a step that names prod waits for the person: word-bounded, so "product" passes
-export const RUN_PROD = new RegExp(`\\bprod(?:uction)?\\b|\\b${LIVE}|\\bdeploy`, 'i')
+const RUN_PROD = new RegExp(`\\bprod(?:uction)?\\b|\\b${LIVE}|\\bdeploy`, 'i')
+// a document's name is no prod step: a step that reads docs/prod-x.md goes. Only a local .md path is left out; a script, a remote
+// path (prod:/x.md, a URL), every other word of the step, and a document the step says to carry out still count
+const DOC = /(?<![^\s"'`()[\],;|])(?:[a-z]:)?[^\s"'`()[\],;|:]*\.md(?![\w-]|[./\\]\w)/gi
+const RUN_BEFORE = /(?:^|[^\p{L}\p{N}_])(?:run|follow|execute|apply|perform)(?:\s+(?:the|all|steps?|runbook|in|of|from))*[\s"'`([]+$/iu
+const RUN_AFTER = new RegExp(`^["'\`)\\]]*\\s+(?:${DOC_RUN})`, 'iu')
+// the plan's own name, bare or under .task/, never counts, whatever stands before it: the plan is what Auto runs
+export const namesProd = (step: string, file: string | null): boolean => {
+  const name = file === null ? null : file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const rest = name === null ? step : step.replace(new RegExp(`(?:(?<![\\w.-])\\.task[\\\\/]|(?<![\\w./\\\\-]))${name}(?![\\w-]|[./\\\\]\\w)`, 'g'), ' ')
+  return RUN_PROD.test(rest.replace(DOC, (doc: string, at: number) => (RUN_BEFORE.test(rest.slice(0, at)) || RUN_AFTER.test(rest.slice(at + doc.length)) ? doc : ' ')))
+}
 // every goal taskpass sets ends by itself: https://code.claude.com/docs/en/goal
 const GOAL_TURNS = 20
 const APPROVE_TEXT = 'Approved, go with your recommendation.'
@@ -62,7 +73,7 @@ export async function newChat($: any, r: Reading): Promise<boolean> {
   const seen = r.blockGoal === null && r.blockFile !== null ? await seenNow($, r.blockFile) : null
   if (seen !== null) {
     const next = await inOrder($, r.blockFile, seen.next, r.steps?.next ?? null)
-    const head = next !== null && !RUN_PROD.test(next) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
+    const head = next !== null && !namesProd(next, r.blockFile) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
     const own = await ownDirty($)
     const note = own === null ? UNKNOWN_OWN_NOTE : ownNote(own)
     const ask = seen.asks.length > 0

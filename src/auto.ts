@@ -11,7 +11,7 @@ import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NO
 import { boundBlock, boundFile, findTaskDir, homeDir, inOrder, measure } from './place.ts'
 import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
-import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, continueText, goalArgs, LAST_SEED, RUN_PROD } from './send.ts'
+import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, continueText, goalArgs, LAST_SEED, namesProd } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
 import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, RUN_MAX_SENT, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
@@ -166,7 +166,7 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], se
   // carried, its own ➡️ line is the Next before the first open box
   const last = plan && seen !== null && seen.last !== '' ? seen.last : null
   const next = plan ? await inOrder($, r.blockFile, seen?.next ?? null, steps.next) : null
-  const head = next !== null && !RUN_PROD.test(next) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
+  const head = next !== null && !namesProd(next, r.blockFile) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
   const carried = last !== null ? [LAST_SEED, last, ...(accepting ? [ACCEPT_LAST_SEED] : [])] : accepting ? [ACCEPT_SEED, ...lines] : []
   const text = [head, ...carried, ...(note === '' ? [] : [note])].join(NL)
   const goal = plan || r.blockGoal === null ? null : goalArgs(r.blockGoal, r.blockFile)
@@ -347,7 +347,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
   // a step that names prod waits for the person, Auto stays on: their prompt resets the counters. This answer's own Next first,
   // unless it jumps the plan's order; holds above still win: a plan with every box held sends nothing
   const step = (await inOrder($, file, said, steps.next)) ?? steps.next
-  const go = !RUN_PROD.test(step)
+  const go = !namesProd(step, file)
   await $.store.set(key, { sent: go ? run.sent + 1 : run.sent, same, open: left, why: null })
   if (!go) return 'prod'
   await mark()

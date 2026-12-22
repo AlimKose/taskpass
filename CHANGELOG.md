@@ -19,6 +19,7 @@ All notable changes to this project are listed here. The format follows
 ### Fixed
 
 - Auto and a renewal keep the plan's order: when an answer's Next starts with a later step or one on hold, the first open step goes out.
+- A step that only reads a `.md` file whose name says prod or deploy, the plan itself included, no longer waits as a production step.
 - A next-step line under a question no longer hides the question from Auto.
 - The plain block after a commit no longer looks at a setting that is not stored any more. A chat set to Off gets the block, as
   the README says: Off hides buttons and notes, and keeps the record.

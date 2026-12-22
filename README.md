@@ -119,7 +119,7 @@ It **waits** and says why on the row when:
 
 - Claude asked you something. With **Accept** on, questions tagged `[reversible]` go through with Claude's recommendation;
   questions tagged prod, outward, money, secret, delete or person never do,
-- the next step mentions production or a deploy,
+- the next step mentions production or a deploy; the name of a `.md` file it only reads does not count,
 - something still runs, or a `/loop` or wake-up is set,
 - the handoff block is old, or another chat drives the same plan,
 - there are uncommitted files it cannot tell apart from another chat's,
