@@ -1,0 +1,21 @@
+name: Platform report
+description: It works, or does not, on a system that is not tested yet
+labels: [platform]
+body:
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: macOS 15, Claude Code 2.1.353 in the terminal
+    validations:
+      required: true
+  - type: textarea
+    id: works
+    attributes:
+      label: What works
+    validations:
+      required: true
+  - type: textarea
+    id: broken
+    attributes:
+      label: What does not work

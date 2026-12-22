@@ -1,0 +1,40 @@
+name: Bug report
+description: Something taskpass did wrong
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove private text, paths and secrets first. For a security problem, use the Security tab instead.
+  - type: textarea
+    id: seen
+    attributes:
+      label: What happened
+      description: What you saw, and what you expected instead. The text on the row or in the toast helps.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The shortest way to see it again. A small plan file helps.
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      placeholder: taskpass 0.1.0, Claude Code 2.1.353, VS Code 1.151, Windows 11
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options: [VS Code, Terminal, Desktop app, Other]
+    validations:
+      required: true
+  - type: input
+    id: mode
+    attributes:
+      label: Mode, threshold and Auto
+      placeholder: Always, 250k, Auto on, New tab

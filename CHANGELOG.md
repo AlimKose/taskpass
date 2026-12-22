@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this project are listed here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-22
+
+First public version.
+
+### Added
+
+- A row above the prompt: context and conversation tokens, handoff age, mode, threshold and running jobs.
+- Handoff blocks in `.task/<name>.md`, written from one hidden line at the end of an answer, and given to the next chat.
+- Auto, off by default: sends the plan's next step, and goes on in a new tab or a cleared chat past the threshold.
+- Accept, off by default: lets Auto take the recommendation on questions tagged `[reversible]`.
+- One driver chat per plan, so parallel chats do not write over each other.
+- Panes for context use, tasks, sound and help.
+- Options `question_mark` and `font_patch`, and an optional status line.
+
+[0.1.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.1.0

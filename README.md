@@ -1,0 +1,225 @@
+# taskpass
+
+**taskpass is a Claude Code plugin that hands the work of a full chat to the next one, through a plain Markdown plan file in your repository.**
+
+Long Claude Code chats fill up. taskpass shows how full the chat is, keeps a short handoff block in your plan file, and
+gives the next chat that block, so it goes on from where the last one stopped. If you turn on **Auto**, it also sends the
+plan's next step after each answer and moves to a fresh chat past the limit you set.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/row-dark.svg">
+  <img src="assets/row-light.svg" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, mode Always, threshold 250k, New tab, Auto 2/5, Accept, Goal, Tasks 4/9, New chat, sound, help, and a gear showing 2 running jobs">
+</picture>
+
+*The row above the prompt in VS Code. A drawing with example numbers, not a screenshot.*
+
+- **No summariser.** The handoff is one hidden line Claude writes at the end of its answer. It takes no extra model turn.
+- **Plain files.** Plans live in `.task/<name>.md`: you can read them, edit them and commit them.
+- **Quiet by default.** The mode is Off, Auto is off and the sound is off until you click them on.
+- **No network calls of its own.** What it stores stays on your computer.
+
+taskpass is an unofficial community plugin. It is not made by, affiliated with or endorsed by Anthropic.
+
+## Requirements
+
+- Claude Code. Tested with 2.1.353; older versions were not tested.
+- `node` and `git` on your PATH, and a project that is a git repository.
+- Windows with the VS Code extension for everything. See [Tested platforms](#tested-platforms) for the rest.
+
+## Install
+
+In Claude Code:
+
+```text
+/plugin marketplace add AlimKose/taskpass
+/plugin install taskpass@taskpass
+```
+
+Or from a shell:
+
+```sh
+claude plugin marketplace add AlimKose/taskpass
+claude plugin install taskpass@taskpass
+```
+
+Then start a new chat. In VS Code, run **Developer: Reload Window** first.
+
+To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files stay.
+
+## First run
+
+1. In your repository, create a plan, for example `.task/login-page.md`:
+
+   ```markdown
+   # Login page
+
+   Goal: people can sign in with e-mail and password.
+
+   - [ ] 1. Add the form with validation
+   - [ ] 2. Connect it to the API
+   - [ ] 3. Write the tests
+   ```
+
+2. Open a Claude Code chat. The row shows `c` (context), `m` (messages) and **Off**. Click **Off**: it becomes **Always**.
+3. Type `continue from .task/login-page.md`. The chat is now bound to that plan. taskpass adds a short `Code:` line to the
+   file and names the chat after it, for example `p7-login-page-1`.
+4. Work as usual. When an answer moved the plan, Claude ends it with a hidden handoff line, and taskpass saves it in the file:
+
+   ```markdown
+   ## HANDOFF 2026-01-15T10:42Z · 9e0edb7
+   Where: step 1 done, form validates e-mail and password
+   Next: 2. connect the form to the API, start in src/api.ts
+   Pitfall: the API returns 200 with an error body
+   Open question: -
+   ```
+
+5. When `m` turns to the warning colour, click **New chat**. The new chat gets the last answer and the handoff block.
+   With no button, open a chat yourself and type `continue from .task/login-page.md`.
+
+## The row
+
+| On the row | What it is |
+| --- | --- |
+| `c 182k` | Tokens the model reads on each turn. Click to see what fills them. |
+| `m 96k` | Conversation tokens, the part a new chat drops. |
+| `h 12m` | Age of this chat's handoff block. As a button: ask for one now. |
+| **Always / Over / Off** | This chat's mode, [explained below](#settings). |
+| `250k` | The threshold in conversation tokens, 50k to 400k. |
+| **New tab / Clear** | How Auto starts the fresh chat. |
+| **Auto 2/5**, **+** | Auto, with the chats it opened today and the daily limit for this plan. |
+| **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. |
+| **Goal** | Puts `/goal` in the prompt box; blue while a goal runs. |
+| **Tasks 4/9** | The plan's steps, with `⚠n` for open findings. |
+| **New chat** | Opens a chat that continues this one. This chat stays open. |
+| **✓** | Appears when Claude asked with a recommendation: approve it. |
+| **Clear & answer** | Appears past the threshold when Claude asked: answer in a fresh context. |
+| ♪, **?**, gear | Sound, help, and the number of running jobs. |
+
+Point at an item for its explanation. Auto, Accept, Goal, Tasks, New chat and Clear & answer are drawn in VS Code only.
+
+## How Auto works
+
+Auto works through the `- [ ]` steps of the bound plan. It is off until you click it, for each plan file.
+
+After each answer it does one thing:
+
+- **Under the threshold** it sends the next step: the `Next` of Claude's handoff line, or else the first open box.
+- **Past the threshold** it starts a fresh chat that goes on with that step. **New tab** opens a new chat and leaves this one
+  open for you to read. **Clear** clears this chat.
+
+It **stops** and turns itself off when:
+
+- every step is closed,
+- no step was closed in 3 turns,
+- it sent 20 steps with no prompt from you,
+- the last step it sent changed nothing,
+- the plan reached its daily limit of new chats (5 by default, 50 at most, and 50 a day over all projects).
+
+It **waits** and says why on the row when:
+
+- Claude asked you something. With **Accept** on, questions tagged `[reversible]` go through with Claude's recommendation;
+  questions tagged prod, outward, money, secret, delete or person never do,
+- the next step mentions production or a deploy,
+- something still runs, or a `/loop` or wake-up is set,
+- the handoff block is old, or another chat drives the same plan,
+- there are uncommitted files it cannot tell apart from another chat's,
+- every open step ends in `(on hold: <reason>)`,
+- the last fresh chat started less than 10 minutes ago.
+
+These checks lower the risk; they do not replace your permission settings. The tags come from the model, which can tag a
+question wrongly. Auto runs with whatever permissions your chat has, so set those as you would for work you are not
+watching. [AUTHORITY.md](AUTHORITY.md) lists what may trigger each action.
+
+## Settings
+
+Set on the row, for each chat; the next chat in the same folder starts from your last click:
+
+- **Mode.** `Always`: the handoff button is always there. `Over`: it appears past the threshold. `Off`, the default: no
+  buttons, no notes and no Auto. In Off, taskpass still keeps the chat's record: its plan file, its title and the handoff block.
+- **Threshold.** 250k by default.
+- **New tab / Clear.** New tab by default.
+
+Set with `/plugin configure taskpass@taskpass`:
+
+| Option | Default | What it does |
+| --- | --- | --- |
+| `question_mark` | `Question:` | What starts a question line at the end of an answer, 1 to 16 characters. Auto stops on it. |
+| `font_patch` | `false` | Draws the row smaller in VS Code by **editing the Claude Code extension's own files**. Undo with `node patch-font.mjs --undo`. |
+
+### Optional status line
+
+A plugin cannot set your status line for you. To show context, handoff age and running jobs there, add this to
+`~/.claude/settings.json`:
+
+```json
+{
+  "statusLine": {
+    "type": "command",
+    "command": "node ~/.claude/plugins/marketplaces/taskpass/scripts/statusline.mjs"
+  }
+}
+```
+
+It prints, for example, `ctx 42% · handoff 2m`. If your shell does not expand `~`, write the full path.
+
+## Tested platforms
+
+| | Status |
+| --- | --- |
+| Windows 11, VS Code extension | The author's own setup. All automated tests pass here, and an installed copy ran with the real `claude` |
+| Terminal | Automated tests only. The row has no Auto, Tasks, Goal or New chat buttons |
+| macOS, Linux, WSL | **Not tested on a real system.** By design there is no sound and no automatic new tab; Clear is the way to renew |
+
+Reports from other platforms are welcome: [open an issue](https://github.com/AlimKose/taskpass/issues).
+
+## Limits
+
+- taskpass adds about 3,300 characters to the system prompt of every chat, in Off mode too. It is the same text each time,
+  so it can be cached.
+- A new chat gets at most 9,000 characters of handoff and plan text from the hook.
+- Whether taskpass saves tokens overall has not been measured, so this page makes no such claim.
+- A process a command detaches (`&`, `nohup`) is not counted as running. After one, Auto opens a new tab instead of clearing.
+- A handoff is as good as the line Claude writes. Read it before you rely on it.
+- A plan file is at most 2 MB. Names use letters, digits, `.`, `_` and `-`.
+
+## FAQ
+
+### How do I continue a Claude Code session in a new chat?
+
+Click **New chat**, or type `continue from .task/<name>.md` in any new chat of the same repository. A hook adds that file's
+newest handoff block, its goal and its open steps to the prompt.
+
+### How is this different from `/compact`?
+
+`/compact` replaces the conversation with a summary inside the same chat. taskpass leaves the conversation alone, writes a few
+lines to a file you can read, and starts a new chat from that file. You can use both.
+
+### How is this different from `claude --resume`?
+
+Resuming brings the whole conversation back, with its context. taskpass starts with an empty conversation and the handoff.
+
+### Can Claude Code work through a task list by itself?
+
+That is what Auto does, one step at a time, with the stops above. It never runs until you click it.
+
+### Can two chats work on the same plan?
+
+One chat drives a plan at a time. The others can read it, but taskpass sends nothing and saves no handoff from them. A chat
+that has been idle for 30 minutes gives up its place.
+
+### Should I commit the `.task` folder?
+
+That is up to you. taskpass never commits it on its own. If your repository is public, your plans would be too.
+
+### What does it store?
+
+Plan files in your repository, and its settings and counters in Claude Code's plugin store on your computer. The store also
+holds the last answer of up to 40 chats, at most 6,000 characters each, for the next chat. See [SECURITY.md](SECURITY.md).
+
+## More
+
+- [ARCHITECTURE.md](ARCHITECTURE.md): how the code is laid out
+- [AUTHORITY.md](AUTHORITY.md): which signal may trigger which action
+- [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [CHANGELOG.md](CHANGELOG.md)
+
+Written by [AlimKose](https://github.com/AlimKose) with Claude as co-author. Licensed under [Apache-2.0](LICENSE).
