@@ -49,6 +49,7 @@ All notable changes to this project are listed here. The format follows
   all both buttons now go by this chat's last file change.
 - The first plan bound in a project with a large `.task` folder no longer waits for a listing of the folder, 7 to 26 s in one of 1,857
   entries. The next plan code now follows every plan file, not the 20 changed last, so no code is given twice there.
+- After a press of Auto while a turn was ending, the row could show Auto off while it was on, and the next press then turned it off.
 - A next-step line under a question no longer hides the question from Auto.
 - The plain block after a commit no longer looks at a setting that is not stored any more. A chat set to Off gets the block, as
   the README says: Off hides buttons and notes, and keeps the record.

@@ -129,6 +129,13 @@ async function lastChange($: any): Promise<number> {
   return typeof at === 'number' && Number.isFinite(at) ? at : 0
 }
 
+// a reading takes time, and a press or a renewal can move the Auto switch meanwhile: the value read before that is not shown. The
+// mover stores first and counts then, so a reading that starts in between finds the new value. Kept in the module: a reload ends both
+let autoMoves = 0
+export function autoMoved(): void {
+  autoMoves++
+}
+
 export const LIVE_AGENT = new Set(['running', 'pending', 'waiting'])
 export async function measure($: any): Promise<Reading> {
   let percent: number | null = null
@@ -180,8 +187,9 @@ export async function measure($: any): Promise<Reading> {
     }
   } catch {}
   // read each time: a /clear, a restart or another chat of the file moves it and no event says so
+  const moves = autoMoves
   const auto = blockFile !== null ? saneAuto(await $.store.get(autoKey(await homeDir($), blockFile)).catch(() => null)) : null
-  await update($, autoChat, () => auto ?? AUTO_DEFAULTS)
+  await update($, autoChat, (v: AutoChat) => (moves === autoMoves ? (auto ?? AUTO_DEFAULTS) : v))
   const at = await $.clock.now()
   const next: Reading = { percent, tokens, msg, agents, blockAt, blockClear, blockFile, blockTitle, blockGoal, tasks, steps, run, headAt, sig, at, startedAt }
   await update($, reading, () => next)
