@@ -49,11 +49,16 @@ test('a plan file made to be slow is read fast', () => {
   quick(() => planCode(`ID:a${spaces}b`))
   quick(() => scanPlan(`# findings${spaces}x`))
   quick(() => newestBlock(Array.from({ length: 20_000 }, (_, i) => `## HANDOFF ${new Date(i * 60_000 + 1.6e12).toISOString().slice(0, 16)}Z`).join(nl), 'a.md'))
-  const boxes = (n: number) => Array.from({ length: n }, (_, i) => `- [ ] A${i} x`).join(nl)
-  linear('aheadOf', n => aheadOf(boxes(n), `B1${spaces}`), 10_000)
-  linear('aheadOf, a later step', n => aheadOf(boxes(n), `A${n - 1} x`), 5_000)
-  linear('orderDrift', n => orderDrift('Order: A1' + nl + boxes(n)), 10_000)
 })
+
+// one test each: together they passed the kit's 5 s limit on a loaded machine
+const boxes = (n: number) => Array.from({ length: n }, (_, i) => `- [ ] A${i} x`).join(nl)
+const GROWTH: [string, (n: number) => unknown, number][] = [
+  ['aheadOf', n => aheadOf(boxes(n), `B1${' '.repeat(150_000)}`), 10_000],
+  ['aheadOf, a later step', n => aheadOf(boxes(n), `A${n - 1} x`), 5_000],
+  ['orderDrift', n => orderDrift('Order: A1' + nl + boxes(n)), 10_000],
+]
+for (const [name, f, n] of GROWTH) test(`a plan file made to be slow: the time of ${name} grows with its length, not its square`, () => linear(name, f, n))
 
 test('a plan name is 80 characters at most and ends in .md', () => {
   for (const ok of ['w.md', 'a-b_c.1.md', `${'a'.repeat(77)}.md`]) expect(SAFE_FILE.test(ok)).toBe(true)
