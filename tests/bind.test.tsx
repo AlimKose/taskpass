@@ -3,7 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { focusText } from '../src/auto.ts'
 import { namedFile } from '../src/bind.ts'
 import { codeAt } from '../src/title.ts'
-import { AUTO, block, bond, bondOf, COUNT, DAY, engine, FIRST, LINE, mount, NAMED, newer, nl, NOW, OK, older, plan, PROJECT, prompt, renames, settle, shown, slot, start, stopWith, turn, typedPrompt, unbound, world, write, WRITER } from './world.ts'
+import type { World } from './world.ts'
+import { AUTO, block, bond, bondOf, COUNT, DAY, drain, engine, FIRST, label, LEASE, LINE, lineFor, mount, NAMED, newer, nl, NOW, OK, older, PLAN, plan, PROJECT, prompt, renames, saves, settle, shown, slot, start, stopWith, turn, typedPrompt, unbound, world, write, WRITER } from './world.ts'
 
 const PANE = { plugin: 'taskpass', surface: 'vscode', component: 'Pane', requestId: 'tasks', props: { title: 'Tasks', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} } } as any
 const fileLine = async ($: any) => {
@@ -375,4 +376,64 @@ test('a pasted saved label names the saved file, not the file the old chat stays
   await settle()
   await $.turn.complete(turn)
   expect(await fileLine($)).toBe('b.md')
+})
+
+// a plan written by a command is as much the chat's as one written by Write
+const shell = async ($: any, w: World, command: string, does: () => void, more: object = {}) => {
+  w.tool = () => {
+    does()
+    return { result: {} }
+  }
+  await $.tool.call({ tool: 'Bash', command, ...more } as any)
+  await drain()
+}
+const PLANS = () => ({ 'w.md': '# w', 'other.md': '# other' })
+const free = () => {
+  const w = unbound({ msg: 40_000, files: PLANS() })
+  return w
+}
+
+test('a plan a chat writes through a script in Bash binds it, and its boxes are on the row with no press of Auto', async ($, on) => {
+  const w = free()
+  engine(on, w)
+  await start($, w)
+  await shell($, w, "cat > fix.py <<'EOF'\nP = Path('.task/w.md')  # see .task/other.md\nEOF\npython fix.py", () => (w.files!['w.md'] = PLAN))
+  expect(bond(w)).toBe('w.md')
+  expect(await label($, 'tasks')).toBe('Tasks 1/3')
+  await stopWith($, lineFor('w.md'))
+  expect(saves(w).length).toBe(1)
+})
+
+test('a plan a command creates binds the chat; PowerShell counts as Bash does', async ($, on) => {
+  const w = free()
+  engine(on, w)
+  await start($, w)
+  await shell($, w, 'Set-Content .task/new.md $plan', () => (w.files!['new.md'] = PLAN), { tool: 'PowerShell' })
+  expect(bond(w)).toBe('new.md')
+})
+
+test('a command that only reads a plan, changes two, or runs in a subagent binds nothing, and a bound chat keeps its plan', async ($, on) => {
+  const w = free()
+  engine(on, w)
+  await start($, w)
+  await shell($, w, 'cat .task/w.md', () => {})
+  expect(bond(w)).toBeNull()
+  await shell($, w, 'sed -i s/a/b/ .task/w.md .task/other.md', () => (w.files = { 'w.md': '# w2', 'other.md': '# other2' }))
+  expect(bond(w)).toBeNull()
+  await shell($, w, 'echo x >> .task/w.md', () => (w.files!['w.md'] += 'x'), { agentId: 'a1' })
+  expect(bond(w)).toBeNull()
+  w.store['bond:s1'] = { file: 'other.md', at: NOW }
+  await shell($, w, 'echo x >> .task/w.md', () => (w.files!['w.md'] += 'x'))
+  expect(bond(w)).toBe('other.md')
+})
+
+test('a plan another chat drives, an archive and a path outside .task are not taken from a command', async ($, on) => {
+  const w = free()
+  engine(on, w)
+  await start($, w)
+  w.store[LEASE] = { session: 'other', token: 3, at: w.now }
+  await shell($, w, 'echo x >> .task/w.md', () => (w.files!['w.md'] += 'x'))
+  await shell($, w, 'echo x >> .task/handoff-archive.md', () => (w.files!['handoff-archive.md'] = 'x'))
+  await shell($, w, 'echo x >> docs/w.md', () => (w.files!['other.md'] += 'x'))
+  expect(bond(w)).toBeNull()
 })
