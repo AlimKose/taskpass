@@ -35,4 +35,5 @@ export const OLD_DECISION = 'Karar: tabs, not spaces'
 export const OLD_NOW = 'Şu an buradayız: step 2.'
 export const OLD_RESUME = 'devam et'
 export const OLD_STEP = 'adım'
+export const OLD_DOC_RUN = 'uygula'
 export const OLD_LIVE = ['canlı', 'canliya']

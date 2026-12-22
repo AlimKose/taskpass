@@ -1,6 +1,7 @@
 // Auto: the next step after a turn, the holds, the limits, the accept and the record of each decision.
 import { expect, test } from 'claude-code/testing'
 import { focusText } from '../src/auto.ts'
+import { OLD_DOC_RUN } from '../src/legacy.mjs'
 import { autoLastText, saneAutoLog } from '../src/log.ts'
 import { ASK, AUTO, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world } from './world.ts'
 import type { World } from './world.ts'
@@ -955,6 +956,63 @@ test('holds and prod still win over the Next of the answer: every box held sends
   await $.turn.complete({ ...turn, answer: said('w.md', 'deploy taskpass to prod') })
   await settle()
   expect(sent(w)).toEqual([])
+})
+
+// a run stopped twice in one night on a file name: the plan was called prod-batch-prep.md, then the Next was a grep on a list of
+// production changes
+const PROD_FILE = 'prod-batch-prep.md'
+const prodNamed = (w: World): World => {
+  w.store[AUTO.replace('w.md', PROD_FILE)] = w.store[AUTO]
+  delete w.store[AUTO]
+  w.store['bond:s1'] = { file: PROD_FILE, at: 0 }
+  w.fileName = PROD_FILE
+  return w
+}
+const stepSent = async ($: any, w: World, file: string, next: string) => {
+  Object.assign(w, file === PROD_FILE ? prodNamed(runWorld()) : runWorld())
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: said(file, next) })
+  await settle()
+  return sent(w)
+}
+
+test("the plan's own file name in the Next is no prod step: the step is sent", async ($, on) => {
+  const w = prodNamed(runWorld())
+  engine(on, w)
+  for (const next of ['morning report, first command grep -n x .task/prod-batch-prep.md', 'morning report, detail in prod-batch-prep.md', 'run .task/prod-batch-prep.md through the lint'])
+    expect([next, await stepSent($, w, PROD_FILE, next)]).toEqual([next, [`continue from .task/${PROD_FILE}: ${next}`]])
+})
+
+test('a document (.md) whose name says prod is no prod step: the step is sent', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  for (const next of [
+    'the two settings in their own commit, first command grep -n "shared_buffers" docs/runbooks/prod-pending-changes.md conf/pg.conf',
+    'read .task/old-prod-batch-prep.md',
+    'update [the list](docs/prod-pending-changes.md), then the tests',
+    'fix C:/repo/docs/deploy-notes.md:12.',
+    'run grep -n x docs/prod-notes.md',
+  ])
+    expect([next, await stepSent($, w, 'w.md', next)]).toEqual([next, [`continue from .task/w.md: ${next}`]])
+})
+
+test('a prod word outside the document name, a script, a remote path or a document to carry out still waits', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  for (const next of [
+    'deploy per docs/runbooks/prod-pending-changes.md',
+    'apply docs/notes.md on prod',
+    'run scripts/deploy-prod.sh',
+    'read docs/prod-notes.md.sh',
+    'scp docs/a.md prod:/srv/a.md',
+    'post to https://prod.example.com/a.md',
+    'run docs/runbooks/prod-deploy.md',
+    'follow the steps in docs/runbooks/prod-deploy.md',
+    `docs/runbooks/prod-deploy.md ${OLD_DOC_RUN}`,
+  ])
+    expect([next, await stepSent($, w, 'w.md', next)]).toEqual([next, []])
+  for (const next of ['deploy per .task/prod-batch-prep.md', 'the last part of prod-batch-prep.md goes to prod', 'run scripts/prod-batch-prep.md'])
+    expect([next, await stepSent($, w, PROD_FILE, next)]).toEqual([next, []])
 })
 
 test('the Next of the answer is one line of at most 300 characters, control characters out', async ($, on) => {

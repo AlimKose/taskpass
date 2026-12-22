@@ -410,6 +410,31 @@ test('a step that names prod never rides in the hand-over: the seed names the fi
   expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: w.now, text: OK('continue from .task/w.md'), goal: null, file: 'w.md', via: 'clear', from: 's1' })
 })
 
+test('a step that only reads a document whose name says prod rides in the hand-over', async ($, on) => {
+  const next = 'the two settings, first command grep -n x docs/runbooks/prod-pending-changes.md'
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: said('w.md', next) })
+  await drain()
+  expect((slot(w, 'handover') as any).text.split(nl)[0]).toBe(`continue from .task/w.md: ${next}`)
+})
+
+test('[New chat] hands over a step that only reads such a document', async ($, on) => {
+  const next = 'the two settings, first command grep -n x docs/runbooks/prod-pending-changes.md'
+  const w = world()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: said('w.md', next) })
+  await settle()
+  const ui = await mount($, 'vscode')
+  await ui.press({ key: 'newchat' } as any)
+  await settle()
+  expect((slot(w, 'handover') as any).text.split(nl)[0]).toBe(`continue from .task/w.md: ${next}`)
+  await ui.unmount()
+})
+
 test('a dropped clear of another file still ends this turn: nothing is sent beside the drop', async ($, on) => {
   const w = runWorld()
   w.store.handover = { cwd: 'C:/repo', at: w.now - 6 * 60_000, text: 'x', goal: null, file: 'x.md', via: 'clear', from: 'gone' }
