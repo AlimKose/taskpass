@@ -26,7 +26,7 @@ taskpass has two halves that share files, not memory:
 | --- | --- | --- |
 | Pure text | `legacy.mjs`, `names.mjs`, `plan-order.mjs`, `text.ts`, `plan.ts`, `gone.ts`, `block.ts`, `title.ts`, `plans.ts` | Read plans, blocks, questions and titles; order the open plans. No engine calls |
 | Records | `store.ts`, `place.ts`, `bind.ts`, `handoff.ts` | Stored keys and their bounds, the project's folder, bond and lease, saving a block |
-| Actions | `platform.ts`, `sound.ts`, `settings.ts`, `running.ts`, `own.ts`, `log.ts`, `send.ts`, `auto.ts` | Windows and VS Code parts, running jobs, this chat's own files, Auto |
+| Actions | `platform.ts`, `sound.ts`, `settings.ts`, `running.ts`, `own.ts`, `log.ts`, `check.ts`, `send.ts`, `auto.ts` | Windows and VS Code parts, running jobs, this chat's own files, the plan check, Auto |
 | Screen | `context.ts`, `icons.ts`, `plans-pane.tsx`, `ui.tsx` | The row and the panes |
 
 `legacy.mjs` holds the Turkish words of the format used before the rename, so old plan files stay readable. No other shipped

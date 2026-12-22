@@ -65,7 +65,7 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
    ```
 
    A plan you wrote yourself works too: type `continue from .task/login-page.md`. Either way the chat is now bound to that
-   plan. taskpass adds a short `Code:` line to the file and names the chat after it, for example `p7-login-page-1`.
+   plan, also when Claude wrote the file with a shell command. taskpass adds a short `Code:` line to the file and names the chat after it, for example `p7-login-page-1`.
 3. Read the plan. Then click **Auto** to have its steps sent one after another, or go on by hand.
 4. Work as usual. When an answer moved the plan, Claude ends it with a hidden handoff line, and taskpass saves it in the file:
 
@@ -90,11 +90,11 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 | **Save handoff** | Stands in place of `h` past the threshold when the block is older than the last commit, or there is none: ask for one now. |
 | **On / Off** | This chat's mode, [explained below](#settings). |
 | `250k` | The threshold in conversation tokens, 50k to 400k. |
-| **Auto 2/5**, **+** | Auto, with the chats it opened today and the daily limit for this plan. The box around it is blue while Auto is on. |
+| **Auto 2/5**, **+** | Auto, with the chats it opened today and the daily limit for this plan. The box around it is blue while Auto is on. After a click it first shows [the plan check](#how-auto-works). |
 | **New tab / Clear** | How Auto starts the fresh chat. |
 | **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. |
 | **Goal** | Puts `/goal` in the prompt box; blue while a goal runs. |
-| **Tasks 4/9** | The plan's steps, with `⚠n` for open findings. `n boxes gone`: open steps left the file in the last turn, not ticked. Opens [the Tasks window](#tasks-and-open-plans). |
+| **Tasks 4/9** | The plan's steps, with `⚠n` for open findings. `Tasks -`: no plan file yet. Red: Auto cannot read the plan. `n boxes gone`: open steps left the file in the last turn, not ticked. Opens [the Tasks window](#tasks-and-open-plans). |
 | **New chat** | Opens a chat that continues this one. This chat stays open. |
 | **✓** | Appears when Claude asked with a recommendation: approve it. |
 | **Clear & answer** | Appears past the threshold when Claude asked: answer in a fresh context. |
@@ -118,8 +118,15 @@ Auto works through the `- [ ]` steps of the bound plan, in the order of the file
 `## Findings`. It is off until you click it, for each plan file.
 
 When you turn it on in a chat that has already answered, Claude first compares the plan file with what you agreed in the
-chat and corrects the file. The first step goes out after that. In a chat with no plan file, the click asks Claude to write
-one; read it and click again.
+chat and corrects the file. The first step goes out after that.
+
+In a chat bound to no plan file, the click takes the plan Claude's last handoff line named, or the one its last answer names if that
+file changed during this chat. When there is none, it asks Claude to write one. **Auto then starts by itself** once Claude's turn ended
+with no question and taskpass can read the file as a plan. To read the plan before anything runs, ask for it first and click
+Auto after.
+
+While the plan is checked, the row shows how far it is in place of the button: red, then yellow while Claude works on it, then three
+green flashes when it is ready. The **×** beside it turns Auto off.
 
 After each answer it does one thing:
 

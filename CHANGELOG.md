@@ -13,8 +13,11 @@ All notable changes to this project are listed here. The format follows
 - A chat's plan file that lists its work with no `- [ ]` box: Claude is told the form once per file, right after writing it, and with Auto on
   the row says that this is why nothing is sent.
 - Turning Auto on in a chat that has answered first has the chat compare its plan file with the conversation: work agreed and never
-  written, order, checks and defects. It changes only that file; the first step goes out after it. In a chat with no plan file the
-  press asks it to write one, and Auto stays off until you press again.
+  written, order, checks and defects. It changes only that file; the first step goes out after it.
+- A press of Auto in a chat bound to no plan takes the plan its last handoff line named, or the one its last answer names if that file
+  changed during the chat. With none, Claude is asked to write one, and Auto starts by itself once taskpass can read it as a plan.
+- The row shows that check in place of the Auto button: red, yellow while Claude works on the plan, three green flashes when it is ready.
+  The × beside it turns Auto off.
 - An open box that leaves the plan file during a turn with no `[x]`, no hold and no move: the row says so and Claude is told its text on
   the next prompt, also in the chat that renews this one. A reworded, split or merged box is matched by its number or words.
 - Past the threshold Claude is asked to bring the plan file up to date in the same answer as the handoff. When files or HEAD changed and
@@ -31,6 +34,7 @@ All notable changes to this project are listed here. The format follows
 - A new logo, the letters TP with a check mark: on the row, the plugin icon, the site and the preview image.
 - The row stands in groups: the figures, a box with the mode and the threshold, a box with Auto and all its settings, then the buttons.
   In VS Code the boxes have a frame, and the Auto box is blue while Auto is on.
+- **Tasks** is always on the row while taskpass is on: `Tasks -` in a chat with no plan file, red when Auto cannot read the plan.
 - `h` is a plain figure. **Save handoff** takes its place past the threshold when the saved block is older than the last commit.
 - The Tasks window shows the plan's heading, a progress bar, the current step, what comes next and what waits. Done steps and findings are
   closed until you click them.
@@ -54,6 +58,9 @@ All notable changes to this project are listed here. The format follows
 - After a press of Auto while a turn was ending, the row could show Auto off while it was on, and the next press then turned it off.
 - With **Clear** picked, a chat that ran commands side by side and joined them with a bare `wait` no longer opens a new tab at its renewal:
   such jobs are over with the command. `wait` with operands, `nohup`, `setsid` and `disown` still open one.
+- A chat that wrote its plan file with a shell command or a script was not bound to it: no Tasks, no Auto, and its handoff was not saved.
+  Now it is, when its command names the file and only that plan changed.
+- A plan named at the end of a sentence (`.task/login-page.md.`) is read as named.
 - A next-step line under a question no longer hides the question from Auto.
 - The plain block after a commit no longer looks at a setting that is not stored any more. A chat set to Off gets the block, as
   the README says: Off hides buttons and notes, and keeps the record.
