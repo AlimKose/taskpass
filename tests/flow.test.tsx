@@ -6,7 +6,8 @@ import type { World } from './world.ts'
 const OFF = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
 const isOn = (w: World) => (w.store[AUTO] as { on: boolean } | undefined)?.on === true
 const CHECK = 'taskpass (Auto, not the person): the person has just turned Auto on in this chat'
-const PLANLESS = 'taskpass (Auto, not the person): this chat has no plan file yet.'
+// whose act it answers: a chat told "change no file yet" refused the ask without it (live, 2026-12-22)
+const PLANLESS = 'taskpass (Auto, not the person): the person has just pressed Auto in this chat, which starts the work agreed here.'
 const said = (text: string) => jl(aSaid('a', { type: 'text', text }))
 const talked = (over: Partial<World> = {}) => {
   const w = runWorld(over)

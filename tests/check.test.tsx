@@ -235,7 +235,7 @@ test('a chat that does not drive the plan sends no check and says so', async ($,
 })
 
 // a chat with no plan file yet
-const PLANLESS = 'taskpass (Auto, not the person): this chat has no plan file yet.'
+const PLANLESS = 'taskpass (Auto, not the person): the person has just pressed Auto in this chat, which starts the work agreed here.'
 const free = (over: Partial<World> = {}) => {
   const w = runWorld({ files: {}, transcript: jl(aSaid('a', { type: 'text', text: 'We agreed on two things.' })), ...over })
   delete w.store['bond:s1']

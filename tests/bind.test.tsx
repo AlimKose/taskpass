@@ -404,6 +404,25 @@ test('a plan a chat writes through a script in Bash binds it, and its boxes are 
   expect(saves(w).length).toBe(1)
 })
 
+// seen in a live chat, 2026-12-22: mkdir -p .task && cat > .task/note-count.md, the first plan of a project
+test('the first plan of a project, whose command makes the .task folder too, binds the chat', async ($, on) => {
+  const w = unbound({ msg: 40_000, files: {}, taskDirs: [], now: 1 })
+  engine(on, w)
+  await start($, w)
+  await shell($, w, "mkdir -p .task && cat > .task/w.md <<'EOF'\n# w\nEOF", () => {
+    w.taskDirs = ['C:/repo/.task']
+    w.files!['w.md'] = PLAN
+  })
+  expect(bond(w)).toBe('w.md')
+})
+test('a .task folder that only comes into sight with a command, its plan older than the command, binds nothing', async ($, on) => {
+  const w = unbound({ msg: 40_000, files: { 'w.md': PLAN }, taskDirs: [] })
+  engine(on, w)
+  await start($, w)
+  await shell($, w, 'cd ../other && cat .task/w.md', () => (w.taskDirs = ['C:/repo/.task']))
+  expect(bond(w)).toBeNull()
+})
+
 test('a plan a command creates binds the chat; PowerShell counts as Bash does', async ($, on) => {
   const w = free()
   engine(on, w)
