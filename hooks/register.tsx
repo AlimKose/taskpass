@@ -72,7 +72,7 @@ import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, 
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
 import { boundFile, homeDir, measure, setHome } from '../src/place.ts'
 import { patchFont } from '../src/platform.ts'
-import { DETACHED, NOTE_ID, MAX_RUNNING, setRunning, shellLevel, taskRow, trackRun } from '../src/running.ts'
+import { detaches, NOTE_ID, MAX_RUNNING, setRunning, taskRow, trackRun } from '../src/running.ts'
 import { loadSettings } from '../src/settings.ts'
 import { turnSound } from '../src/sound.ts'
 import { AUTO_DEFAULTS, DEFAULTS, detachedKey, MAX_GOAL_ARGS, takeCarry } from '../src/store.ts'
@@ -281,7 +281,7 @@ export const register: Register = (on, options) => {
   // the block this chat writes is its own: a handoff-write call binds to that file. While Auto is on, the status entries the
   // command added are this chat's paths
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    if (DETACHED.test(shellLevel(e.command ?? ''))) await $.store.set(detachedKey(await $.session.id()), true).catch(() => {})
+    if (detaches(e.command ?? '')) await $.store.set(detachedKey(await $.session.id()), true).catch(() => {})
     const written = e.agentId === undefined ? HANDOFF_WRITE.exec(e.command ?? '')?.[1] : undefined
     return written !== undefined ? handedOver($, e, next, written) : bashTouched($, e, next)
   })

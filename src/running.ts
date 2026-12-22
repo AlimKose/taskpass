@@ -14,7 +14,23 @@ const crons: Atom<number> = atom({ plugin: 'taskpass', key: 'crons' } as const, 
 // & in a quoted string, a here-document body, a $(...) or backtick body or a comment is data, not a job. bash(1) "Lists": a
 // command ended by a lone & runs in the background; && and the redirections >& &> <& |& are not that. "Here Documents": the
 // body up to the delimiter line is input.
-export const DETACHED = /\b(?:nohup|setsid|disown|start-process)\b|(?<![&<>|])&(?![&>])/i
+const DETACHED = /\b(?:nohup|setsid|disown|start-process)\b/i
+// what decides whether an & job outlives its command: the operators, a bare wait, the end of a compound (piped on, it ran in a
+// subshell of its own), and a word that can end the shell before the wait. wait and exit count only where a command starts:
+// after && or || a wait may not run. A wait with operands (a pid, -n) is not taken for a join
+const JOB = new RegExp(
+  [
+    /&&|\|\|?|[();\n]/,
+    /(?<![&<>|])&(?![&>])/,
+    /\bwait\b(?<=(?:^|[;\n(]|(?<!&)&|\s\{)\s*wait)(?=[ \t\r]*(?:$|[;\n)]|&&|\|\|))/,
+    /\b(?:done|fi|esac)\b|(?<=\s)\}/,
+    /\b(?:exit|exec|return)\b(?<=(?:^|[;&|\n({]|\b(?:then|do|else))\s*\w+)/,
+    /\bset[ \t]+-[a-z]*e/,
+  ]
+    .map(r => r.source)
+    .join('|'),
+  'g',
+)
 // {0..MAX_SHELL_CHARS} characters are scanned, a longer command is cut there: taskpass only asks clear or tab, never runs it
 const MAX_SHELL_CHARS = 200_000
 // the command as bash parses its words, with every part that is data blanked to one space; linear, one pass
@@ -101,6 +117,34 @@ export function shellLevel(command: string): string {
     }
   }
   return out
+}
+// true when the command leaves a process behind. bash(1) and POSIX "wait": with no operands it returns once every child of that
+// shell has ended, so "( a ) & ( b ) & wait" leaves nothing. Each ( ) is a shell of its own: a wait joins only its own shell's jobs
+export function detaches(command: string): boolean {
+  const s = shellLevel(command)
+  if (DETACHED.test(s)) return true
+  // one entry per open subshell: does it have a job no wait has joined yet
+  const jobs = [false]
+  let compound = false
+  // under set -e a failed command ends the shell before its wait
+  let errexit = false
+  for (const [t] of s.matchAll(JOB)) {
+    const last = jobs.length - 1
+    if (t === 'done' || t === 'fi' || t === 'esac' || t === '}') compound = true
+    else if (t === '|') {
+      if (compound && jobs[last]) return true
+    } else {
+      compound = false
+      if (t === '(') jobs.push(false)
+      else if (t === '&') jobs[last] = true
+      else if (t === 'wait') jobs[last] = jobs[last] === true && errexit
+      else if (t.startsWith('set')) errexit = true
+      else if (t === '&&' || t === '||' || t === ';' || t === '\n') continue
+      else if (jobs[last]) return true
+      else if (t === ')' && last > 0) jobs.pop()
+    }
+  }
+  return jobs.includes(true)
 }
 // the tools that run long; a Read or an Edit would only flicker in the list
 const RUN_TOOLS = new Set(['Agent', 'Bash', 'Monitor', 'PowerShell', 'Workflow'])

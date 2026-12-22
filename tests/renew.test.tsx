@@ -1,6 +1,7 @@
 // A renewal and [New chat]: the /clear, the new tab, the hand-over and what the next chat starts with.
 import { expect, test } from 'claude-code/testing'
 import { asChat, ASK, AUTO, block, CHAT, cleared, clears, DAY, drain, engine, hasButton, label, LAST_SEED, logOf, mount, nl, NOW, OK, PLAN, planWorld, press, PROJECT, RUN, runWorld, said, SEED, sent, settle, slot, start, stop, turn, utcDay, world } from './world.ts'
+import { detaches } from '../src/running.ts'
 import type { World } from './world.ts'
 
 test('[New chat] with a live Goal line opens a bare tab and hands the goal over; a failed open leaves nothing', async ($, on) => {
@@ -392,6 +393,26 @@ const DETACH_CASES = [
   ['(node a.js & node b.js & wait); git status', false],
   ['node a.js & wait && git status', false],
 ] as const
+test('a job that no bare wait of its own shell surely joins is still a detached one', () => {
+  for (const command of [
+    'node a.js & wait; node server.js &',
+    'node a.js & p=$!; node server.js & wait $p',
+    'node a.js & wait -n',
+    '(node server.js &); wait',
+    'node server.js & (wait)',
+    'node server.js & test -f x && wait',
+    'node server.js & wait | cat',
+    'node server.js & wait &',
+    'node server.js & exit 0; wait',
+    'for f in a b; do node $f & done | cat; wait',
+    'node server.js & echo wait',
+    'node server.js & # wait',
+    'node server.js & disown; wait',
+    'nohup node server.js & wait',
+    'setsid node server.js & wait',
+    'set -e; node server.js & false; wait',
+  ]) expect([command, detaches(command)]).toEqual([command, true])
+})
 DETACH_CASES.forEach(([command, detached], i) => {
   test(`a detached command (${i}) ${detached ? 'sends the renewal to a new tab' : 'is none, an & in quotes, a here-document, && or 2>&1: the chat clears'}`, async ($, on) => {
     const w = planWorld()

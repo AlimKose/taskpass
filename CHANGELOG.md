@@ -52,6 +52,8 @@ All notable changes to this project are listed here. The format follows
   is given twice there. The folder is read by a program of its own that is stopped after 10 s; without an answer the chat's title
   carries the file name alone and the next chat asks again.
 - After a press of Auto while a turn was ending, the row could show Auto off while it was on, and the next press then turned it off.
+- With **Clear** picked, a chat that ran commands side by side and joined them with a bare `wait` no longer opens a new tab at its renewal:
+  such jobs are over with the command. `wait` with operands, `nohup`, `setsid` and `disown` still open one.
 - A next-step line under a question no longer hides the question from Auto.
 - The plain block after a commit no longer looks at a setting that is not stored any more. A chat set to Off gets the block, as
   the README says: Off hides buttons and notes, and keeps the record.
