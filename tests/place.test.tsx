@@ -1,6 +1,6 @@
-// The home folder and the plan folder of a chat that moves around.
+// The home folder and the plan folder of a chat that moves around, and what tells whether its handoff block is up to date.
 import { expect, test } from 'claude-code/testing'
-import { asChat, AUTO, bash, block, bondOf, engine, LEASE, lineFor, NEW_TAB, nl, NOW, PROJECT, runWorld, saves, sent, settle, slot, start, STEP, stopWith, TAB, turn, work, world } from './world.ts'
+import { asChat, AUTO, bash, block, bondOf, engine, hasButton, LEASE, lineFor, NEW_TAB, nl, NOW, PROJECT, runWorld, saves, sent, settle, slot, start, STEP, stopWith, TAB, turn, work, world } from './world.ts'
 
 test('a turn that ends while the chat stands outside the project still renews, in the project', async ($, on) => {
   const w = world({ repo: 'C:/repo', taskDirs: ['C:/repo/.task'] })
@@ -78,4 +78,51 @@ test('a /clear from outside the project still takes the hand-over', async ($, on
   expect(slot(w, 'handover')).toBeNull()
   expect(w.store['bond:s2']).toEqual({ ...bondOf('w.md'), at: w.now })
   expect(w.submitted).toHaveLength(1)
+})
+
+// a block is up to date when no commit came after it: where that commit is read, for each way a folder can sit in a repo
+const HOUR = 3_600_000
+const HEAD_OF: [string, Record<string, string>, string][] = [
+  ['a worktree', { 'C:/repo/.git': `gitdir: C:/main/.git/worktrees/repo${nl}` }, 'C:/main/.git/worktrees/repo/logs/HEAD'],
+  ['a submodule, named by a relative path', { 'C:/repo/.git': `gitdir: ../.git/modules/repo${nl}` }, 'C:/.git/modules/repo/logs/HEAD'],
+  ['a plan in a subfolder of the repo', {}, 'C:/.git/logs/HEAD'],
+]
+for (const [name, files, log] of HEAD_OF) test(`${name}: a commit after the block asks for a new one, a block after it lets Auto renew`, async ($, on) => {
+  const w = world({ now: NOW + 2 * HOUR, git: { ...files, [log]: NOW + HOUR } })
+  engine(on, w)
+  await start($, w)
+  expect([await hasButton($, 'handoff'), await hasButton($, 'newchat')]).toEqual([true, false])
+  await $.turn.complete(turn)
+  expect(w.goals).toEqual([])
+  w.git![log] = NOW - HOUR
+  await $.turn.complete(turn)
+  await settle()
+  expect(w.goals).toEqual(['clear: '])
+  expect([await hasButton($, 'handoff'), await hasButton($, 'newchat')]).toEqual([false, true])
+})
+
+test('no git: a block is up to date until this chat changes a file more than 3 min after it', async ($, on) => {
+  const w = world({ git: {}, repo: 'C:/elsewhere' })
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  expect([await hasButton($, 'handoff'), await hasButton($, 'newchat')]).toEqual([false, true])
+  w.now = NOW + HOUR
+  await $.tool.call({ tool: 'Edit', file_path: 'C:/repo/a.ts', old_string: 'a', new_string: 'b' } as any)
+  await $.turn.complete(turn)
+  expect([await hasButton($, 'handoff'), await hasButton($, 'newchat')]).toEqual([true, false])
+})
+
+test('no block, no New chat, with git or without', async ($, on) => {
+  const w = world({ git: {}, file: ['# w', '- [ ] two', ''].join(nl) })
+  engine(on, w)
+  await start($, w)
+  expect(await hasButton($, 'newchat')).toBe(false)
+})
+
+for (const to of ['//evil/share/x', '\\\\evil\\share', 'C:/x'.repeat(2_000)]) test(`a .git file that names a network folder or is too long is not followed: ${to.slice(0, 12)}`, async ($, on) => {
+  const w = world({ git: { 'C:/repo/.git': `gitdir: ${to}${nl}` } })
+  engine(on, w)
+  await start($, w)
+  expect(w.gitAsked!.filter(p => !p.endsWith('/.git') && !p.endsWith('/.git/logs/HEAD'))).toEqual([])
 })

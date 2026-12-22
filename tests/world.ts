@@ -57,6 +57,9 @@ export type World = {
   refuseDeletes?: number
   // the one git repo: git run in a folder outside it exits 128, as in a folder with no repo; unset = every folder is one
   repo?: string
+  // what is on disk at and under each .git, path to text or to a time; unset = every .git/logs/HEAD is there, at headAt
+  git?: Record<string, string | number>
+  gitAsked?: string[]
   // what session.info answers; unset platform = windows
   platform?: string
   transcriptPath?: string
@@ -176,7 +179,18 @@ export function engine(on: any, w: World) {
       ? Object.entries(w.files).map(([name, text]) => ({ name, kind: 'file', size: 100, mtimeMs: sum(text), isLink: false }))
       : [{ name: w.fileName, kind: 'file', size: 100, mtimeMs: sum(w.file), isLink: false }],
   }))
+  // undefined = no .git path, or a world that does not say
+  const gitAt = (path: string): string | number | null | undefined => {
+    let p = slashed(path)
+    for (let q = ''; q !== p; ) [q, p] = [p, p.replace(/[^/]+\/\.\.\//, '')]
+    if (w.git === undefined || !/\/\.git(\/|$)|^\/\//.test(p)) return undefined
+    ;(w.gitAsked ??= []).push(p)
+    return w.git[p] ?? null
+  }
   on('fs.read', (_: unknown, e: { path: string }) => {
+    const git = gitAt(e.path)
+    if (typeof git === 'string') return { value: git }
+    if (git !== undefined) throw new Error('ENOENT')
     if (e.path.endsWith('.jsonl')) {
       ;(w.reads ??= []).push(slashed(e.path))
       if (w.transcript === undefined) throw new Error('ENOENT')
@@ -189,6 +203,9 @@ export function engine(on: any, w: World) {
   })
   on('fs.stat', (_: unknown, e: { path: string }) => {
     const isLink = w.links?.test(e.path) === true
+    const git = gitAt(e.path)
+    if (git === null) throw new Error('ENOENT')
+    if (git !== undefined) return { value: { kind: 'file', size: typeof git === 'string' ? git.length : 1, mtimeMs: typeof git === 'number' ? git : 1, isLink } }
     if (inTask(e.path)) {
       const text = w.files ? w.files[base(e.path)] : base(e.path) === w.fileName ? w.file : undefined
       if (text === undefined) throw new Error('ENOENT')
