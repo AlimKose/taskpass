@@ -13,10 +13,12 @@ test('the status line: context share, age of the newest block, running tasks; br
   const root = mkdtempSync(join(tmpdir(), 'status line '))
   try {
     mkdirSync(join(root, '.task'))
-    mkdirSync(join(root, 'taskpass-state'))
+    // scripts/guard.mjs stateDir: this user's own folder, and off Windows only with no rights for others
+    const state = join(root, process.platform === 'win32' ? 'taskpass-state' : `taskpass-state-${process.getuid()}`)
+    mkdirSync(state, { mode: 0o700 })
     const at = new Date(Date.now() - 2 * 3_600_000).toISOString().slice(0, 16)
     writeFileSync(join(root, '.task', 'w.md'), `# w\n\n## HANDOFF ${at}Z · abc\nWhere: a\nNext: b\n`)
-    writeFileSync(join(root, 'taskpass-state', 's1.bg.json'), '{"bg":0}')
+    writeFileSync(join(state, 's1.bg.json'), '{"bg":0}')
     const run = input => {
       const r = spawnSync('node', [LINE], { cwd: root, input, encoding: 'utf8', env: { ...process.env, TMP: root, TEMP: root, TMPDIR: root } })
       assert.equal(r.status, 0)

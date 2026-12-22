@@ -158,7 +158,8 @@ export function engine(on: any, w: World) {
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: w.cwd }))
   on('session.surfaces', () => ({ value: w.surfaces }))
-  const slashed = (p: string) => p.split(String.fromCharCode(92)).join('/')
+  // off Windows C:/repo is a relative path, so the host puts the plugin's folder before it: that part goes
+  const slashed = (p: string) => p.split(String.fromCharCode(92)).join('/').replace(/^\/.*\/(?=[A-Za-z]:\/)/, '')
   on('fs.exists', (_: unknown, e: { path: string }) => ({ value: w.taskDirs !== undefined ? w.taskDirs.includes(slashed(e.path)) : slashed(e.path).endsWith('/.task') }))
   const sum = (text: string) => [...text].reduce((n, c) => n + (c.codePointAt(0) ?? 0), 0)
   const base = (p: string) => p.split(/[\\/]/).pop() ?? ''
@@ -170,7 +171,7 @@ export function engine(on: any, w: World) {
   }))
   on('fs.read', (_: unknown, e: { path: string }) => {
     if (e.path.endsWith('.jsonl')) {
-      ;(w.reads ??= []).push(e.path.split(String.fromCharCode(92)).join('/'))
+      ;(w.reads ??= []).push(slashed(e.path))
       if (w.transcript === undefined) throw new Error('ENOENT')
       return { value: w.transcript }
     }

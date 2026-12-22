@@ -2,7 +2,7 @@
 // or each share of a large one, gets its own copy of the plugin under a .claude folder, as an installed plugin has.
 // Usage: node tools/test-parallel.mjs [name part ...]
 import { spawn } from 'node:child_process'
-import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { availableParallelism, tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +14,8 @@ if (files.length === 0) {
   console.error('no test file matches')
   process.exit(1)
 }
-const work = mkdtempSync(path.join(tmpdir(), 'plugin-test-'))
+// the long form: a short Windows name (RUNNER~1) has a ~, which the tests take for an unexpanded home folder
+const work = mkdtempSync(path.join(realpathSync.native(tmpdir()), 'plugin-test-'))
 // a third of the cores, {1..4}: some tests time out at 5 s on a loaded machine
 const lanes = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 3)))
 // a file is cut into shares of about this many tests; every test lands in exactly one share, by its registration order
