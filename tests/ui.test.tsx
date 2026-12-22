@@ -12,10 +12,10 @@ test('taskpass is minimal: c, m, h, no Limit word, no Handoff word, the mode and
   expect(await band.find({ type: 'Text', text: /m 40k/ })).toBeDefined()
   expect(await band.find({ type: 'Button', key: 'handoff' } as any)).toBeUndefined()
   expect(await band.find({ type: 'Button', text: /Limit|Handoff/ } as any)).toBeUndefined()
-  expect((await band.find({ type: 'Button', key: 'mode' } as any))?.text).toBe('Over')
+  expect((await band.find({ type: 'Button', key: 'mode' } as any))?.text).toBe('On')
   expect((await band.find({ type: 'Button', key: 'step' } as any))?.text).toBe('150k')
   expect(await band.find({ type: 'Button', text: '↻' } as any)).toBeUndefined()
-  expect(await band.find({ type: 'Text', text: /Now Over./ })).toBeDefined()
+  expect(await band.find({ type: 'Text', text: /Now On\./ })).toBeDefined()
   await band.unmount()
 })
 
@@ -256,7 +256,7 @@ test('a fresh chat shows only its own: no Tasks, a grey Auto with no count, no L
   let band = await mount($, 'vscode')
   for (const key of ['max', 'tasks', 'newchat']) expect(await band.find({ type: 'Button', key } as any)).toBeUndefined()
   expect(await band.find({ type: 'Button', key: 'goal' } as any)).toBeDefined()
-  expect((await band.find({ type: 'Button', key: 'handoff' } as any))?.text).toBe('h -')
+  expect((await band.find({ type: 'Button', key: 'handoff' } as any))?.text).toBe('Save handoff')
   // the grey Auto stays on the row and a press only says what it needs: no folder's or file's Auto moves
   expect((await band.find({ type: 'Button', key: 'oto' } as any))?.text).toBe('Auto')
   await band.press({ key: 'oto' } as any)

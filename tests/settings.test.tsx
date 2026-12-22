@@ -30,23 +30,23 @@ test("a click writes this chat's key and its project's; a running chat keeps its
   engine(on, w)
   await start($, w)
   await press($, 'mode')
-  expect(w.store[CHAT('s1')]).toEqual({ mode: 'all', threshold: 50_000, renew: 'tab', at: NOW })
-  expect(w.store[PROJECT]).toEqual({ mode: 'all', threshold: 50_000, renew: 'tab', at: NOW })
+  expect(w.store[CHAT('s1')]).toEqual({ mode: 'over', threshold: 50_000, renew: 'tab', at: NOW })
+  expect(w.store[PROJECT]).toEqual({ mode: 'over', threshold: 50_000, renew: 'tab', at: NOW })
   await press($, 'step')
-  expect(w.store[CHAT('s1')]).toEqual({ mode: 'all', threshold: 100_000, renew: 'tab', at: NOW })
-  expect(w.store[PROJECT]).toEqual({ mode: 'all', threshold: 100_000, renew: 'tab', at: NOW })
+  expect(w.store[CHAT('s1')]).toEqual({ mode: 'over', threshold: 100_000, renew: 'tab', at: NOW })
+  expect(w.store[PROJECT]).toEqual({ mode: 'over', threshold: 100_000, renew: 'tab', at: NOW })
   // another chat of the folder reads the project's last click and writes no key of its own
   w.session = 's2'
   await start($, w)
-  expect(await label($, 'mode')).toBe('Always')
+  expect(await label($, 'mode')).toBe('On')
   expect(await label($, 'step')).toBe('100k')
   expect(w.store[CHAT('s2')]).toBeUndefined()
   // a chat that clicked keeps its own value after the project moved on
   await press($, 'mode')
-  expect(w.store[PROJECT]).toEqual({ mode: 'over', threshold: 100_000, renew: 'tab', at: NOW })
+  expect(w.store[PROJECT]).toEqual({ mode: 'off', threshold: 100_000, renew: 'tab', at: NOW })
   w.session = 's1'
   await start($, w)
-  expect(await label($, 'mode')).toBe('Always')
+  expect(await label($, 'mode')).toBe('On')
   expect(await label($, 'step')).toBe('100k')
 })
 
@@ -70,7 +70,7 @@ test('the project key follows the folder, whatever its case or slash; 250k is a 
   w.store[PROJECT] = { at: 1, mode: 'all', threshold: 200_000 }
   engine(on, w)
   await start($, w)
-  expect(await label($, 'mode')).toBe('Always')
+  expect(await label($, 'mode')).toBe('On')
   await press($, 'step')
   expect(await label($, 'step')).toBe('250k')
   expect((w.store[PROJECT] as { threshold: number }).threshold).toBe(250_000)
@@ -132,7 +132,7 @@ test("a /clear renewal carries the sender's values to the cleared chat", async (
   expect(w.submitted).toEqual([OK(SEED)])
   expect(w.store[CHAT('s2')]).toEqual({ mode: 'all', threshold: 50_000, renew: 'clear', at: w.now })
   expect(slot(w, 'carry')).toBeNull()
-  expect(await label($, 'mode')).toBe('Always')
+  expect(await label($, 'mode')).toBe('On')
 })
 
 test("a new tab and [Clear & answer] carry the sender's values; a stale or foreign carry is not taken", async ($, on) => {
@@ -223,7 +223,7 @@ test('Off in a bound plan chat: no focus line, no Auto send; the row keeps only 
   for (const key of ['step', 'handoff', 'oto', 'max', 'goal', 'tasks', 'newchat', 'help']) expect([key, await hasButton($, key)]).toEqual([key, false])
   // a click turns it back on, for this chat alone
   await press($, 'mode')
-  expect(w.store[CHAT('s1')]).toEqual({ mode: 'all', threshold: 50_000, renew: 'tab', at: NOW })
+  expect(w.store[CHAT('s1')]).toEqual({ mode: 'over', threshold: 50_000, renew: 'tab', at: NOW })
   expect(await hasButton($, 'oto')).toBe(true)
 })
 
