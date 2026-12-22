@@ -3,27 +3,27 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>taskpass: hand a full Claude Code chat to the next one</title>
-<meta name="description" content="A free Claude Code plugin that shows how full the chat is, keeps a short handoff in a Markdown plan file, and starts the next chat from it.">
+<title>taskpass: finish a long plan across Claude Code chats</title>
+<meta name="description" content="A free Claude Code plugin that works through a Markdown plan step by step and goes on in a fresh chat, with a short handoff, when one fills up.">
 <link rel="canonical" href="https://alimkose.github.io/taskpass/">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="taskpass">
-<meta property="og:title" content="taskpass: hand a full Claude Code chat to the next one">
-<meta property="og:description" content="A free Claude Code plugin that shows how full the chat is, keeps a short handoff in a Markdown plan file, and starts the next chat from it.">
+<meta property="og:title" content="taskpass: finish a long plan across Claude Code chats">
+<meta property="og:description" content="A free Claude Code plugin that works through a Markdown plan step by step and goes on in a fresh chat, with a short handoff, when one fills up.">
 <meta property="og:url" content="https://alimkose.github.io/taskpass/">
 <meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="taskpass: hand a full Claude Code chat to the next one">
+<meta property="og:image:alt" content="taskpass: finish a long plan across Claude Code chats">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   "name": "taskpass",
-  "description": "A Claude Code plugin that hands the work of a full chat to the next one, through a plain Markdown plan file in your repository.",
+  "description": "A Claude Code plugin that works through a long plan step by step, across as many chats as it takes.",
   "url": "https://alimkose.github.io/taskpass/",
   "image": "https://alimkose.github.io/taskpass/social.png",
   "applicationCategory": "DeveloperApplication",
@@ -55,12 +55,12 @@
 <a href="https://github.com/AlimKose/taskpass">GitHub</a>
 </header>
 <main>
-<h1>Hand a full Claude Code chat to the next one</h1>
-<p class="lead">taskpass is a Claude Code plugin. It shows how full the chat is, keeps a short handoff in a Markdown plan file, and gives the next chat that handoff, so it goes on from where the last one stopped.</p>
+<h1>Finish a long plan across Claude Code chats</h1>
+<p class="lead">taskpass is a Claude Code plugin that works through a long plan step by step. The plan is a Markdown file in your repository. When a chat fills up, the next one gets a short handoff and goes on from where the last one stopped.</p>
 <p class="actions"><a class="button" href="#install">Install taskpass</a> <a href="https://github.com/AlimKose/taskpass#first-run">See the first run</a></p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="row-dark.svg">
-<img class="row" src="row-light.svg" width="793" height="92" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, mode Always, threshold 250k, New tab, Auto 2/5, Accept, Goal, Tasks 4/9, New chat, sound, help and 2 running jobs">
+<img class="row" src="row-light.svg" width="838" height="96" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, a box with mode On and threshold 250k, a blue box with Auto 2/5, New tab and Accept, then Goal, Tasks 4/9, New chat, sound, help and 2 running jobs">
 </picture>
 <p class="note">The row above the prompt in VS Code. A drawing with example numbers, not a screenshot.</p>
 
@@ -78,9 +78,12 @@ Open question: -</code></pre>
 
 <h2>What it does</h2>
 <ul>
+<li><b>Gets the plan written.</b> With taskpass on, Claude writes work of more than one step as a plan file: ordered steps, each with the check that proves it.</li>
+<li><b>Can go on alone.</b> With <b>Auto</b> on, it sends the plan's next step after each answer and moves to a fresh chat past the limit. It is off until you click it, and it waits when Claude asks you something.</li>
+<li><b>Keeps what was found on the way.</b> Defects go under their own heading in the plan. Auto works them after the steps, and before it stops it asks Claude for any that were never written down.</li>
+<li><b>Lists your open plans.</b> The Tasks window opens a list of the open plans in this project, the ones that wait for your answer first.</li>
 <li><b>Shows the size.</b> Total context and conversation tokens, with a warning colour past the limit you set.</li>
 <li><b>Writes no summary of the chat.</b> The handoff is one line at the end of an answer. It takes no extra model turn.</li>
-<li><b>Can go on alone.</b> With <b>Auto</b> on, it sends the plan's next step after each answer and moves to a fresh chat past the limit. It is off until you click it, and it waits when Claude asks you something.</li>
 <li><b>Stays on your computer.</b> The plugin makes no network calls of its own.</li>
 </ul>
 
@@ -88,7 +91,7 @@ Open question: -</code></pre>
 <p>In Claude Code:</p>
 <pre><code>/plugin marketplace add AlimKose/taskpass
 /plugin install taskpass@taskpass</code></pre>
-<p>Then start a new chat. You need <code>node</code> and <code>git</code> on your PATH, and a project that is a git repository.</p>
+<p>Then start a new chat and click <b>Off</b> on the row above the prompt: it becomes <b>On</b>. You need <code>node</code> and <code>git</code> on your PATH, and a project that is a git repository. The list of open plans needs Node.js 22.18 or newer.</p>
 <p>Made and used on Windows 11 with the VS Code extension. On macOS, Linux and WSL it has not been tried on a real system, and in the terminal the row has fewer buttons. The README lists <a href="https://github.com/AlimKose/taskpass#tested-platforms">what was tested where</a> and the <a href="https://github.com/AlimKose/taskpass#limits">known limits</a>.</p>
 
 <h2 id="guides">Guides</h2>

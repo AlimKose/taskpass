@@ -22,9 +22,18 @@ All notable changes to this project are listed here. The format follows
 - When the last step closes, Auto asks the chat once for defects it met and never wrote down; what it adds under `## Findings` is worked
   like any finding, then Auto stops. When only findings on hold are left, the row and one toast give their count and first reason. With
   Auto off, closing the last step says how many findings are open.
+- **Open plans**, a button in the Tasks window: the plans of this project with an open step or finding, those that wait for your answer
+  first. A click names the plan in the prompt box and sends nothing. The list is read on the click. It needs Node.js 22.18 or newer.
 
 ### Changed
 
+- The mode is **On** or **Off**. A chat or project set to Always or Over before reads as On.
+- The row stands in groups: the figures, a box with the mode and the threshold, a box with Auto and all its settings, then the buttons.
+  In VS Code the boxes have a frame, and the Auto box is blue while Auto is on.
+- `h` is a plain figure. **Save handoff** takes its place past the threshold when the saved block is older than the last commit.
+- The Tasks window shows the plan's heading, a progress bar, the current step, what comes next and what waits. Done steps and findings are
+  closed until you click them.
+- The descriptions of the plugin lead with what it is for: working through a long plan, across as many chats as it takes.
 - `question_mark` is `❗` by default. `Question:` is still read as a question, whatever the options say.
 - A `➡️ Next step:` line is read like `➡️ Next:`.
 

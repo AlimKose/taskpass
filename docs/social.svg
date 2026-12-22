@@ -2,8 +2,8 @@
 <rect width="1280" height="640" fill="#12181f"/>
 <g transform="translate(76 66) scale(3.6)"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></g>
 <text x="150" y="110" font-size="42" font-weight="700" fill="#e4ebf2">taskpass</text>
-<text x="80" y="214" font-size="66" font-weight="700" letter-spacing="-1.5" fill="#e4ebf2">Hand a full Claude Code chat</text>
-<text x="80" y="290" font-size="66" font-weight="700" letter-spacing="-1.5" fill="#e4ebf2">to the next one</text>
+<text x="80" y="214" font-size="66" font-weight="700" letter-spacing="-1.5" fill="#e4ebf2">Finish a long plan</text>
+<text x="80" y="290" font-size="66" font-weight="700" letter-spacing="-1.5" fill="#e4ebf2">across Claude Code chats</text>
 <rect x="80" y="350" width="548" height="160" rx="12" fill="#1a222b" stroke="#33404d" stroke-width="2"/>
 <rect x="652" y="350" width="548" height="160" rx="12" fill="#1a222b" stroke="#33404d" stroke-width="2"/>
 <text x="108" y="396" font-size="28" font-weight="600" fill="#9fafbf">Chat 1, full</text>

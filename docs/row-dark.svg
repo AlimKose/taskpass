@@ -1,24 +1,29 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 793 92" width="793" height="92" role="img" aria-label="The taskpass row above the Claude Code prompt" font-family="Segoe UI, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 838 96" width="838" height="96" role="img" aria-label="The taskpass row above the Claude Code prompt" font-family="Segoe UI, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5">
 <style>text{dominant-baseline:central}</style>
-<rect x=".5" y=".5" width="792" height="91" rx="8" fill="#1f1f1f" stroke="#454545"/>
-<g transform="translate(14 14.5) scale(.94)"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></g>
-<rect x="35.0" y="11.5" width="50.5" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="60.3" y="22" text-anchor="middle" fill="#cccccc">c 182k</text>
-<text x="92.5" y="22" text-anchor="middle" fill="#9d9d9d">·</text>
-<text x="117.1" y="22" text-anchor="middle" fill="#cccccc">m 96k</text>
-<text x="141.7" y="22" text-anchor="middle" fill="#9d9d9d">·</text>
-<rect x="148.7" y="11.5" width="47.2" height="21" rx="4" fill="#0e639c" stroke="#0e639c"/><text x="172.3" y="22" text-anchor="middle" fill="#ffffff">h 12m</text>
-<rect x="200.9" y="11.5" width="55.2" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="228.5" y="22" text-anchor="middle" fill="#cccccc">Always</text>
-<rect x="258.1" y="11.5" width="39.6" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="277.9" y="22" text-anchor="middle" fill="#cccccc">250k</text>
-<rect x="299.7" y="11.5" width="59.2" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="329.3" y="22" text-anchor="middle" fill="#cccccc">New tab</text>
-<rect x="363.9" y="11.5" width="59.6" height="21" rx="4" fill="#0e639c" stroke="#0e639c"/><text x="393.7" y="22" text-anchor="middle" fill="#ffffff">Auto 2/5</text>
-<rect x="425.5" y="11.5" width="18.9" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="434.9" y="22" text-anchor="middle" fill="#cccccc">+</text>
-<rect x="449.4" y="11.5" width="66.1" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="482.4" y="22" text-anchor="middle" fill="#cccccc">☐ Accept</text>
-<rect x="520.5" y="11.5" width="37.8" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="539.4" y="22" text-anchor="middle" fill="#cccccc">Goal</text>
-<rect x="563.3" y="11.5" width="69.4" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="598.0" y="22" text-anchor="middle" fill="#cccccc">Tasks 4/9</text>
-<rect x="637.7" y="11.5" width="66.1" height="21" rx="4" fill="#0e639c" stroke="#0e639c"/><text x="670.7" y="22" text-anchor="middle" fill="#ffffff">New chat</text>
-<rect x="708.8" y="11.5" width="18.9" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="718.3" y="22" text-anchor="middle" fill="#cccccc">♪</text>
-<rect x="732.7" y="11.5" width="18.9" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="742.1" y="22" text-anchor="middle" fill="#cccccc">?</text>
-<g transform="translate(758.5999999999999 12)"><path d="M16.47 7.14L17.90 7.66L17.90 10.34L16.47 10.86L15.60 12.97L16.24 14.35L14.35 16.24L12.97 15.60L10.86 16.47L10.34 17.90L7.66 17.90L7.14 16.47L5.03 15.60L3.65 16.24L1.76 14.35L2.40 12.97L1.53 10.86L0.10 10.34L0.10 7.66L1.53 7.14L2.40 5.03L1.76 3.65L3.65 1.76L5.03 2.40L7.14 1.53L7.66 0.10L10.34 0.10L10.86 1.53L12.97 2.40L14.35 1.76L16.24 3.65L15.60 5.03Z M15.4 9A6.4 6.4 0 1 0 2.5999999999999996 9A6.4 6.4 0 1 0 15.4 9Z" fill="#3FB950" fill-rule="evenodd"></path><text x="9" y="9" dominant-baseline="central" text-anchor="middle" font-size="10" font-weight="700" font-family="Segoe UI, system-ui, sans-serif" fill="#3FB950">2</text></g>
-<rect x="12.5" y="43.5" width="768" height="36" rx="6" fill="#2a2a2a" stroke="#454545"/>
-<text x="24" y="61.5" fill="#9d9d9d">continue from .task/login-page.md</text>
+<rect x=".5" y=".5" width="837" height="95" rx="8" fill="#1f1f1f" stroke="#454545"/>
+<g transform="translate(14 16.5) scale(.94)"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></g>
+<rect x="35.0" y="13.5" width="49.5" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="59.8" y="24" text-anchor="middle" fill="#cccccc">c 182k</text>
+<text x="91.8" y="24" text-anchor="middle" fill="#9d9d9d">·</text>
+<text x="116.1" y="24" text-anchor="middle" fill="#cccccc">m 96k</text>
+<text x="140.3" y="24" text-anchor="middle" fill="#9d9d9d">·</text>
+<text x="165.0" y="24" text-anchor="middle" fill="#9d9d9d">h 12m</text>
+<rect x="191.4" y="9" width="93.5" height="30" rx="6" fill="none" stroke="#454545"/>
+<rect x="196.4" y="13.5" width="30.5" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="211.6" y="24" text-anchor="middle" fill="#cccccc">On</text>
+<text x="233.2" y="24" text-anchor="middle" fill="#9d9d9d">·</text>
+<rect x="239.6" y="13.5" width="40.3" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="259.7" y="24" text-anchor="middle" fill="#cccccc">250k</text>
+<rect x="293.9" y="9" width="260.3" height="30" rx="6" fill="none" stroke="#3794FF"/>
+<rect x="298.9" y="13.5" width="62.4" height="21" rx="4" fill="#0e639c" stroke="#0e639c"/><text x="330.1" y="24" text-anchor="middle" fill="#ffffff">Auto 2/5</text>
+<rect x="364.3" y="13.5" width="22.6" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="375.6" y="24" text-anchor="middle" fill="#cccccc">+</text>
+<text x="395.9" y="24" text-anchor="middle" fill="#9d9d9d">│</text>
+<rect x="405.0" y="13.5" width="60.2" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="435.1" y="24" text-anchor="middle" fill="#cccccc">New tab</text>
+<text x="474.2" y="24" text-anchor="middle" fill="#9d9d9d">│</text>
+<rect x="483.3" y="13.5" width="65.9" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="516.2" y="24" text-anchor="middle" fill="#cccccc">☐ Accept</text>
+<rect x="563.2" y="13.5" width="39.3" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="582.9" y="24" text-anchor="middle" fill="#cccccc">Goal</text>
+<rect x="608.5" y="13.5" width="65.4" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="641.2" y="24" text-anchor="middle" fill="#cccccc">Tasks 4/9</text>
+<rect x="679.9" y="13.5" width="65.8" height="21" rx="4" fill="#0e639c" stroke="#0e639c"/><text x="712.8" y="24" text-anchor="middle" fill="#ffffff">New chat</text>
+<rect x="754.7" y="13.5" width="20.6" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="765.0" y="24" text-anchor="middle" fill="#cccccc">♪</text>
+<rect x="780.3" y="13.5" width="19.6" height="21" rx="4" fill="#2b2b2b" stroke="#454545"/><text x="790.1" y="24" text-anchor="middle" fill="#cccccc">?</text>
+<g transform="translate(805.9 15)"><path d="M16.47 7.14L17.90 7.66L17.90 10.34L16.47 10.86L15.60 12.97L16.24 14.35L14.35 16.24L12.97 15.60L10.86 16.47L10.34 17.90L7.66 17.90L7.14 16.47L5.03 15.60L3.65 16.24L1.76 14.35L2.40 12.97L1.53 10.86L0.10 10.34L0.10 7.66L1.53 7.14L2.40 5.03L1.76 3.65L3.65 1.76L5.03 2.40L7.14 1.53L7.66 0.10L10.34 0.10L10.86 1.53L12.97 2.40L14.35 1.76L16.24 3.65L15.60 5.03Z M15.4 9A6.4 6.4 0 1 0 2.5999999999999996 9A6.4 6.4 0 1 0 15.4 9Z" fill="#3FB950" fill-rule="evenodd"></path><text x="9" y="9" dominant-baseline="central" text-anchor="middle" font-size="10" font-weight="700" font-family="Segoe UI, system-ui, sans-serif" fill="#3FB950">2</text></g>
+<rect x="12.5" y="47.5" width="813" height="36" rx="6" fill="#2a2a2a" stroke="#454545"/>
+<text x="24" y="65.5" fill="#9d9d9d">continue from .task/login-page.md</text>
 </svg>

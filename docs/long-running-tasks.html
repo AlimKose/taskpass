@@ -57,9 +57,10 @@
 
 Goal: people can sign in with e-mail and password.
 
-- [ ] 1. Add the form with validation
-- [ ] 2. Connect it to the API
-- [ ] 3. Write the tests</code></pre>
+## Steps
+- [ ] 1. Add the form with validation. Check: the form's test passes
+- [ ] 2. Connect it to the API. Check: a wrong password shows the error
+- [ ] 3. Test the whole sign-in. Check: npm test passes</code></pre>
 <p>Steps work best when each one ends in something you can check, such as a test that passes. If a step needs the word "and" twice, split it.</p>
 
 <h2>Three ways to run it</h2>
@@ -68,12 +69,12 @@ Goal: people can sign in with e-mail and password.
 <h3>With /goal</h3>
 <p><code>/goal all tests in tests/login pass</code> makes Claude keep working over several turns until the condition is met. It is <a href="https://code.claude.com/docs/en/commands">built into Claude Code</a> and fits work with one clear end. It works towards a condition, not through your list.</p>
 <h3>With taskpass Auto</h3>
-<p>Auto sends the plan's next open step after each answer. Past the limit you set, it starts a fresh chat and goes on there with the handoff. You turn it on for each plan.</p>
+<p>Auto sends the plan's next open step after each answer, in the order of the file. Past the limit you set, it starts a fresh chat and goes on there with the handoff. You turn it on for each plan. In a chat that has already answered, Claude first compares the file with what you agreed there, so work you only talked about is not left out.</p>
 
 <h2>Where Auto stops</h2>
 <p>It turns itself off when:</p>
 <ul>
-<li>every step is closed,</li>
+<li>every step is closed, after it asked once for defects nobody wrote down,</li>
 <li>no step was closed in 3 turns,</li>
 <li>it sent 20 steps with no prompt from you,</li>
 <li>the last step it sent changed nothing,</li>

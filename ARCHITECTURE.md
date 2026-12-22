@@ -9,7 +9,7 @@ taskpass has two halves that share files, not memory:
 
 ## One handoff, start to end
 
-1. The module adds one section to the system prompt that describes the handoff line.
+1. The module adds one section to the system prompt: the plan file, the question signs, the next-step line and the handoff line.
 2. Claude ends an answer with `<!-- handoff .task/<name>.md Where: … Next: … -->`.
 3. `classic.Stop` reads the line and pipes it to `scripts/handoff-write.mjs`. The writer moves the old block to
    `.task/handoff-archive.md` and appends the new one. `classic.MessageDisplay` hides the line on screen.

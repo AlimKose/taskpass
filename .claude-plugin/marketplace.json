@@ -1,6 +1,6 @@
 {
   "name": "taskpass",
-  "description": "taskpass: hands the work of a Claude Code chat to the next one.",
+  "description": "taskpass: works through a long plan step by step, across as many Claude Code chats as it takes.",
   "owner": {
     "name": "AlimKose"
   },

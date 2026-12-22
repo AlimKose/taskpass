@@ -1,7 +1,7 @@
 {
   "name": "taskpass",
   "version": "0.1.0",
-  "description": "Hands the work of a Claude Code chat to the next one: a row above the prompt with context use, handoff age and plan steps, and an opt-in runner that works a plan file step by step.",
+  "description": "Works through a long plan step by step, across as many Claude Code chats as it takes: a Markdown plan file, an opt-in runner that sends the next step, a short handoff to each new chat, and a row above the prompt with context use and progress.",
   "author": {
     "name": "AlimKose",
     "url": "https://github.com/AlimKose"

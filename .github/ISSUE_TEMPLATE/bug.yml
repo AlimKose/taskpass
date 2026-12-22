@@ -37,4 +37,4 @@ body:
     id: mode
     attributes:
       label: Mode, threshold and Auto
-      placeholder: Always, 250k, Auto on, New tab
+      placeholder: On, 250k, Auto on, New tab
