@@ -1,0 +1,1068 @@
+// Auto: the next step after a turn, the holds, the limits, the accept and the record of each decision.
+import { expect, test } from 'claude-code/testing'
+import { focusText } from '../src/auto.ts'
+import { autoLastText, saneAutoLog } from '../src/log.ts'
+import { ASK, AUTO, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world } from './world.ts'
+import type { World } from './world.ts'
+
+test('Auto holds while a background call of this chat runs', async ($, on) => {
+  const w = autoWorld()
+  engine(on, w)
+  w.tool = () => ({ result: { backgroundTaskId: 'b1' } })
+  await start($, w)
+  await $.tool.call({ tool: 'Bash', command: 'node scripts/ci-local.mjs', run_in_background: true } as any)
+  await settle()
+  await $.turn.complete(turn)
+  expect(w.opened).toEqual([])
+  expect(w.toasts).toEqual([])
+})
+
+test('oto holds on every guard', async ($, on) => {
+  const w = world()
+  engine(on, w)
+  await start($, w)
+  await $.tool.call({ tool: 'Edit', file_path: 'C:/repo/a.ts', old_string: 'x', new_string: 'y' } as any)
+  const cases: [string, () => void, () => void][] = [
+    ['below the threshold', () => (w.msg = 100_000), () => (w.msg = 160_000)],
+    ['a subagent runs', () => (w.agents = [{ status: 'running' }]), () => (w.agents = [])],
+    ['open question', () => (w.file = block('x', 'hangi yol?')), () => (w.file = block('x', '-'))],
+    ['no next step', () => (w.file = block('-', '-')), () => (w.file = block('x', '-'))],
+    ['git fails', () => (w.gitFails = true), () => (w.gitFails = false)],
+    ['not VS Code', () => (w.surfaces = ['terminal']), () => (w.surfaces = ['vscode'])],
+  ]
+  for (const [, set, unset] of cases) {
+    set()
+    await $.turn.complete(turn)
+    expect(w.opened.length).toBe(0)
+    unset()
+  }
+  // the box off holds too
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  await $.turn.complete(turn)
+  expect(w.opened.length).toBe(0)
+})
+
+test('oto keeps the cooldown, then stops itself at the daily ceiling', async ($, on) => {
+  const w = world()
+  w.store[AUTO] = { on: true, max: 5, day: DAY, used: 4, lastAt: NOW - 60_000 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  expect(w.opened.length).toBe(0)
+
+  w.now = NOW + 11 * 60_000
+  await $.turn.complete(turn)
+  expect(w.opened.length).toBe(1)
+
+  w.now = NOW + 22 * 60_000
+  await $.turn.complete(turn)
+  expect(w.opened.length).toBe(1)
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+  expect(w.toasts.some(t => t.includes('limit'))).toBe(true)
+})
+
+test('Auto belongs to its project: another folder stays off and leaves the count alone', async ($, on) => {
+  const w = world({ cwd: 'C:/other' })
+  const repo = { on: true, max: 10, day: DAY, used: 2, lastAt: 0 }
+  w.store[AUTO] = repo
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  expect(w.opened.length).toBe(0)
+  expect(w.store[AUTO]).toEqual(repo)
+  expect(w.store['autoChat:c:/other#w.md']).toBeUndefined()
+})
+
+test('the ceiling over all projects stops Auto and every open counts toward it', async ($, on) => {
+  const w = world()
+  w.store.autoTotal = { day: DAY, used: 49 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  expect(w.opened.length).toBe(1)
+  expect(w.store.autoTotal).toEqual({ day: DAY, used: 50 })
+
+  w.store[AUTO] = { on: true, max: 5, day: DAY, used: 0, lastAt: 0 }
+  w.now = NOW + 11 * 60_000
+  await $.turn.complete(turn)
+  expect(w.opened.length).toBe(1)
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+  expect(w.toasts.some(t => t.includes('all projects'))).toBe(true)
+})
+
+test('under the threshold taskpass sends the first open step once a turn, framed as its own', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual(['continue from .task/w.md: 2. b wrapped'])
+  expect(w.asUser).toEqual([false])
+  expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 2, why: null })
+  expect(w.opened).toEqual([])
+  expect(w.toasts).toEqual([])
+})
+
+test('nothing is sent with Auto off, unbound, under Off, with no open step, after a question or on a turn that did not answer', async ($, on) => {
+  const cases: [string, (w: World) => void, any][] = [
+    ['auto off', w => (w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }), turn],
+    ['unbound', w => delete w.store['bond:s1'], turn],
+    ['mode off', w => (w.store[PROJECT] = { at: 1, mode: 'off', threshold: 150_000 }), turn],
+    ['all done', w => (w.file = ['- [x] 1. a', '- [x] 2. b'].join(nl)), turn],
+    ['no boxes', w => (w.file = block('x', '-')), turn],
+    ['fenced only', w => (w.file = ['```', '- [ ] 1. a', '```'].join(nl)), turn],
+    ['question', () => {}, { ...turn, answer: `done${nl}Question: I recommend: A — do you approve?` }],
+    ['prod question', () => {}, { ...turn, answer: `done${nl}Question: PROD: x → prod. I recommend: A — ship it to prod?` }],
+    ['aborted', () => {}, { ...turn, reason: 'aborted', isAborted: true }],
+    ['subagent', () => {}, { ...turn, agentId: 'a1' }],
+    ['prod step', w => (w.file = ['- [ ] 1. deploy taskpass to prod'].join(nl)), turn],
+    ['unmeasured', w => (w.msg = Number.NaN), turn],
+  ]
+  const w = runWorld()
+  engine(on, w)
+  for (const [name, set, t] of cases) {
+    Object.assign(w, runWorld())
+    set(w)
+    await start($, w)
+    await $.turn.complete(t)
+    await settle()
+    expect([name, sent(w)]).toEqual([name, []])
+  }
+})
+
+test('a running subagent or background call holds the continue; the next turn end after it sends', async ($, on) => {
+  const w = runWorld({ agents: [{ id: 'a', status: 'running' }] })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual([])
+  w.agents = []
+  w.tool = () => ({ result: { backgroundTaskId: 'b1' } })
+  await $.tool.call({ tool: 'Bash', command: 'sleep 60', run_in_background: true } as any)
+  await settle()
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual([])
+  await notify($, 'b1')
+  await settle()
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual(['continue from .task/w.md: 2. b wrapped'])
+})
+
+test('past the threshold a renewal is the turn end\'s one act: no continue beside it, none when it cannot go', async ($, on) => {
+  const w = autoWorld()
+  w.file = [block('x', '-'), PLAN].join(nl)
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(w.goals).toEqual(['clear: '])
+  expect(w.opened).toEqual([])
+  expect(sent(w)).toEqual([])
+})
+
+test('past the threshold with no renewal, as with an open question in the block, nothing is sent', async ($, on) => {
+  const w = autoWorld()
+  w.file = [block('x', 'which one?'), PLAN].join(nl)
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(w.opened).toEqual([])
+  expect(sent(w)).toEqual([])
+})
+
+test('three turn ends in a row with the open count unchanged stop the run: Auto off, one toast; a press of Auto starts it over', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  // each turn edits a file without closing the step: work, not an empty turn
+  for (let i = 0; i < 5; i++) {
+    w.now += 1_000
+    await $.tool.call({ tool: 'Edit', file_path: 'C:/repo/a.ts', old_string: 'x', new_string: 'y' } as any)
+    await $.turn.complete(turn)
+    await settle()
+  }
+  expect(sent(w).length).toBe(3)
+  expect(w.store[RUN]).toEqual({ sent: 3, same: 3, open: 2, why: 'stuck' })
+  expect(w.toasts).toEqual(['taskpass: Auto chat is off, no step closed in 3 turns'])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+  w.file = PLAN.replace('- [ ] 2. b', '- [x] 2. b')
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w).length).toBe(3)
+  // the press on an idle chat starts the run over and acts as its turn end: the next step goes at once, counted from zero
+  const band = await mount($, 'vscode')
+  await band.press({ key: 'oto' } as any)
+  await drain()
+  await band.unmount()
+  expect(sent(w).slice(3)).toEqual(['continue from .task/w.md: 3. c'])
+  expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 1, why: null })
+})
+
+test('twenty continues with no person\'s prompt stop the run', async ($, on) => {
+  const w = runWorld()
+  w.store[RUN] = { sent: 19, same: 0, open: 5 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w).length).toBe(1)
+  w.file = PLAN.replace('- [ ] 2. b', '- [x] 2. b')
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w).length).toBe(1)
+  expect(w.store[RUN]).toEqual({ sent: 20, same: 0, open: 1, why: 'cap' })
+  expect(w.toasts).toEqual(['taskpass: Auto chat is off, 20 steps sent with no prompt of yours'])
+})
+
+test('only a prompt a person sent resets the counters; taskpass, a notification, a schedule or a plugin does not', async ($, on) => {
+  const w = runWorld()
+  const full = { sent: 20, same: 3, open: 2, why: null }
+  w.store[RUN] = { ...full }
+  engine(on, w)
+  await start($, w)
+  for (const origin of [{ kind: 'plugin', name: 'taskpass' }, { kind: 'plugin', name: 'x', asUser: true }, { kind: 'task-notification' }, { kind: 'scheduled-trigger' }, { kind: 'auto-continuation' }, { kind: 'unclassified' }, { kind: 'peer' }]) {
+    await $.prompt.submit({ text: 'go', origin } as any)
+    await settle()
+    expect([origin.kind, w.store[RUN]]).toEqual([origin.kind, full])
+  }
+  for (const kind of ['composer', 'bridge', 'sdk', 'slack-ping']) {
+    w.store[RUN] = { ...full }
+    await $.prompt.submit({ text: 'go', origin: { kind } } as any)
+    await settle()
+    expect([kind, w.store[RUN]]).toEqual([kind, undefined])
+  }
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual(['continue from .task/w.md: 2. b wrapped'])
+})
+
+test('counters out of bounds in the store read as a fresh run', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  for (const bad of [{ sent: -1, same: 0, open: 2 }, { sent: 1.5, same: 0, open: 2 }, { sent: 0, same: 99, open: 2 }, 'x', null, { sent: 0, same: 0, open: -3 }]) {
+    Object.assign(w, runWorld())
+    w.store[RUN] = bad
+    await start($, w)
+    await $.turn.complete(turn)
+    await settle()
+    expect([bad, w.store[RUN]]).toEqual([bad, { sent: 1, same: 0, open: 2, why: null }])
+  }
+})
+
+// held steps and no empty turns, from TaskPulse chat 0f9b424a (3 empty turns, 221,360 cache-read tokens)
+const HELD = ['# w', '', '- [x] 5. a', '- [ ] 6. Domain + site (on hold: G1.3)', ''].join(nl)
+const MARK = 'mark:c:/repo/.task#w.md'
+const person = ($: any, text: string) => $.prompt.submit({ text, origin: { kind: 'composer' } } as any)
+
+test('the T2 sequence: money question, the person defers, the chat marks the step on hold: no continue at all, Auto stays on', async ($, on) => {
+  const w = runWorld({ file: ['# w', '', '- [x] 5. a', '- [ ] 6. Domain + site', ''].join(nl) })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: `x${nl}Question: [money] I recommend: wait — will you buy it?` })
+  await settle()
+  await person($, 'I will wait')
+  await settle()
+  w.file = HELD
+  for (let i = 0; i < 3; i++) {
+    await $.turn.complete(turn)
+    await settle()
+  }
+  expect(sent(w)).toEqual([])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(w.toasts.filter(t => t.includes('on hold'))).toEqual(['taskpass: Auto on hold: G1.3'])
+  // the marker leaves the line: the next turn end sends the step
+  w.file = HELD.replace(' (on hold: G1.3)', '')
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual(['continue from .task/w.md: 6. Domain + site'])
+})
+
+test('a held step between open ones is skipped; the hover row counts it', async ($, on) => {
+  const w = runWorld({ file: ['- [x] 1. a', '- [ ] 2. b (on hold: user)', '- [ ] 3. c', ''].join(nl) })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual(['continue from .task/w.md: 3. c'])
+  expect(await heldHint($)).toContain('Step 2/3, 1 on hold. ')
+  w.file = HELD
+  await $.turn.complete(turn)
+  await drain()
+  expect(await heldHint($)).toContain('Step 2/2, 1 on hold · on hold: G1.3. ')
+})
+const heldHint = async ($: any) => {
+  const band = await mount($, 'vscode')
+  const text = JSON.stringify(await band.find({ type: 'Box', key: 'hint-oto' } as any))
+  await band.unmount()
+  return text
+}
+
+test('a taskpass-sent turn that changes nothing stops the run at once: one empty turn, not three', async ($, on) => {
+  const w = runWorld({ file: ['# w', '', '- [x] 5. a', '- [ ] 6. Domain + site', ''].join(nl) })
+  engine(on, w)
+  await start($, w)
+  // the person defers and the chat forgets the marker
+  await person($, 'I will wait')
+  await settle()
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w).length).toBe(1)
+  for (let i = 0; i < 3; i++) {
+    await $.turn.complete(turn)
+    await settle()
+  }
+  expect(sent(w).length).toBe(1)
+  expect(w.store[RUN]).toEqual({ sent: 1, same: 1, open: 1, why: 'idle' })
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+  expect(w.toasts).toEqual(['taskpass: Auto chat is off, the step sent last changed nothing'])
+})
+
+test('a plan edit, a commit or a touched file counts as progress; a person\'s prompt drops the mark', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  w.file = `${PLAN}note${nl}`
+  await $.turn.complete(turn)
+  await settle()
+  w.headAt += 1_000
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w).length).toBe(3)
+  await person($, 'go on')
+  await settle()
+  expect(w.store[MARK]).toBe(undefined)
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w).length).toBe(4)
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w).length).toBe(4)
+  expect((w.store[RUN] as { why: string }).why).toBe('idle')
+})
+
+test('a mark out of bounds in the store reads as none: the run goes on', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  for (const bad of ['x', null, { sig: 'a', head: 1, touched: 0 }, { sig: 1.5, head: null, touched: 0 }, { sig: 1, head: null, touched: -1 }]) {
+    Object.assign(w, runWorld())
+    w.store[RUN] = { sent: 1, same: 0, open: 2, why: null }
+    w.store[MARK] = bad
+    await start($, w)
+    await $.turn.complete(turn)
+    await settle()
+    expect([bad, sent(w).length]).toEqual([bad, 1])
+  }
+})
+
+test('the last box closed turns Auto off once with a toast and sends nothing; past the threshold it clears nothing', async ($, on) => {
+  const done = ['# w', '', '- [x] 1. a', '- [x] 2. b', ''].join(nl)
+  const w = runWorld({ file: done })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await $.turn.complete(turn)
+  await drain()
+  expect(sent(w)).toEqual([])
+  expect(w.toasts).toEqual(['taskpass: Auto chat is off, the plan has no open step left'])
+  expect(w.store[RUN]).toEqual({ sent: 0, same: 0, open: null, why: 'done' })
+  Object.assign(w, planWorld())
+  w.file = [block('x', '-'), done].join(nl)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(0)
+  expect(w.opened).toEqual([])
+  expect(w.toasts).toEqual(['taskpass: Auto chat is off, the plan has no open step left'])
+})
+
+test('the Auto hover row says the step, what stopped the run and what it waits for', async ($, on) => {
+  const hint = async () => {
+    const band = await mount($, 'vscode')
+    const text = JSON.stringify(await band.find({ type: 'Box', key: 'hint-oto' } as any))
+    await band.unmount()
+    return text
+  }
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  expect(await hint()).toContain('Step 2/3. When on')
+  w.tool = () => ({ result: { backgroundTaskId: 'b1' } })
+  await $.tool.call({ tool: 'Bash', command: 'sleep 60', run_in_background: true } as any)
+  await drain()
+  expect(await hint()).toContain('Step 2/3 · waiting: 1 running. ')
+  await notify($, 'b1')
+  w.file = ['- [x] 1. a', '- [ ] 2. deploy taskpass to prod'].join(nl)
+  await $.turn.complete(turn)
+  await drain()
+  expect(await hint()).toContain('Step 2/2 · waiting for you: the next step names prod. ')
+  w.store[RUN] = { sent: 3, same: 3, open: 1, why: 'stuck' }
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  await $.turn.complete(turn)
+  await drain()
+  expect(await hint()).toContain('Step 2/2 · stopped: no step closed in 3 turns. ')
+  // a file with no steps keeps the plain help
+  w.file = block('x', '-')
+  await $.turn.complete(turn)
+  await drain()
+  expect(await hint()).toContain('"When on')
+})
+
+test('a session cron holds the continue as a running job does; the turn end after it is gone sends', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  const stopped = (crons: unknown[]) => $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: 'ok', background_tasks: [], session_crons: crons } as any)
+  await stopped([{ id: 'c1' }])
+  await $.turn.complete(turn)
+  await drain()
+  expect(sent(w)).toEqual([])
+  await stopped([])
+  await $.turn.complete(turn)
+  await drain()
+  expect(sent(w)).toEqual([SEED])
+})
+
+// the Auto rule, named holds, a press of Auto as a turn end, the files a chat leaves, [Clear & answer]
+const hintOf = async ($: any) => {
+  const band = await mount($, 'vscode')
+  const text = JSON.stringify(await band.find({ type: 'Box', key: 'hint-oto' } as any))
+  await band.unmount()
+  return text
+}
+
+test('the Auto rule sits once in the cached system prompt; the seed stays the bare step', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  const r: any = await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: [], tools: [], outputStyle: null, traits: [] })
+  const text: string = r.sections[1].text
+  expect(text).toContain('# Auto run')
+  expect(text).toContain('`continue from .task/<work>.md: <step>`')
+  expect(text).toContain('Do not ask whether to go on')
+  expect(text).toContain('End on a question only for what the person must decide: prod, anything outward-facing')
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual(['continue from .task/w.md: 2. b wrapped'])
+})
+
+test("a question answer holds the run with one toast and names it in the hover row; a person's prompt clears it", async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  const q = { ...turn, answer: ASK('A') }
+  await $.turn.complete(q)
+  await drain()
+  await $.turn.complete(q)
+  await drain()
+  expect(sent(w)).toEqual([])
+  expect(w.toasts).toEqual(['taskpass: Auto waiting for you: a question'])
+  expect(await hintOf($)).toContain('Step 2/3 · waiting for you: a question. ')
+  await $.prompt.submit({ text: 'B olsun' })
+  await settle()
+  expect(await hintOf($)).toContain('Step 2/3. When on')
+})
+
+test('past the threshold each hold is named once: an open question in the block, a question answer, the cooldown, no VS Code', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  w.file = [block('x', 'which one?'), PLAN].join(nl)
+  await $.turn.complete(turn)
+  await drain()
+  w.file = [block('x', '-'), PLAN].join(nl)
+  await $.turn.complete({ ...turn, answer: ASK('A') })
+  await drain()
+  w.store[AUTO] = { on: true, max: 5, day: utcDay(w.now), used: 1, lastAt: w.now - 60_000 }
+  await $.turn.complete(turn)
+  await drain()
+  w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  w.surfaces = ['terminal']
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(0)
+  expect(w.opened).toEqual([])
+  expect(w.toasts).toEqual([
+    'taskpass: Auto held: the handoff block is old, or names an open question or no Next',
+    'taskpass: Auto waiting for you: a question',
+    'taskpass: Auto held: a renewal ran less than 10 min ago',
+    'taskpass: Auto held: a renewal needs VS Code',
+  ])
+})
+const autoHint = async ($: any) => {
+  const band = await mount($, 'vscode')
+  const text = JSON.stringify(await band.find({ type: 'Box', key: 'hint-oto' } as any))
+  await band.unmount()
+  return text
+}
+
+test('each Auto turn end past the threshold lands in autoLog:<sid>: held block, question, cooldown, a running call, then the clear; the hover row names the last', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  w.file = [block('x', 'which one?'), PLAN].join(nl)
+  await $.turn.complete(turn)
+  await drain()
+  w.file = [block('x', '-'), PLAN].join(nl)
+  await $.turn.complete({ ...turn, answer: ASK('A') })
+  await drain()
+  w.store[AUTO] = { on: true, max: 5, day: utcDay(w.now), used: 1, lastAt: w.now - 60_000 }
+  await $.turn.complete(turn)
+  await drain()
+  expect(await autoHint($)).toContain('last renewal <1m ago: held: a renewal ran less than 10 min ago')
+  w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  w.agents = [{ id: 'a1', status: 'running' }]
+  await $.turn.complete(turn)
+  await drain()
+  w.agents = []
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(1)
+  expect(logOf(w)).toEqual([
+    ['none', 'block'],
+    ['none', 'question'],
+    ['none', 'cooldown'],
+    ['none', 'running'],
+    ['clear', '-'],
+  ])
+  const last = (w.store['autoLog:s1'] as Record<string, unknown>[]).at(-1)
+  expect(last).toEqual({ at: w.now, route: 'clear', msg: w.msg, threshold: 50_000 })
+  expect(await autoHint($)).toContain('last renewal <1m ago: cleared this chat')
+})
+
+test('a detached chat logs its new tab, a tab that did not open, and no window to open one in', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  for (const [windowId, openFails, want] of [['3', false, ['tab', '-']], ['3', true, ['none', 'tab-failed']], ['', false, ['none', 'no-window']]] as const) {
+    Object.assign(w, planWorld())
+    w.windowId = windowId
+    w.openFails = openFails
+    w.store['detached:s1'] = true
+    await $.turn.complete(turn)
+    await drain()
+    expect([windowId, openFails, clears(w), logOf(w)]).toEqual([windowId, openFails, 0, [want]])
+  }
+})
+
+test('the stored log keeps the last 20 sane entries; the hover text of each kind', () => {
+  const ok = { at: 1, route: 'none', msg: 1, threshold: 2 }
+  const many = Array.from({ length: 25 }, (_, i) => ({ ...ok, at: i }))
+  expect(saneAutoLog(many).map(e => e.at)).toEqual(Array.from({ length: 20 }, (_, i) => i + 5))
+  expect(saneAutoLog([{ ...ok, route: 'x' }, { ...ok, at: 'x' }, null, { ...ok, error: 'rm -rf', hold: 'nope', msg: -1, extra: 'p' }])).toEqual([{ at: 1, route: 'none', msg: null, threshold: 2 }])
+  expect(saneAutoLog('x')).toEqual([])
+  const at = (e: object) => autoLastText({ at: 0, msg: null, threshold: 0, route: 'none', ...e } as any, 3 * 60_000)
+  expect(at({ route: 'tab' })).toBe('last renewal 3m ago: opened a new tab')
+  expect(at({ error: 'clear-refused' })).toBe('last renewal 3m ago: /clear was refused, no new tab')
+  expect(at({ route: 'tab', error: 'clear-refused' })).toBe('last renewal 3m ago: /clear was refused, a new tab took it')
+  expect(at({ error: 'no-window' })).toBe('last renewal 3m ago: no new tab, the VS Code window was not found')
+  expect(at({ hold: 'question' })).toBe('last renewal 3m ago: waiting for you: a question')
+  expect(autoLastText(null, 0)).toBeNull()
+  // an unknown hold names why the chat's changes cannot be told apart
+  expect(at({ hold: 'unknown', why: { cause: 'truncated', where: 'bash', chars: 65_536, ms: 40 } })).toBe(
+    "last renewal 3m ago: held: uncommitted files it cannot tell from other chats' (git status came back cut at 65536 characters, around a Bash call)",
+  )
+  expect(at({ hold: 'unknown', why: { cause: 'error', where: 'hold', ms: 5_012 } })).toBe(
+    "last renewal 3m ago: held: uncommitted files it cannot tell from other chats' (git status failed after 5012 ms, at the turn end)",
+  )
+  expect(at({ hold: 'unknown', why: { cause: 'exit', where: 'bash', exit: 128, ms: 3 } })).toContain('(git status exited 128, around a Bash call)')
+  expect(at({ hold: 'unknown', why: { cause: 'cap', where: 'bash', n: 201 } })).toContain('(more than 200 changed paths, around a Bash call)')
+  // a why is kept only on an unknown hold and only with fixed words and bounded whole numbers
+  const why = { cause: 'truncated', where: 'bash', chars: 10, ms: 1 }
+  expect(saneAutoLog([{ ...ok, hold: 'unknown', why }])).toEqual([{ ...ok, hold: 'unknown', why }])
+  expect(saneAutoLog([{ ...ok, hold: 'question', why }])).toEqual([{ ...ok, hold: 'question' }])
+  for (const bad of [{ ...why, cause: 'rm -rf' }, { ...why, where: 'x' }, { ...why, chars: -1 }, { ...why, ms: 1.5 }, { ...why, exit: 'x' }, 'x', null])
+    expect(saneAutoLog([{ ...ok, hold: 'unknown', why: bad }])).toEqual([{ ...ok, hold: 'unknown' }])
+  expect(saneAutoLog([{ ...ok, hold: 'unknown', why: { ...why, cmd: 'secret' } }])).toEqual([{ ...ok, hold: 'unknown', why }])
+})
+
+test('a press of Auto on an idle chat acts as its turn end under the threshold; pressed while a turn runs it waits for that end', async ($, on) => {
+  const w = runWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  await press($, 'oto', true)
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(sent(w)).toEqual([])
+  await press($, 'oto')
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+  expect(sent(w)).toEqual([])
+  await press($, 'oto')
+  expect(sent(w)).toEqual(['continue from .task/w.md: 2. b wrapped'])
+  expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 2, why: null })
+})
+
+test('past the threshold a press of Auto on an idle chat clears it with the step', async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  await press($, 'oto')
+  expect(clears(w)).toBe(1)
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: w.now, text: SEED, goal: null, file: 'w.md', via: 'clear', from: 's1' })
+})
+const S41 = 'continue from .task/w.md: X-S41 red test — grep -n "queryStore"'
+
+test('past the threshold a press of Auto after an answer with no handoff line hands over its ➡️ Next and its words', async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: SAVED })
+  await drain()
+  expect(clears(w)).toBe(0)
+  await press($, 'oto')
+  expect(clears(w)).toBe(1)
+  expect((slot(w, 'handover') as any).text).toBe([S41, LAST_SEED, SAVED].join(nl))
+})
+
+test('the last answer outlives a reload: a press of Auto with only the store copy hands it over', async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  w.store['seen:s1'] = { last: SAVED, next: 'X-S41 red test — grep -n "queryStore"', asks: [], at: 1 }
+  engine(on, w)
+  await start($, w)
+  await press($, 'oto')
+  expect((slot(w, 'handover') as any).text).toBe([S41, LAST_SEED, SAVED].join(nl))
+})
+
+for (const [name, bad] of [['too long', { last: 'x'.repeat(6_001), next: null, asks: [] }], ['empty', { last: '', next: null, asks: [] }], ['a string', 'x'], ['null', null]] as const) {
+  test(`a bad store copy of the last answer (${name}) is none: the press hands over the first open step alone`, async ($, on) => {
+    const w = planWorld()
+    w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+    w.store['seen:s1'] = bad
+    engine(on, w)
+    await start($, w)
+    await press($, 'oto')
+    expect((slot(w, 'handover') as any).text).toBe(SEED)
+  })
+}
+
+test('a question answer kept in the store holds a press of Auto after a reload', async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  w.store['seen:s1'] = { last: ASK('A'), next: null, asks: ['Question: I recommend: A — do you approve?'], at: 1 }
+  engine(on, w)
+  await start($, w)
+  await press($, 'oto')
+  expect(clears(w)).toBe(0)
+  expect(slot(w, 'handover') ?? null).toBeNull()
+})
+
+test("past the threshold a press of Auto with neither atom nor store copy hands over the answer from the chat's transcript", async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  w.transcript = T42
+  engine(on, w)
+  await start($, w)
+  await press($, 'oto')
+  expect((slot(w, 'handover') as any).text).toBe([S41, LAST_SEED, SAVED].join(nl))
+  expect(w.reads).toEqual(['D:/config/projects/C--repo/s1.jsonl'])
+})
+
+test("a transcript path that is not this chat's file is not read", async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  w.transcript = T42
+  w.transcriptPath = 'D:/config/projects/C--repo/other.jsonl'
+  engine(on, w)
+  await start($, w)
+  await press($, 'oto')
+  expect((slot(w, 'handover') as any).text).toBe(SEED)
+  expect(w.reads ?? []).toEqual([])
+})
+
+test('a transcript that ends on a prompt, or none, gives nothing: the press hands over the first open step', async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  w.transcript = T42 + jl({ type: 'user', message: { content: 'continue from .task/w.md: P6.1' } })
+  engine(on, w)
+  await start($, w)
+  await press($, 'oto')
+  expect((slot(w, 'handover') as any).text).toBe(SEED)
+})
+
+test('under the threshold an answer with no handoff line gets its ➡️ Next, not the first open box', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: SAVED })
+  await settle()
+  expect(sent(w)).toEqual([S41])
+})
+
+// a question the model tagged reversible is accepted under the plan's opt-in; a protected or untagged one waits
+const REV = (q = 'A') => `Question: [reversible] I recommend: ${q} — do you approve?`
+const answered = (...asks: string[]) => ({ ...turn, answer: ['Finding.', '', ...asks].join(nl) })
+const ACCEPTED = 'taskpass (Auto, not the person): take your recommendation on each question above, write each into .task/w.md as a decision, then go on with the plan.'
+const acceptOn = (w: World) => (w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0, accept: true })
+
+test('Accept ticked, every question tagged reversible: taskpass sends the accept, framed as its own, and counts it', async ($, on) => {
+  const w = runWorld()
+  acceptOn(w)
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(answered(REV('A'), REV('B')))
+  await drain()
+  expect(w.submitted).toEqual([ACCEPTED])
+  expect(w.asUser).toEqual([false])
+  expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 2, why: null })
+})
+
+test('nothing is accepted untagged, with a protected tag beside, on prod text, with Accept off or at the cap', async ($, on) => {
+  const cases: [string, (w: World) => void, any][] = [
+    ['untagged', () => {}, answered('Question: I recommend: A — do you approve?')],
+    ['mixed', () => {}, answered(REV('A'), 'Question: [money] I recommend: pay $5 — do you approve?')],
+    ['outward', () => {}, answered('Question: [outward] I recommend: push — do you approve?')],
+    ['prod under reversible', () => {}, answered(REV("ship it to prod"))],
+    ['unknown tag', () => {}, answered('Question: [maybe] I recommend: A — do you approve?')],
+    ['accept off', w => (w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }), answered(REV())],
+    ['auto off', w => (w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0, accept: true }), answered(REV())],
+  ]
+  const w = runWorld()
+  engine(on, w)
+  for (const [name, set, t] of cases) {
+    Object.assign(w, runWorld())
+    acceptOn(w)
+    set(w)
+    await start($, w)
+    await $.turn.complete(t)
+    await drain()
+    expect([name, w.submitted]).toEqual([name, []])
+  }
+  Object.assign(w, runWorld())
+  acceptOn(w)
+  w.store[RUN] = { sent: 20, same: 0, open: 2, why: null }
+  await start($, w)
+  await $.turn.complete(answered(REV()))
+  await drain()
+  expect(w.submitted).toEqual([])
+  expect((w.store[RUN] as { why: string }).why).toBe('cap')
+})
+
+test('a question tagged person holds the run and the Auto hover row names it', async ($, on) => {
+  const w = runWorld()
+  acceptOn(w)
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(answered(REV(), 'Question: [person] I recommend: check it in your Google account — will you do it?'))
+  await drain()
+  expect(w.submitted).toEqual([])
+  expect(await hintOf($)).toContain('your account, device, browser or eyes')
+  expect(w.toasts.some(t => t.includes('your account, device, browser or eyes'))).toBe(true)
+})
+
+test('past the threshold an accepted question renews: the seed carries the step, the question lines and the accept', async ($, on) => {
+  const w = planWorld()
+  // the block names the question as open: an accepted one renews all the same
+  w.file = [block('x', 'A or B?'), PLAN].join(nl)
+  acceptOn(w)
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(answered(REV('A')))
+  await drain()
+  expect(clears(w)).toBe(1)
+  const text = [SEED, LAST_SEED, answered(REV('A')).answer, 'The previous chat stopped on the questions above. Auto accepted the recommendation of each (taskpass, not the person): record each in the plan as a decision, then go on.'].join(nl)
+  expect((slot(w, 'handover') as { text: string }).text).toBe(text)
+  await cleared($, w)
+  expect(w.submitted).toEqual([text])
+})
+
+test('past the threshold an untagged question, or Accept off, holds the renewal as before', async ($, on) => {
+  const w = planWorld()
+  acceptOn(w)
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(answered('Question: I recommend: A — do you approve?'))
+  await drain()
+  expect(clears(w)).toBe(0)
+  w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  await $.turn.complete(answered(REV()))
+  await drain()
+  expect(clears(w)).toBe(0)
+})
+
+test('[☐ Accept] beside Auto ticks the opt-in for the plan file and unticks it; off by default', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  expect(await label($, 'accept')).toBe('☐ Accept')
+  await press($, 'accept')
+  expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: '', used: 0, lastAt: 0, accept: true })
+  expect(await label($, 'accept')).toBe('☑ Accept')
+  await press($, 'accept')
+  expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: '', used: 0, lastAt: 0 })
+})
+
+test('[✓] accepts as the person on an all-reversible question, approves an untagged one as before, and hides on a protected tag', async ($, on) => {
+  const w = runWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  await stop($, ['Finding.', '', REV()].join(nl))
+  await press($, 'ok')
+  expect(w.submitted).toEqual(['Accepted: take your recommendation on each question above, write each into .task/w.md as a decision, then go on.'])
+  expect(w.asUser).toEqual([true])
+  await stop($, ASK('a'))
+  await press($, 'ok')
+  expect(w.submitted[1]).toBe('Approved, go with your recommendation.')
+  for (const tag of ['person', 'outward', 'money', 'secret', 'delete', 'prod']) {
+    await stop($, ['Finding.', '', `Question: [${tag}] I recommend: x — do you approve?`].join(nl))
+    expect([tag, await hasButton($, 'ok')]).toEqual([tag, false])
+  }
+})
+
+test('the system prompt asks for a tag on each question; a person prompt in a chat with Auto on says the Auto rules apply', async ($, on) => {
+  const w = world({ msg: 40_000, files: { 'w.md': plan('x') } })
+  engine(on, w)
+  await start($, w)
+  const r: any = await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: [], tools: [], outputStyle: null, traits: [] })
+  const text: string = r.sections[1].text
+  for (const tag of ['[reversible]', '[prod]', '[outward]', '[money]', '[secret]', '[delete]', '[person]']) expect(text).toContain(tag)
+  // a sign-off is the person's own, also when the model tags it [reversible] beside a [person] one
+  expect(text).toContain("A question that asks for the person's own sign-off")
+  const p: any = await typedPrompt($, 'fix it')
+  expect(p.additionalContext[0]).toContain('Auto is on for this plan')
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  const q: any = await typedPrompt($, 'fix it')
+  expect(q.additionalContext[0]).not.toContain('Auto is on')
+})
+
+test("the end of a turn taskpass's own continue started plays no sound; the next turn end plays one", async ($, on) => {
+  const w = runWorld()
+  w.store.sound = { on: true, tone: 'glass' }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w).length).toBe(1)
+  await stopWith($, 'Done.')
+  await settle()
+  expect(w.sounds ?? []).toEqual([])
+  // nor does it raise the ring
+  const quiet = await mount($, 'vscode')
+  expect(await quiet.find({ type: 'Button', key: 'ring' } as any)).toBeUndefined()
+  await quiet.unmount()
+  // the flag is taken at that turn end: a turn taskpass did not send plays
+  w.now += 5_000
+  await stopWith($, 'Done again.')
+  await settle()
+  expect((w.sounds ?? []).length).toBe(1)
+  const up = await mount($, 'vscode')
+  expect(await up.find({ type: 'Button', key: 'ring' } as any)).toBeDefined()
+  await up.unmount()
+  expect(w.sounds![0]).toContain('soft-glass.wav')
+})
+
+// box order = run order: an Order line that disagrees with the open boxes holds Auto
+const DRIFT = ['# w', '', 'Order: P1.5, P1.4', '', '- [x] P1.0 a', '- [ ] P1.4 d', '- [ ] P1.5 e', ''].join(nl)
+const DRIFT_FIXED = DRIFT.replace('- [ ] P1.4 d\n- [ ] P1.5 e', '- [ ] P1.5 e\n- [ ] P1.4 d')
+const DRIFT_TOAST = 'taskpass: Auto held: the Order line and the boxes disagree (P1.4 before P1.5), move the box'
+
+test('order drift: under the threshold Auto sends no step, stays on and says why once; the fixed file sends the step', async ($, on) => {
+  const w = runWorld({ file: DRIFT })
+  engine(on, w)
+  await start($, w)
+  for (let i = 0; i < 3; i++) {
+    await $.turn.complete(turn)
+    await settle()
+  }
+  expect(sent(w)).toEqual([])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(w.toasts.filter(t => t.includes('disagree'))).toEqual([DRIFT_TOAST])
+  w.file = DRIFT_FIXED
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual(['continue from .task/w.md: P1.5 e'])
+})
+
+test('order drift: past the threshold the chat is not cleared and no step is handed over', async ($, on) => {
+  const w = planWorld()
+  w.file = [block('x', '-'), DRIFT].join(nl)
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(0)
+  expect(w.opened).toEqual([])
+  expect(sent(w)).toEqual([])
+  expect(slot(w, 'handover') ?? null).toBeNull()
+  expect(w.toasts.filter(t => t.includes('disagree'))).toEqual([DRIFT_TOAST])
+})
+
+test('order drift: the prompt note names the drift; no drift, no change to the note', async ($, on) => {
+  const w = world({ msg: 40_000, files: { 'w.md': DRIFT } })
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  const note = ((await typedPrompt($, 'go')) as any).additionalContext
+  expect(note.length).toBe(1)
+  expect(note[0]).toContain('plan is .task/w.md, first open step: P1.4 d')
+  expect(note[0]).toContain('(P1.4 before P1.5)')
+  expect(note[0]).toContain('Before work outside it, say so in one line and suggest a new chat.')
+  expect(note[0].length).toBeLessThanOrEqual(420)
+  w.files!['w.md'] = DRIFT_FIXED
+  expect(((await typedPrompt($, 'go')) as any).additionalContext[0]).not.toContain('disagree')
+})
+
+test('order drift: the note stays inside its cap with a long step, and a drift with no step still names it', async () => {
+  const long = focusText('w.md', 'x'.repeat(400), false, 'P1.4 before P1.5')!
+  expect(long.length).toBeLessThanOrEqual(420)
+  expect(long).toContain('(P1.4 before P1.5)')
+  expect(focusText('w.md', null, false, 'P1.4 before P1.5')).toContain('(P1.4 before P1.5)')
+  expect(focusText('w.md', 'a', false, null)).toBe(focusText('w.md', 'a'))
+})
+
+test("Auto sends the Next of this answer's handoff line for the bound file, not the first open box", async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: said('w.md', 'X-S14 root cause: read xs14-it.log') })
+  await settle()
+  expect(sent(w)).toEqual(['continue from .task/w.md: X-S14 root cause: read xs14-it.log'])
+})
+
+test('without a usable Next of this answer the first open box goes: another file, an empty Next, no line', async ($, on) => {
+  const cases: [string, string][] = [
+    ['other file', said('x.md', 'something else')],
+    ['empty next', said('w.md', '-')],
+    ['no line', 'ok'],
+  ]
+  const w = runWorld()
+  engine(on, w)
+  for (const [name, answer] of cases) {
+    Object.assign(w, runWorld())
+    await start($, w)
+    await $.turn.complete({ ...turn, answer })
+    await settle()
+    expect([name, sent(w)]).toEqual([name, ['continue from .task/w.md: 2. b wrapped']])
+  }
+})
+
+test('holds and prod still win over the Next of the answer: every box held sends nothing, a prod Next waits', async ($, on) => {
+  const w = runWorld({ file: HELD })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: said('w.md', 'start the site') })
+  await settle()
+  expect(sent(w)).toEqual([])
+  Object.assign(w, runWorld())
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: said('w.md', 'deploy taskpass to prod') })
+  await settle()
+  expect(sent(w)).toEqual([])
+})
+
+test('the Next of the answer is one line of at most 300 characters, control characters out', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: said('w.md', `a\u0007b ${'x'.repeat(400)}`) })
+  await settle()
+  const [one] = sent(w)
+  const step = (one ?? '').slice('continue from .task/w.md: '.length)
+  expect(step.startsWith('a b x')).toBe(true)
+  expect(step.length).toBe(300)
+  expect(step.endsWith('…')).toBe(true)
+})
+
+// the new chat opens on the old chat's last answer as shown, word for word, headed by that answer's own Next
+const LAST = "The previous chat's last answer, word for word:"
+test("past the threshold the seed is the answer's Next, then the answer as shown, without its hidden line", async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  const answer = ['Step 2 done, 12/12 pass.', '', '➡️ Next: commit the spec', '<!-- handoff .task/w.md Where: a Next: commit the spec, then step 3 Pitfall: - Open question: - -->'].join(nl)
+  await $.turn.complete({ ...turn, answer })
+  await drain()
+  expect(clears(w)).toBe(1)
+  const text = ['continue from .task/w.md: commit the spec, then step 3', LAST, 'Step 2 done, 12/12 pass.', '', '➡️ Next: commit the spec'].join(nl)
+  expect((slot(w, 'handover') as { text: string }).text).toBe(text)
+  await cleared($, w)
+  expect(w.submitted).toEqual([text])
+})
+
+test('past the threshold an accepted question carries the answer once, the accept after it, no question line twice', async ($, on) => {
+  const w = planWorld()
+  w.file = [block('x', 'A or B?'), PLAN].join(nl)
+  acceptOn(w)
+  engine(on, w)
+  await start($, w)
+  const answer = ['Finding.', '', REV('A'), '<!-- handoff .task/w.md Where: a Next: step 3 after A or B Pitfall: - Open question: A or B -->'].join(nl)
+  await $.turn.complete({ ...turn, answer })
+  await drain()
+  expect(clears(w)).toBe(1)
+  const accept = 'The previous chat stopped on the questions above. Auto accepted the recommendation of each (taskpass, not the person): record each in the plan as a decision, then go on.'
+  expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: step 3 after A or B', LAST, 'Finding.', '', REV('A'), accept].join(nl))
+})
+
+// a chat that passes the threshold inside the cooldown is held; once the cooldown ends the renewal is tried once more
+const closing = ['Step 2 done.', '<!-- handoff .task/w.md Where: a Next: step 3 Pitfall: - Open question: - -->'].join(nl)
+test('past the threshold inside the cooldown the renewal is tried once when the cooldown ends, with the same answer', async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: w.now - 9 * 60_000 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: closing })
+  await drain()
+  expect(clears(w)).toBe(0)
+  expect(w.afters?.length).toBe(1)
+  expect(w.afters?.[0]?.ms).toBe(61_000)
+  w.now += 61_000
+  w.afters?.[0]?.fire()
+  await drain()
+  expect(clears(w)).toBe(1)
+  expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: step 3', LAST, 'Step 2 done.'].join(nl))
+  expect(w.afters?.length).toBe(1)
+})
+
+test('a retry held again arms no second one; a person prompt or the next turn end cancels a pending retry', async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: w.now - 9 * 60_000 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: closing })
+  await drain()
+  // another chat of the file renewed meanwhile: the retry meets the cooldown again and stops there
+  w.now += 61_000
+  w.store[AUTO] = { ...(w.store[AUTO] as object), lastAt: w.now - 60_000 }
+  w.afters?.[0]?.fire()
+  await drain()
+  expect(clears(w)).toBe(0)
+  expect(w.afters?.length).toBe(1)
+  // a person prompt cancels the pending one
+  w.store[AUTO] = { ...(w.store[AUTO] as object), lastAt: w.now - 9 * 60_000 }
+  await $.turn.complete({ ...turn, answer: closing })
+  await drain()
+  expect(w.afters?.length).toBe(2)
+  await $.prompt.submit({ text: 'stop, look at this', origin: { kind: 'composer' } } as any)
+  await drain()
+  w.now += 61_000
+  w.afters?.[1]?.fire()
+  await drain()
+  expect(clears(w)).toBe(0)
+})
+
+test('Auto sends an open finding once every step is closed, and a closed finding counts as progress', async ($, on) => {
+  const file = ['# w', '', '- [x] 1. a', '## Findings', '- [ ] X-S1 first', '- [ ] X-S2 second', ''].join(nl)
+  const w = runWorld({ file })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual(['continue from .task/w.md: X-S1 first'])
+  expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 2, why: null })
+})
+
+test('a renewal held by running work logs what ran: subagents, the waiting ones among them, and calls', async ($, on) => {
+  const w = world({ agents: [{ status: 'waiting' }, { status: 'running' }, { status: 'completed' }] })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  expect(w.opened).toEqual([])
+  expect(lastLog(w)).toEqual({ at: NOW, route: 'none', error: 'running', busy: { agents: 2, waiting: 1, calls: 0 }, msg: w.msg, threshold: 150_000 })
+})

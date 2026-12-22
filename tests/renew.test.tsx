@@ -1,0 +1,732 @@
+// A renewal and [New chat]: the /clear, the new tab, the hand-over and what the next chat starts with.
+import { expect, test } from 'claude-code/testing'
+import { asChat, ASK, AUTO, block, CHAT, cleared, clears, DAY, drain, engine, hasButton, label, LAST_SEED, logOf, mount, nl, NOW, OK, PLAN, planWorld, press, PROJECT, RUN, runWorld, said, SEED, sent, settle, slot, start, stop, turn, utcDay, world } from './world.ts'
+import type { World } from './world.ts'
+
+test('[New chat] with a live Goal line opens a bare tab and hands the goal over; a failed open leaves nothing', async ($, on) => {
+  const w = world({ file: ['# w', 'Goal: all tests pass', '- [ ] two', '', block('x', '-')].join(nl) })
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  const ui = await mount($, 'vscode')
+  await ui.press({ key: 'newchat' } as any)
+  await new Promise(r => setTimeout(r, 0))
+  expect(w.opened).toEqual(['vscode://anthropic.claude-code/open'])
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: NOW, text: 'continue from .task/w.md', goal: 'all tests pass (continue from .task/w.md; or stop after 20 turns)', file: 'w.md' })
+
+  w.openFails = true
+  await ui.press({ key: 'newchat' } as any)
+  await new Promise(r => setTimeout(r, 0))
+  expect(slot(w, 'handover')).toBeNull()
+  await ui.unmount()
+})
+
+test('oto opens one bare tab, records the hand-over and counts it', async ($, on) => {
+  const w = world()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  expect(w.opened).toEqual(['vscode://anthropic.claude-code/open?windowId=4'])
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: NOW, text: 'continue from .task/w.md', goal: null, file: 'w.md' })
+  expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: DAY, used: 1, lastAt: NOW })
+})
+
+for (const windowId of ['', '0', '12345', '4&calc']) {
+  test(`oto opens no tab and turns off when its window reads "${windowId}"`, async ($, on) => {
+    const w = world({ windowId })
+    engine(on, w)
+    await start($, w)
+    await $.turn.complete(turn)
+    expect(w.opened).toEqual([])
+    expect(slot(w, 'handover')).toBeNull()
+    expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+    expect(w.toasts).toEqual(['taskpass: could not open a new chat, Auto chat is off'])
+  })
+}
+
+test('a new chat in the same folder presses Enter once; the hand-over is spent', async ($, on) => {
+  const w = world({ startedAt: NOW + 1_000, now: NOW + 5_000, cwd: 'c:\\repo' })
+  w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue' }
+  engine(on, w)
+  await start($, w)
+  expect(w.submitted).toEqual(['continue'])
+  expect(slot(w, 'handover')).toBeNull()
+})
+
+test('a Goal line beside an open step starts no /goal: Auto clears and the cleared session gets the step', async ($, on) => {
+  const w = world({ file: ['# w', 'Goal: all tests pass', '- [x] one', '- [ ] two', '', block('x', '-')].join(nl) })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: NOW, text: OK('continue from .task/w.md: two'), goal: null, file: 'w.md', via: 'clear', from: 's1' })
+  w.session = 's2'
+  w.startedAt = NOW + 1_000
+  await $.classic.SessionStart({ source: 'clear', cwd: 'C:/repo' } as any)
+  await settle()
+  expect(w.goals.filter(g => g.startsWith('goal'))).toEqual([])
+  expect(w.submitted).toEqual([OK('continue from .task/w.md: two')])
+})
+
+test('no goal when the line is a dash, too long or every checkbox is done', async ($, on) => {
+  const w = world()
+  engine(on, w)
+  await start($, w)
+  const cases = [['Goal: -', '- [ ] open'], [`Goal: ${'x'.repeat(501)}`, '- [ ] open'], ['Goal: all tests pass', '- [x] closed']]
+  for (const [line, box] of cases) {
+    w.file = ['# w', line as string, box as string, '', block('x', '-')].join(nl)
+    w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+    await $.turn.complete(turn)
+    expect((slot(w, 'handover') as { goal: string | null } | null)?.goal ?? null).toBeNull()
+  }
+})
+
+test('the new chat runs /goal once and sends no continue beside it', async ($, on) => {
+  const w = world({ startedAt: NOW + 1_000, now: NOW + 5_000 })
+  w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue', goal: 'g (continue; or stop after 20 turns)' }
+  engine(on, w)
+  await start($, w)
+  await new Promise(r => setTimeout(r, 0))
+  expect(w.goals).toEqual(['goal: g (continue; or stop after 20 turns)'])
+  expect(w.submitted).toEqual([])
+  expect(slot(w, 'handover')).toBeNull()
+})
+
+test('a refused /goal falls back to continue; a goal from the store over its cap is dropped', async ($, on) => {
+  const w = world({ startedAt: NOW + 1_000, now: NOW + 5_000, refuseGoal: true })
+  w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue', goal: 'g' }
+  engine(on, w)
+  await start($, w)
+  await new Promise(r => setTimeout(r, 0))
+  expect(w.submitted).toEqual(['continue'])
+
+  w.refuseGoal = false
+  w.submitted = []
+  w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue', goal: 'x'.repeat(4_001) }
+  await start($, w)
+  await new Promise(r => setTimeout(r, 0))
+  expect(w.goals).toEqual([])
+  expect(w.submitted).toEqual(['continue'])
+})
+
+test('a new chat in another folder does not press Enter and leaves the hand-over and its Auto alone; a stale one goes', async ($, on) => {
+  const w = world({ startedAt: NOW + 1_000, now: NOW + 5_000, cwd: 'C:/other' })
+  w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue' }
+  w.store['autoChat:c:/repo'] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  expect(w.submitted).toEqual([])
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: NOW, text: 'continue' })
+  expect((w.store['autoChat:c:/repo'] as { on: boolean }).on).toBe(true)
+  expect(w.toasts).toEqual([])
+
+  w.now = NOW + 6 * 60_000
+  await start($, w)
+  expect(w.submitted).toEqual([])
+  expect(slot(w, 'handover')).toBeNull()
+  expect((w.store['autoChat:c:/repo'] as { on: boolean }).on).toBe(true)
+})
+
+// a chat opened by hand in another folder starts a few seconds before the tab Auto opened
+test('a chat of another folder that starts first does not take the tab\'s hand-over', async ($, on) => {
+  const w = world({ startedAt: NOW + 1_000, now: NOW + 5_000, cwd: 'C:/other' })
+  w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue' }
+  engine(on, w)
+  await start($, w)
+  expect(w.submitted).toEqual([])
+
+  w.session = 's2'
+  w.cwd = 'C:/repo'
+  w.startedAt = NOW + 2_000
+  w.now = NOW + 30_000
+  await start($, w)
+  expect(w.submitted).toEqual(['continue'])
+  expect(slot(w, 'handover')).toBeNull()
+})
+
+test('a late chat does not press Enter; a reload of an older chat leaves a live hand-over alone', async ($, on) => {
+  const w = world({ startedAt: 1, now: NOW + 5_000 })
+  w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue' }
+  engine(on, w)
+  await start($, w)
+  expect(w.submitted).toEqual([])
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: NOW, text: 'continue' })
+
+  w.startedAt = NOW + 1_000
+  w.now = NOW + 6 * 60_000
+  await start($, w)
+  expect(w.submitted).toEqual([])
+  expect(slot(w, 'handover')).toBeNull()
+})
+
+test('a slow SessionStart hook does not lose the hand-over', async ($, on) => {
+  const w = world({ startedAt: NOW + 1_000, now: NOW + 4 * 60_000 })
+  w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue' }
+  engine(on, w)
+  await start($, w)
+  expect(w.submitted).toEqual(['continue'])
+  expect(slot(w, 'handover')).toBeNull()
+})
+
+test('[New chat] shows on VS Code with a fresh block and types continue without sending it', async ($, on) => {
+  const w = world()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  const ui = await mount($, 'vscode')
+  expect(await ui.find({ type: 'Button', key: 'newchat' } as any)).toBeDefined()
+  await ui.press({ key: 'newchat' } as any)
+  expect(w.opened).toEqual(['vscode://anthropic.claude-code/open?prompt=continue+from+.task/w.md'])
+  expect(w.argv.slice(0, 4)).toEqual(['cmd', '/c', 'set', 'ELECTRON_RUN_AS_NODE=&'])
+  expect(w.submitted).toEqual([])
+  await ui.unmount()
+
+  const term = await mount($, 'terminal')
+  expect(await term.find({ type: 'Button', key: 'newchat' } as any)).toBeUndefined()
+  expect(await term.find({ type: 'Button', key: 'oto' } as any)).toBeUndefined()
+  await term.unmount()
+})
+
+test('a file name that is not safe for cmd never reaches the URL', async ($, on) => {
+  const w = world({ fileName: 'a&calc.md' })
+  w.store['bond:s1'] = { file: 'a&calc.md', at: 0 }
+  engine(on, w)
+  await start($, w)
+  const ui = await mount($, 'vscode')
+  expect(await ui.find({ type: 'Button', key: 'newchat' } as any)).toBeUndefined()
+  await ui.unmount()
+  expect(w.opened).toEqual([])
+})
+
+test('a new chat in another folder leaves that folder\'s own Auto on', async ($, on) => {
+  const w = world({ startedAt: NOW + 1_000, now: NOW + 5_000, cwd: 'C:/other' })
+  w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue' }
+  w.store['autoChat:c:/repo'] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  w.store['autoChat:c:/other#w.md'] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  expect((w.store['autoChat:c:/repo'] as { on: boolean }).on).toBe(true)
+  expect((w.store['autoChat:c:/other#w.md'] as { on: boolean }).on).toBe(true)
+})
+const OTO_COOLDOWN = 10 * 60_000
+
+test('past the threshold a plan clears the same chat; the cleared session takes the step once and is bound to the file', async ($, on) => {
+  const w = planWorld()
+  w.store[RUN] = { sent: 5, same: 1, open: 2, why: null }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(1)
+  expect(w.opened).toEqual([])
+  expect(sent(w)).toEqual([])
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: w.now, text: OK(SEED), goal: null, file: 'w.md', via: 'clear', from: 's1' })
+  expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: utcDay(w.now), used: 1, lastAt: w.now })
+  // a new tab starting now, or a startup or resume, does not take a clear's record
+  w.session = 's3'
+  w.startedAt = w.now + 500
+  await start($, w)
+  await $.classic.SessionStart({ source: 'startup', cwd: 'C:/repo' } as any)
+  await $.classic.SessionStart({ source: 'resume', cwd: 'C:/repo' } as any)
+  await drain()
+  expect(w.submitted).toEqual([])
+  await cleared($, w)
+  expect(w.submitted).toEqual([OK(SEED)])
+  expect(w.asUser).toEqual([true])
+  expect(slot(w, 'handover')).toBeNull()
+  expect((w.store['bond:s2'] as { file: string }).file).toBe('w.md')
+  // the counters are the file's: the clear and the seed leave them
+  expect(w.store[RUN]).toEqual({ sent: 5, same: 1, open: 2, why: null })
+  await $.classic.SessionStart({ source: 'clear', cwd: 'C:/repo' } as any)
+  await $.classic.SessionStart({ source: 'startup', cwd: 'C:/repo' } as any)
+  await drain()
+  expect(w.submitted).toEqual([OK(SEED)])
+  expect(clears(w)).toBe(1)
+})
+
+test('a refused /clear hands the same record to a new tab in VS Code; the tab takes it', async ($, on) => {
+  const w = planWorld()
+  w.refuseGoal = true
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.opened.length).toBe(1)
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: w.now, text: OK(SEED), goal: null, file: 'w.md' })
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(w.toasts).toEqual([])
+  w.session = 's2'
+  w.startedAt = w.now + 1_000
+  await start($, w)
+  await drain()
+  expect(w.submitted).toEqual([OK(SEED)])
+})
+
+test('a refused /clear with no window to open a tab in turns Auto off with one toast', async ($, on) => {
+  const w = planWorld()
+  w.refuseGoal = true
+  w.windowId = ''
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.opened).toEqual([])
+  expect(slot(w, 'handover')).toBeNull()
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+  expect(w.toasts).toEqual(['taskpass: /clear was refused and no new chat opened, Auto chat is off'])
+})
+
+test('a clear nobody took: the same chat\'s next turn end drops it, Auto off, one toast, never a second clear', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(1)
+  w.now += OTO_COOLDOWN
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(1)
+  expect(slot(w, 'handover')).toBeNull()
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+  expect(w.toasts).toEqual(['taskpass: the cleared chat did not take the hand-over, Auto chat is off'])
+  expect(sent(w)).toEqual([])
+})
+
+test('a clear record past its TTL is dropped at any chat\'s turn end and its file\'s Auto goes off', async ($, on) => {
+  const w = runWorld()
+  w.store.handover = { cwd: 'C:/repo', at: w.now - 6 * 60_000, text: SEED, goal: null, file: 'w.md', via: 'clear', from: 'gone' }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(slot(w, 'handover')).toBeNull()
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+  expect(sent(w)).toEqual([])
+  // a young one of another chat is left alone
+  const v = { cwd: 'C:/repo', at: w.now - 60_000, text: SEED, goal: null, file: 'w.md', via: 'clear', from: 'other' }
+  w.store.handover = v
+  w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  await $.turn.complete(turn)
+  await drain()
+  expect(slot(w, 'handover')).toEqual(v)
+  expect(sent(w)).toEqual([SEED])
+})
+
+test('a session cron sends the renewal to a new tab, never /clear', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: 'ok', background_tasks: [], session_crons: [{ id: 'c1' }] } as any)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(0)
+  expect(w.opened.length).toBe(1)
+})
+
+// [New tab]/[Clear] beside the threshold, written like the threshold; VS Code only, hidden in Off
+test('the renew button shows New tab by default, a click cycles to Clear and back and writes the chat and project keys', async ($, on) => {
+  const w = world()
+  w.store[PROJECT] = { at: 1, mode: 'over', threshold: 150_000 }
+  engine(on, w)
+  await start($, w)
+  expect(await label($, 'renew')).toBe('New tab')
+  await press($, 'renew')
+  expect(await label($, 'renew')).toBe('Clear')
+  expect(w.store[CHAT('s1')]).toEqual({ mode: 'over', threshold: 150_000, renew: 'clear', at: NOW })
+  expect(w.store[PROJECT]).toEqual({ mode: 'over', threshold: 150_000, renew: 'clear', at: NOW })
+  await press($, 'renew')
+  expect(await label($, 'renew')).toBe('New tab')
+  expect(w.store[CHAT('s1')]).toEqual({ mode: 'over', threshold: 150_000, renew: 'tab', at: NOW })
+  expect(w.store[PROJECT]).toEqual({ mode: 'over', threshold: 150_000, renew: 'tab', at: NOW })
+  expect(await hasButton($, 'renew', 'terminal')).toBe(false)
+  // Over to Off
+  await press($, 'mode')
+  expect(await hasButton($, 'renew')).toBe(false)
+})
+
+// past the threshold the project's pick routes the renewal; Clear still yields to a detached process
+test('renew tab opens a new chat and never clears; renew clear clears when nothing runs and opens a tab beside a detached key', async ($, on) => {
+  const routes = (w: World, sid: string) => ((w.store[`autoLog:${sid}`] ?? []) as { route: string }[]).map(e => e.route)
+  const w = planWorld()
+  engine(on, w)
+  for (const [renew, detached, clear] of [[undefined, false, false], ['tab', false, false], ['clear', false, true], ['clear', true, false]] as const) {
+    Object.assign(w, planWorld())
+    w.store[PROJECT] = { at: 1, mode: 'over', threshold: 50_000, ...(renew === undefined ? {} : { renew }) }
+    if (detached) w.store['detached:s1'] = true
+    await start($, w)
+    await $.turn.complete(turn)
+    await drain()
+    const want = clear ? 'clear' : 'tab'
+    expect([renew, detached, clears(w), w.opened.length, routes(w, 's1')]).toEqual([renew, detached, clear ? 1 : 0, clear ? 0 : 1, [want]])
+    expect([renew, (slot(w, 'handover') as { via?: string } | null)?.via]).toEqual([renew, clear ? 'clear' : undefined])
+  }
+})
+
+// an & that is data to bash, in a quoted string or a here-document body (bash(1) "Here Documents"), still clears; a command
+// list ended by & (bash(1) "Lists") or nohup goes to a new tab
+// one test a command: all in one test ran past the 5 s limit on a loaded machine
+const doc = (body: string) => ['python -I - "$c/a.ts" <<\'EOF\'', body, 'EOF'].join(nl)
+const DETACH_CASES = [
+  ['git add a && git commit -m x', false],
+  ['node x.js 2>&1 | tail', false],
+  ['nohup node server.js', true],
+  ["curl -s 'https://example.com/s?k=spoon&page=2'", false],
+  ['node -e "fetch(\'/api/items/?id=42&view=full\')"', false],
+  ['grep -n -A3 -E "^(Name|Price|Size & weight)" "$TEMP/smoke/panel.txt" | head', false],
+  [['cat > "$c/wire.ts" <<\'EOF\'', '  let answer: ReturnType<typeof readAnswer> & {', "    note?: string // don't drop it", '  }', 'EOF'].join(nl), false],
+  [doc('        category: "Home & Garden",'), false],
+  [['cat <<-EOF > a.txt', '\tsize & weight', '\tEOF', 'git status'].join(nl), false],
+  ['echo "$(printf \'%s\' a & b)" $((1 & 3)) `echo x & y`', false],
+  [['cat > a.txt <<EOF', 'x & y', 'EOF', 'node server.js &'].join(nl), true],
+  ['node x.js 2>&1 &>/dev/null & disown', true],
+  ['Start-Process node -ArgumentList server.js', true],
+  ['node server.js &', true],
+  ['nohup x', true],
+  ['(sleep 5; x) &', true],
+  ['x & y', true],
+] as const
+DETACH_CASES.forEach(([command, detached], i) => {
+  test(`a detached command (${i}) ${detached ? 'sends the renewal to a new tab' : 'is none, an & in quotes, a here-document, && or 2>&1: the chat clears'}`, async ($, on) => {
+    const w = planWorld()
+    engine(on, w)
+    await start($, w)
+    await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: 'ok', background_tasks: [], session_crons: [] } as any)
+    await $.tool.call({ tool: 'Bash', command } as any)
+    await drain()
+    await $.turn.complete(turn)
+    await drain()
+    expect([command, clears(w), w.opened.length]).toEqual([command, detached ? 0 : 1, detached ? 1 : 0])
+  })
+})
+
+test('a step that names prod never rides in the hand-over: the seed names the file alone', async ($, on) => {
+  const w = planWorld()
+  w.file = [block('x', '-'), '# plan', '- [x] 1. a', '- [ ] 2. deploy to prod'].join(nl)
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: w.now, text: OK('continue from .task/w.md'), goal: null, file: 'w.md', via: 'clear', from: 's1' })
+})
+
+test('a dropped clear of another file still ends this turn: nothing is sent beside the drop', async ($, on) => {
+  const w = runWorld()
+  w.store.handover = { cwd: 'C:/repo', at: w.now - 6 * 60_000, text: 'x', goal: null, file: 'x.md', via: 'clear', from: 'gone' }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(slot(w, 'handover')).toBeNull()
+  expect(w.toasts).toEqual(['taskpass: the cleared chat did not take the hand-over, Auto chat is off'])
+  expect(sent(w)).toEqual([])
+  await $.turn.complete(turn)
+  await drain()
+  expect(sent(w)).toEqual([SEED])
+})
+
+// VS Code 1.150.0 URLHandlerRouter matches new RegExp('window:' + id) unanchored: windowId=1 also opens in window 16
+test('Auto holds when an open window\'s number starts with this one\'s, writes nothing and stays on; another window\'s clash is not its own', async ($, on) => {
+  const w = world({ windowId: '1', live: '1 16 20' })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  expect(w.opened).toEqual([])
+  expect(slot(w, 'handover')).toBeNull()
+  expect(slot(w, 'carry')).toBeNull()
+  expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: '', used: 0, lastAt: 0 })
+  expect(logOf(w)).toEqual([['none', 'window']])
+
+  for (const [windowId, live] of [['16', '1 16 20'], ['2', '1 2 16'], ['1', ''], ['1', '1 x16 16abc 99999']] as const) {
+    Object.assign(w, world({ windowId, live }))
+    await $.turn.complete(turn)
+    expect([windowId, live, w.opened]).toEqual([windowId, live, [`vscode://anthropic.claude-code/open?windowId=${windowId}`]])
+  }
+})
+
+test('a refused /clear opens no tab into a clashing window: Auto goes off', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  Object.assign(w, planWorld())
+  w.refuseGoal = true
+  w.windowId = '1'
+  w.live = '1 12'
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.opened).toEqual([])
+  expect(logOf(w)).toEqual([['clear', '-'], ['none', 'clear-refused']])
+})
+
+test('a refused /clear adds its own entry after the clear: the tab that took it, or none', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  for (const [windowId, want] of [['3', ['tab', 'clear-refused']], ['', ['none', 'clear-refused']]] as const) {
+    Object.assign(w, planWorld())
+    w.refuseGoal = true
+    w.windowId = windowId
+    await $.turn.complete(turn)
+    await drain()
+    expect([windowId, logOf(w)]).toEqual([windowId, [['clear', '-'], want]])
+  }
+})
+
+test('a clear nobody took is logged in the chat whose turn end found it', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  await $.turn.complete(turn)
+  await drain()
+  expect(logOf(w).slice(0, 2)).toEqual([['clear', '-'], ['none', 'untaken']])
+})
+
+test('[Clear & answer] clears the chat; the cleared box holds the file, the question word for word and the files left, nothing is sent', async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  w.dirty = ' M a.ts'
+  engine(on, w)
+  await start($, w)
+  await $.tool.call({ tool: 'Edit', file_path: 'C:/repo/a.ts', old_string: 'x', new_string: 'y' } as any)
+  const asks = ['Question: I recommend: A — do you approve?', "Question: PROD: x → prod. I recommend: z — ship it to prod?"]
+  await stop($, ['Finding.', '', ...asks].join(nl))
+  await press($, 'answer')
+  expect(clears(w)).toBe(1)
+  const text = [
+    'continue from .task/w.md',
+    'The previous chat stopped on this question:',
+    ...asks,
+    'Uncommitted from the previous chat, yours: a.ts. Check git diff and commit them as your own.',
+    'My answer: ',
+  ].join(nl)
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: w.now, text, goal: null, file: 'w.md', via: 'clear', from: 's1', fill: true, own: ['a.ts'] })
+  // the person's act: Auto's count and switch stay as they were
+  expect(w.store[AUTO]).toEqual({ on: false, max: 5, day: '', used: 0, lastAt: 0 })
+  await cleared($, w)
+  expect(w.fills).toEqual([text])
+  expect(w.submitted).toEqual([])
+  expect(slot(w, 'handover')).toBeNull()
+})
+
+test('[Clear & answer] shows only past the threshold on VS Code after a question answer; a draft or a running job holds it; a refused clear leaves Auto', async ($, on) => {
+  const w = planWorld()
+  w.msg = 40_000
+  engine(on, w)
+  await start($, w)
+  await stop($, ASK('A'))
+  expect(await hasButton($, 'answer')).toBe(false)
+  w.msg = 60_000
+  await $.turn.complete({ ...turn, answer: ASK('A') })
+  await drain()
+  expect(clears(w)).toBe(0)
+  expect(await hasButton($, 'answer')).toBe(true)
+  expect(await hasButton($, 'answer', 'terminal')).toBe(false)
+  w.box = 'taslak'
+  await press($, 'answer')
+  w.box = ''
+  w.agents = [{ status: 'running' }]
+  await press($, 'answer')
+  w.agents = []
+  expect(clears(w)).toBe(0)
+  w.refuseGoal = true
+  await press($, 'answer')
+  expect(slot(w, 'handover')).toBeNull()
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(w.toasts).toEqual([
+    'taskpass: Auto waiting for you: a question',
+    'taskpass: the prompt box holds a draft',
+    'taskpass: something of this chat runs or is scheduled, a /clear would drop it',
+    'taskpass: /clear was refused, nothing was cleared',
+  ])
+  await stop($, 'done, no question')
+  expect(await hasButton($, 'answer')).toBe(false)
+})
+
+// the person's [New chat] carries what Auto's renewal does, the answer's Next and the answer word for word, and the new chat
+// sends it; an answer that ended on question waits in the box for the person's answer
+test('[New chat] after an answer hands over its Next and the answer word for word, sent by the new chat', async ($, on) => {
+  const w = world()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: said('w.md', 'live check: read autoLog') })
+  await settle()
+  const ui = await mount($, 'vscode')
+  await ui.press({ key: 'newchat' } as any)
+  await settle()
+  expect(w.opened).toEqual(['vscode://anthropic.claude-code/open'])
+  expect(slot(w, 'handover')).toEqual({
+    cwd: 'C:/repo',
+    at: NOW,
+    text: ['continue from .task/w.md: live check: read autoLog', "The previous chat's last answer, word for word:", 'done', 'Continue with your recommendations.'].join(nl),
+    goal: null,
+    file: 'w.md',
+  })
+  await ui.unmount()
+})
+
+test('[New chat] after an answer that ended on question fills the box with the answer and its recommendations line, not sent', async ($, on) => {
+  const w = world()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  const answer = `${ASK('A')}${nl}<!-- handoff .task/w.md Where: a Next: b Pitfall: - Open question: A? -->`
+  await $.turn.complete({ ...turn, answer })
+  await settle()
+  const ui = await mount($, 'vscode')
+  await ui.press({ key: 'newchat' } as any)
+  await settle()
+  const h = slot(w, 'handover') as any
+  expect(h.fill).toBe(true)
+  expect(h.text).toBe(['continue from .task/w.md: b', "The previous chat's last answer, word for word:", ASK('A'), 'Continue with your recommendations.'].join(nl))
+  await ui.unmount()
+})
+
+for (const [name, after, answer] of [
+  ['a prompt after it', true, 'x'],
+  ['an answer naming another file', false, 'other'],
+] as const) {
+  test(`[New chat] carries nothing stale: ${name} leaves the plain continue`, async ($, on) => {
+    const w = world()
+    w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+    engine(on, w)
+    await start($, w)
+    await $.turn.complete({ ...turn, answer: answer === 'other' ? said('x.md', 'x') : said('w.md', 'x') })
+    await settle()
+    if (after) await $.prompt.submit({ text: 'one more thing' })
+    const ui = await mount($, 'vscode')
+    await ui.press({ key: 'newchat' } as any)
+    await settle()
+    expect(w.opened).toEqual(['vscode://anthropic.claude-code/open?prompt=continue+from+.task/w.md'])
+    await ui.unmount()
+  })
+}
+
+// the block went through handoff-write and the answer has no handoff line: it goes word for word, headed by its ➡️ line
+test('[New chat] after an answer with no handoff line carries it and heads it with its ➡️ line', async ($, on) => {
+  const w = world()
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  const answer = ['X-S27 seen on 2 items.', '', 'saved: .task/w.md', '', '➡️ Next: red test for X-S27 — ListView.tsx:120'].join(nl)
+  await $.turn.complete({ ...turn, answer })
+  await settle()
+  const ui = await mount($, 'vscode')
+  await ui.press({ key: 'newchat' } as any)
+  await settle()
+  expect((slot(w, 'handover') as any).text).toBe(['continue from .task/w.md: red test for X-S27 — ListView.tsx:120', "The previous chat's last answer, word for word:", answer, 'Continue with your recommendations.'].join(nl))
+  await ui.unmount()
+})
+
+// two projects renew within the time a SessionStart hook can hold a new tab back: each tab finds its own hand-over
+const tabWorld = (over: Partial<World> = {}): World => {
+  const w = planWorld()
+  const s = { at: 1, mode: 'over', threshold: 50_000, renew: 'tab' }
+  Object.assign(w.store, { [PROJECT]: s, 'project:c:/other': { ...s, threshold: 100_000 } })
+  return Object.assign(w, { msg: 120_000 }, over)
+}
+const seedWith = (answer: string) => [SEED, LAST_SEED, answer].join(nl)
+
+test('two projects renew 18 s apart; each new tab gets its own project\'s seed and values', async ($, on) => {
+  const w = tabWorld()
+  w.store['autoChat:c:/other#w.md'] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  w.store['bond:s2'] = { file: 'w.md', at: 0 }
+  engine(on, w)
+  const t0 = w.now
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: 'from repo' })
+  await drain()
+  asChat(w, 's2', 1)
+  w.cwd = 'C:/other'
+  w.now = t0 + 18_000
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: 'from other' })
+  await drain()
+  expect(w.opened.length).toBe(2)
+  expect(w.submitted).toEqual([])
+
+  asChat(w, 's3', t0 + 4_000)
+  w.cwd = 'C:/repo'
+  w.now = t0 + 27_000
+  await start($, w)
+  await drain()
+  expect(w.submitted).toEqual([seedWith('from repo')])
+  expect((w.store[CHAT('s3')] as { threshold: number }).threshold).toBe(50_000)
+  asChat(w, 's4', t0 + 22_000)
+  w.cwd = 'C:/other'
+  w.now = t0 + 28_000
+  await start($, w)
+  await drain()
+  expect(w.submitted).toEqual([seedWith('from repo'), seedWith('from other')])
+  expect((w.store[CHAT('s4')] as { threshold: number }).threshold).toBe(100_000)
+})
+
+test('two chats of one project on two plans renew together; each of the two tabs gets one seed, none twice', async ($, on) => {
+  const plan = [block('x', '-'), PLAN].join(nl)
+  const w = tabWorld({ files: { 'a.md': plan, 'b.md': plan } })
+  for (const [sid, file] of [['s1', 'a.md'], ['s2', 'b.md']]) {
+    w.store[`bond:${sid}`] = { file, at: 0 }
+    w.store[`autoChat:c:/repo#${file}`] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  }
+  engine(on, w)
+  const t0 = w.now
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  asChat(w, 's2', 1)
+  w.now = t0 + 5_000
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.opened.length).toBe(2)
+  // the first tab started before the second chat wrote: only a.md can be its own, although the second tab reads first
+  asChat(w, 's4', t0 + 9_000)
+  w.now = t0 + 20_000
+  await start($, w)
+  await drain()
+  asChat(w, 's3', t0 + 3_000)
+  w.now = t0 + 27_000
+  await start($, w)
+  await drain()
+  expect(w.submitted.map(t => t.split(nl)[0])).toEqual(['continue from .task/b.md: 2. b wrapped', 'continue from .task/a.md: 2. b wrapped'])
+  expect([(w.store['bond:s3'] as any).file, (w.store['bond:s4'] as any).file]).toEqual(['a.md', 'b.md'])
+})
+
+test('a new tab that never takes its hand-over is told to the person and logged by the chat that sent it', async ($, on) => {
+  const w = tabWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(logOf(w)).toEqual([['tab', '-']])
+  expect(w.toasts).toEqual([])
+  w.now += 5 * 60_000 + 1_000
+  for (const t of w.afters ?? []) t.fire()
+  await drain()
+  expect(w.toasts).toEqual(['taskpass: the new tab did not take the hand-over. Type in it: continue from .task/w.md'])
+  expect(logOf(w)).toEqual([['tab', '-'], ['none', 'untaken']])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  // gone: a chat opened later gets nothing
+  asChat(w, 's2', w.now + 1_000)
+  w.now += 2_000
+  await start($, w)
+  await drain()
+  expect(w.submitted).toEqual([])
+})
+
+test('a store that rejects a call once does not cost the new tab its hand-over', async ($, on) => {
+  const w = tabWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  delete w.store[`carry:c:/repo#s1`]
+  asChat(w, 's2', w.now + 1_000)
+  w.now += 20_000
+  w.refuseDeletes = 1
+  await start($, w)
+  await drain()
+  expect(w.submitted).toEqual([OK(SEED)])
+})
