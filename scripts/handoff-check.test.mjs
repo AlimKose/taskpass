@@ -1,0 +1,160 @@
+// usage: node handoff-check.test.mjs <handoff-check.mjs> <empty work dir> Incident #14: the Stop hook forced a model turn to
+// write a missing block. It must never cost a turn: it writes a plain block itself into the chat's bound plan, or stays silent.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const [hook, workArg] = process.argv.slice(2).map((p) => path.resolve(p));
+const work = path.join(workArg, 'repo');
+const tmp = path.join(workArg, 'tmp');
+const store = path.join(workArg, 'store');
+fs.rmSync(workArg, { recursive: true, force: true });
+for (const d of [path.join(work, '.task'), tmp, store]) fs.mkdirSync(d, { recursive: true });
+const git = (...a) => execFileSync('git', a, { cwd: work, encoding: 'utf8' }).trim();
+git('init', '-q');
+git('config', 'user.email', 't@example.invalid');
+git('config', 'user.name', 't');
+git('config', 'commit.gpgsign', 'false');
+git('config', 'core.autocrlf', 'false');
+const normPath = (p) => p.split('\\').join('/').replace(/\/+$/, '').toLowerCase();
+const root = git('rev-parse', '--show-toplevel');
+
+const PLAN = [
+  '# plan',
+  '',
+  '## Steps',
+  '- [x] 1. done step',
+  '- [ ] 2. held step (on hold: waits for a date)',
+  '- [ ] 3. open step three, first command ls',
+  '  wrapped second line',
+  '- [ ] 4. later step',
+  '',
+  '## Findings',
+  '- [ ] a finding, not a step',
+  '',
+  '## HANDOFF 2026-01-01T10:00Z · seed000',
+  'Where: old state',
+  'Next: old next',
+  'Pitfall: -',
+  'Open question: -',
+  '',
+].join('\n');
+const planPath = path.join(work, '.task', 'plan.md');
+const plan = () => fs.readFileSync(planPath, 'utf8');
+const reset = () => {
+  fs.writeFileSync(planPath, PLAN);
+  fs.rmSync(path.join(work, '.task', 'handoff-archive.md'), { force: true });
+  fs.rmSync(tmp, { recursive: true, force: true });
+  fs.mkdirSync(tmp, { recursive: true });
+};
+fs.writeFileSync(planPath, PLAN);
+fs.writeFileSync(path.join(work, 'seed.txt'), 'x\n');
+git('add', '.');
+git('commit', '-q', '-m', 'seed');
+let k = 0;
+const codeCommit = (subject) => {
+  fs.writeFileSync(path.join(work, 'code.js'), `// ${k++}\n`);
+  git('add', 'code.js');
+  git('commit', '-q', '-m', subject, '--', 'code.js');
+  return git('rev-parse', '--short', 'HEAD');
+};
+const setStore = (s) => fs.writeFileSync(path.join(store, 'taskpass_test.json'), JSON.stringify(s));
+const SID = 'sess-a';
+const bond = { [`bond:${SID}`]: { file: 'plan.md', at: Date.now() } };
+const run = (input = {}) => {
+  const r = spawnSync('node', [hook], {
+    input: JSON.stringify({ cwd: work, session_id: SID, background_tasks: [], session_crons: [], last_assistant_message: 'done.', ...input }),
+    encoding: 'utf8',
+    env: { ...process.env, TASKPASS_STORE_DIR: store, TMP: tmp, TEMP: tmp, TMPDIR: tmp },
+    timeout: 20000,
+  });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout;
+};
+let n = 0;
+let bad = 0;
+const ok = (name, fn) => {
+  reset();
+  n++;
+  try {
+    fn();
+    console.log(`ok ${n} ${name}`);
+  } catch (e) {
+    bad++;
+    console.log(`not ok ${n} ${name}: ${String(e.message).split('\n')[0].slice(0, 160)}`);
+  }
+};
+const lastHeader = (t) => [...t.matchAll(/^## HANDOFF .*$/gm)].pop()?.[0] ?? '';
+const field = (t, f) => new RegExp(`^${f}: (.*)$`, 'm').exec(t.slice(t.lastIndexOf('\n## HANDOFF')))?.[1] ?? null;
+
+ok('a bound chat whose code commit no block names gets a plain block from the hook, and no model turn', () => {
+  setStore(bond);
+  const head = codeCommit('fix: the thing works');
+  const out = run();
+  assert.equal(out, '', `the hook printed ${out}`);
+  const t = plan();
+  assert.match(lastHeader(t), new RegExp(` · ${head}$`));
+  assert.match(field(t, 'Where'), new RegExp(`${head} fix: the thing works`));
+  assert.equal(field(t, 'Next'), '3. open step three, first command ls');
+  assert.equal(field(t, 'Pitfall'), '-');
+  assert.match(fs.readFileSync(path.join(work, '.task', 'handoff-archive.md'), 'utf8'), /seed000/);
+  assert.equal(git('rev-parse', '--short', 'HEAD'), head, 'the hook must not commit');
+});
+
+ok('a second stop after the plain block is silent and writes nothing', () => {
+  setStore(bond);
+  codeCommit('fix: second');
+  run();
+  const t = plan();
+  assert.equal(run(), '');
+  assert.equal(plan(), t);
+});
+
+ok('a chat bound to no plan is silent and writes nothing', () => {
+  setStore({});
+  codeCommit('fix: unbound');
+  assert.equal(run(), '');
+  assert.equal(plan(), PLAN);
+});
+
+ok('a plan another chat drives by a live lease gets no block from this chat', () => {
+  setStore({ ...bond, [`lease:${normPath(root)}#plan.md`]: { session: 'sess-other', token: 3, at: Date.now(), title: 'pl-plan-2' } });
+  codeCommit('fix: leased');
+  assert.equal(run(), '');
+  assert.equal(plan(), PLAN);
+});
+
+ok('mode Off is silent and writes nothing', () => {
+  setStore({ ...bond, settings: { mode: 'off' } });
+  codeCommit('fix: off');
+  assert.equal(run(), '');
+  assert.equal(plan(), PLAN);
+});
+
+ok('a running background task is silent and writes nothing', () => {
+  setStore(bond);
+  codeCommit('fix: running');
+  assert.equal(run({ background_tasks: [{ id: 'x', status: 'running' }] }), '');
+  assert.equal(plan(), PLAN);
+});
+
+ok('a commit subject with --> and control characters is cleaned in Where', () => {
+  setStore(bond);
+  codeCommit('fix: a --> b\tc');
+  assert.equal(run(), '');
+  const where = field(plan(), 'Where');
+  assert.ok(!where.includes('-->'), where);
+  assert.ok(!/[\u0000-\u001f]/.test(where), where);
+});
+
+ok('a plan with every step closed or held names no step in Next', () => {
+  setStore(bond);
+  fs.writeFileSync(planPath, PLAN.replace('- [ ] 3.', '- [x] 3.').replace('- [ ] 4.', '- [x] 4.'));
+  codeCommit('fix: all closed');
+  assert.equal(run(), '');
+  assert.equal(field(plan(), 'Next'), '-');
+});
+
+console.log(`${n - bad} passed, ${bad} failed`);
+process.exit(bad ? 1 : 0);
