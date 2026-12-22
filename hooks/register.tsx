@@ -64,7 +64,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
-import { actAuto, focusNote, resetRun, sayFindings, takeHandover, untaken } from '../src/auto.ts'
+import { actAuto, focusNote, resetRun, sayFindings, sendCount, takeHandover, untaken } from '../src/auto.ts'
 import { bindNamed, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
 import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock } from '../src/handoff.ts'
@@ -297,6 +297,7 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.complete', async ($, e, next) => {
+    const since = sendCount()
     const r = await measure($)
     // a stopped turn too, and before Auto sends the next prompt, which carries the note
     if (e.agentId === undefined && (await planAfter($))) await sayFindings($, r.steps).catch(() => {})
@@ -325,7 +326,7 @@ export const register: Register = (on, options) => {
     try {
       held = await untaken($)
     } catch {}
-    if (!held) await actAuto($, r, s, askLines(typeof e.answer === 'string' ? withoutBlock(e.answer) : e.answer).reverse(), seen)
+    if (!held) await actAuto($, r, s, askLines(typeof e.answer === 'string' ? withoutBlock(e.answer) : e.answer).reverse(), since, seen)
     return next(e)
   })
 

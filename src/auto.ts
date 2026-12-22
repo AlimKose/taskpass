@@ -95,8 +95,9 @@ function armRetry($: any, waitMs: number, lines: string[], seen: Seen | null): v
     if (retry !== mine) return
     retry = null
     void (async () => {
+      const since = sendCount()
       const r = await measure($)
-      await actAuto($, r, await read($, settings), lines, seen, true)
+      await actAuto($, r, await read($, settings), lines, since, seen, true)
     })().catch(() => {})
   })
   mine.cancel = () => timer?.cancel?.()
@@ -104,7 +105,7 @@ function armRetry($: any, waitMs: number, lines: string[], seen: Seen | null): v
 
 // [oto]: every guard must hold, else nothing happens and the person decides. Past the threshold with Auto on, what held it
 // comes back for the hover row; a running job or a stop that turned Auto off is null, the gear or the toast already says it
-async function handOver($: any, r: Reading, s: BandSettings, lines: string[], seen: Seen | null = null, retried = false): Promise<Hold | null> {
+async function handOver($: any, r: Reading, s: BandSettings, lines: string[], since: number, seen: Seen | null = null, retried = false): Promise<Hold | null> {
   if (s.mode === 'off' || r.msg === null || !(r.msg >= s.threshold)) return null
   const steps = r.steps
   const plan = steps !== null && steps.open + steps.done + (steps.findings?.total ?? 0) > 0
@@ -193,6 +194,7 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], se
     ...(clear ? { via: 'clear' as const, from: sid } : {}),
     ...(own.files.length > 0 ? { own: own.files } : {}),
   }
+  if (!takeSend(since)) return null
   // I4 at the act: the lease is freed for the chat that takes the hand-over, only while this chat still holds its token.
   // A failed open below leaves it free: this chat's next claim takes it back with the same token
   if (file !== null && lease !== null && !(await releaseLease($, file, lease.token))) return held('driver')
@@ -279,18 +281,31 @@ async function autoOff($: any, h: Handover): Promise<void> {
   if (a) await $.store.set(autoKey(h.cwd, h.file), { ...a, on: false })
 }
 
+// one send per turn boundary, also when a press of Auto meets a turn end still at work: each act notes the count when it starts and
+// takes its turn just before it sends, with no await between the check and the add. The slower one finds the count moved and sends
+// nothing. Kept in the module: a reload ends both acts
+let sends = 0
+export function sendCount(): number {
+  return sends
+}
+function takeSend(since: number): boolean {
+  if (sends !== since) return false
+  sends++
+  return true
+}
+
 // The runner: under the threshold, with Auto on for the bound plan, an answered turn gets the next open step. A renewal
 // runs only past the threshold, so a turn end does one or the other, never both (one send per turn boundary). The counters
 // stop a run that loops (sent) or stalls (same); only a person's prompt resets them. Framed, never asUser: taskpass speaks for
 // no person, so its message is no one's approval, and a step that names prod is never sent at all.
-async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], said: string | null = null): Promise<Hold | null> {
+async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], since: number, said: string | null = null): Promise<Hold | null> {
   const file = r.blockFile
   const steps = r.steps
   const a = s.mode === 'off' || file === null || steps === null ? null : await boundAuto($)
   if (a === null || a.on !== true || file === null || steps === null) return null
   const dir = await findTaskDir($)
   if (dir === null) return null
-  if (await sendCheck($, r, s, file, lines)) return null
+  if (await sendCheck($, r, s, file, lines, since)) return null
   const key = runKey(dir, file)
   const run = saneRun(await $.store.get(key).catch(() => null))
   // a closed sub-box is progress: the stall counter watches every open box under an open step, not only the outer ones; a
@@ -298,7 +313,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
   const left = steps.open + (steps.subOpen ?? 0) + (steps.findings?.open ?? 0)
   if (steps.next === null) {
     if (steps.open === 0 && steps.done > 0) {
-      const end = await askEnd($, r, file, lines)
+      const end = await askEnd($, r, file, lines, since)
       if (end !== 'asked') return end
     }
     // every open step is on hold: Auto stays on and sends nothing until a marker goes
@@ -349,6 +364,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
   if (!(await holdsLease($, file, lease.token))) return 'driver'
   // the accept is this boundary's one send and counts as a continue
   if (accept) {
+    if (!takeSend(since)) return null
     await $.store.set(key, { sent: run.sent + 1, same, open: left, why: null })
     await mark()
     await update($, botTurn, () => true)
@@ -360,6 +376,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
   // unless it jumps the plan's order; holds above still win: a plan with every box held sends nothing
   const step = (await inOrder($, file, said, steps.next)) ?? steps.next
   const go = !namesProd(step, file)
+  if (go && !takeSend(since)) return null
   await $.store.set(key, { sent: go ? run.sent + 1 : run.sent, same, open: left, why: null })
   if (!go) return 'prod'
   await mark()
@@ -373,7 +390,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
 // every box closed. It waits behind a question, running work and a cron as a step does, and past the threshold the renewal goes
 // without it. It is no step: the counters and the mark stay as the press left them, or a check that finds nothing to change would
 // stop the run as idle. true = sent, the turn end's one act
-async function sendCheck($: any, r: Reading, s: BandSettings, file: string, lines: string[]): Promise<boolean> {
+async function sendCheck($: any, r: Reading, s: BandSettings, file: string, lines: string[], since: number): Promise<boolean> {
   const due = await read($, checkDue)
   const id: string = await $.session.id()
   if (due === null || due.id !== id || due.file !== file) return false
@@ -387,6 +404,11 @@ async function sendCheck($: any, r: Reading, s: BandSettings, file: string, line
     return null
   })
   if (!mine) return false
+  // the other act of this boundary sent already: the check stays owed to the next turn end
+  if (!takeSend(since)) {
+    await update($, checkDue, () => due)
+    return true
+  }
   await update($, checkDone, () => id)
   // the check asks for unwritten defects too: on a plan already closed it is the end's ask
   if (r.steps?.open === 0) await update($, endAsked, () => id)
@@ -399,7 +421,7 @@ async function sendCheck($: any, r: Reading, s: BandSettings, file: string, line
 // the plan's end: the chat is asked once for the defects it met and never wrote down, also past the threshold, since only this chat
 // knows them. Like the check it is no step and leaves the counters alone. 'asked' = nothing is left to ask, the end goes on; a
 // Hold or null = Auto stays on and this turn end does nothing more: sent, or waiting for an answer, a running job or the driver
-async function askEnd($: any, r: Reading, file: string, lines: string[]): Promise<Hold | 'asked' | null> {
+async function askEnd($: any, r: Reading, file: string, lines: string[], since: number): Promise<Hold | 'asked' | null> {
   const id: string = await $.session.id()
   // a chat with a cron sends its own prompts and never comes to rest: its run ends with no ask
   if ((await read($, endAsked)) === id || (await read($, crons)) > 0) return 'asked'
@@ -412,6 +434,7 @@ async function askEnd($: any, r: Reading, file: string, lines: string[]): Promis
   }
   if (!(await idle($, r))) return null
   if (!(await holdsLease($, file, lease.token))) return 'driver'
+  if (!takeSend(since)) return null
   // the claim is the atom's own update: two turn ends close together send one
   let mine = false
   await update($, endAsked, (v: string | null) => {
@@ -464,17 +487,18 @@ async function noteHold($: any, why: Hold | null, steps: Steps | null = null): P
 
 // one turn end's acts: a renewal past the threshold or the next step under it, never both, then what holds the run
 // lines = the question lines the answer ended on, in order
-export async function actAuto($: any, r: Reading, s: BandSettings, lines: string[], seen: Seen | null = null, retried = false): Promise<void> {
+// since = sendCount() when the act began, before its first await
+export async function actAuto($: any, r: Reading, s: BandSettings, lines: string[], since: number, seen: Seen | null = null, retried = false): Promise<void> {
   if (!retried) cancelRetry()
   let hold: Hold | null = null
   try {
-    hold = await handOver($, r, s, lines, seen, retried)
+    hold = await handOver($, r, s, lines, since, seen, retried)
   } catch {}
   // a retry renews or holds, it sends no step: carryOn already ran on this answer's turn end
   if (!retried) {
     try {
       // the answer's own Next, from its handoff line or else its ➡️ line (a block written by handoff-write leaves no line)
-      hold = (await carryOn($, r, s, lines, r.blockFile !== null ? (seen?.next ?? null) : null)) ?? hold
+      hold = (await carryOn($, r, s, lines, since, r.blockFile !== null ? (seen?.next ?? null) : null)) ?? hold
     } catch {}
   }
   await noteHold($, hold, r.steps).catch(() => {})
@@ -515,15 +539,15 @@ async function stopRun($: any, key: string, run: Run, why: keyof typeof RUN_WHY)
 // a person's press of Auto: on starts the run over. On an idle chat no turn end would come, so the press acts as one; while a
 // turn runs, its end acts
 export async function toggleAuto($: any, idleNow: boolean): Promise<void> {
-  let on = false
-  await setAuto($, x => {
-    on = !x.on
-    return { ...x, on }
-  })
+  const since = sendCount()
+  const on = (await boundAuto($))?.on !== true
+  const turn = () => setAuto($, x => ({ ...x, on }))
   if (!on) {
+    await turn()
     await update($, checkDue, () => null)
     return void (await update($, holding, () => null))
   }
+  // all that a turn end reads is in place before the switch: one still at work acts the moment it sees Auto on
   const dir = await findTaskDir($)
   const file = await boundFile($)
   if (dir !== null && file !== null) {
@@ -534,14 +558,18 @@ export async function toggleAuto($: any, idleNow: boolean): Promise<void> {
   const owes = file !== null && (await read($, checkDone)) !== id
   const owe = () => update($, checkDue, () => (file !== null ? { id, file } : null))
   // a chat at work answers by the end of its turn
-  if (!idleNow) return void (owes && (await owe()))
+  if (!idleNow) {
+    if (owes) await owe()
+    return turn()
+  }
   const r = await measure($)
   // the press stands for the last answer's turn end: its words, Next and question lines, from the store after a reload
   const seen = await seenNow($, r.blockFile)
   const s = await read($, settings)
   // an idle chat that has said nothing has nothing to compare; past the threshold the renewal goes without the check
   if (owes && r.msg !== null && r.msg < s.threshold && (seen !== null || (await hasAnswered($)))) await owe()
-  await actAuto($, r, s, seen !== null ? seen.asks : await read($, asks), seen)
+  await turn()
+  await actAuto($, r, s, seen !== null ? seen.asks : await read($, asks), since, seen)
 }
 
 // a person's prompt starts the counters over for the file the chat is bound to, once the prompt has bound it
