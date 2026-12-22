@@ -6,7 +6,8 @@
 // live lease. An unbound chat gets nothing. taskpass saves the answer's own handoff line before this hook runs, so a block that
 // names HEAD keeps it silent.
 // Also writes {bg, at} to <session_id>.bg.json for the status line. Silent while anything runs (a subagent, a background
-// command, a session cron; unknown counts as running) and while the mode is Off.
+// command, a session cron; unknown counts as running). The mode does not matter: Off hides buttons and notes, and the plain block
+// is part of the record that Off keeps.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -32,10 +33,6 @@ function runningCount(j) {
   const crons = Array.isArray(j.session_crons) ? j.session_crons.length : 0;
   return tasks + crons;
 }
-
-// taskpass keeps its mode in the plugin store ({ settings: { mode: 'all' | 'over' | 'off' } }); Off = a long task, no
-// handoff nudges. Unreadable store → not off, the nudge stays as before.
-const modeOff = (all) => all.some((s) => s?.settings?.mode === 'off');
 
 // taskpass's values, in src/: LEASE_TTL_MS, leaseKey (bind.ts), bondKey (store.ts), normPath, SAFE_FILE (text.ts)
 const LEASE_TTL_MS = 30 * 60_000;
@@ -124,7 +121,6 @@ function main() {
   if (running !== 0 || kept === null) return;
 
   const all = stores();
-  if (modeOff(all)) return;
   const file = boundFile(all, sid);
   if (file === null) return;
   const dir = taskDir(cwd);

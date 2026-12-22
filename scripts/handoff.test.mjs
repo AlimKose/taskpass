@@ -383,10 +383,7 @@ ok('handoff-check: an unknown running count keeps it silent', () => {
 ok('handoff-check: a session cron keeps it silent', () => {
   assert.equal(gapCheck({ background_tasks: [], session_crons: [{ id: 'c1' }] }, 'over'), '');
 });
-ok('handoff-check: mode Off keeps it silent', () => {
-  assert.equal(gapCheck({ background_tasks: [] }, 'off'), '');
-});
-for (const m of ['over', 'off', 'all']) fs.rmSync(path.join(work, '..', `taskpass-store-${m}-${path.basename(work)}`), { recursive: true, force: true });
+for (const m of ['over']) fs.rmSync(path.join(work, '..', `taskpass-store-${m}-${path.basename(work)}`), { recursive: true, force: true });
 
 fs.rmSync(emptyStore, { recursive: true, force: true });
 fs.rmSync(path.join(work, '..', `taskpass-store-lease-${path.basename(work)}`), { recursive: true, force: true });

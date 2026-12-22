@@ -3,6 +3,13 @@
 All notable changes to this project are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- The plain block after a commit no longer looks at a setting that is not stored any more. A chat set to Off gets the block, as
+  the README says: Off hides buttons and notes, and keeps the record.
+
 ## [0.1.0] - 2026-12-22
 
 First public version.

@@ -125,11 +125,12 @@ ok('a plan another chat drives by a live lease gets no block from this chat', ()
   assert.equal(plan(), PLAN);
 });
 
-ok('mode Off is silent and writes nothing', () => {
-  setStore({ ...bond, settings: { mode: 'off' } });
-  codeCommit('fix: off');
+// Off hides the buttons and notes; the record, this block included, is kept. `settings` is a key older versions stored
+ok('a chat set to Off gets its plain block too, and still no model turn', () => {
+  setStore({ ...bond, settings: { mode: 'off' }, [`chatSettings:${SID}`]: { mode: 'off', threshold: 250_000, renew: 'tab', at: Date.now() } });
+  const head = codeCommit('fix: off');
   assert.equal(run(), '');
-  assert.equal(plan(), PLAN);
+  assert.match(lastHeader(plan()), new RegExp(` · ${head}$`));
 });
 
 ok('a running background task is silent and writes nothing', () => {
