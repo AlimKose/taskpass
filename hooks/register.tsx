@@ -65,7 +65,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
-import { actAuto, focusNote, resetRun, sayFindings, sendCount, takeHandover, untaken } from '../src/auto.ts'
+import { actAuto, focusNote, overtake, personFirst, resetRun, sayFindings, sendCount, started, stillQueued, takeHandover, untaken } from '../src/auto.ts'
 import { bindNamed, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
 import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock } from '../src/handoff.ts'
@@ -165,6 +165,8 @@ export const register: Register = (on, options) => {
     if (person) {
       void update($, botTurn, () => false)
       void update($, ringing, () => false)
+      // a slash command may run no turn, so it takes no boundary
+      if (e.command === undefined) personFirst()
     }
     void (person ? resetRun($, e.text) : bindNamed($, e.text, false)).catch(() => {})
     // set before next: next runs the UserPromptSubmit hooks. A slash command is no prompt to the model
@@ -242,6 +244,7 @@ export const register: Register = (on, options) => {
       return null
     }).catch(() => {})
     const person = mark !== null && mark === e.prompt
+    await (person ? overtake($) : started($))
     const focus = person ? await focusNote($, e.prompt) : null
     // a prompt that names a plan gets the focus note, never both
     const mode = person && focus === null ? await modeNote($) : null
@@ -300,6 +303,8 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     const since = sendCount()
+    // read at a stopped turn too, or the mark would hold back the turn after it
+    const queued = e.agentId === undefined && (await stillQueued($))
     const r = await measure($)
     // a stopped turn too, and before Auto sends the next prompt, which carries the note
     if (e.agentId === undefined && (await planAfter($))) await sayFindings($, r.steps).catch(() => {})
@@ -328,7 +333,7 @@ export const register: Register = (on, options) => {
     try {
       held = await untaken($)
     } catch {}
-    if (!held) await actAuto($, r, s, askLines(typeof e.answer === 'string' ? withoutBlock(e.answer) : e.answer).reverse(), since, seen)
+    if (!held && !queued) await actAuto($, r, s, askLines(typeof e.answer === 'string' ? withoutBlock(e.answer) : e.answer).reverse(), since, seen)
     return next(e)
   })
 

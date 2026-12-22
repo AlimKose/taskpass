@@ -35,6 +35,8 @@ const checkDue: Atom<{ id: string; file: string } | null> = atom({ plugin: 'task
 const checkDone: Atom<string | null> = atom({ plugin: 'taskpass', key: 'checkDone' } as const, null)
 // the session asked at the plan's end for defects nobody wrote down (endText), with no prompt of the person since
 const endAsked: Atom<string | null> = atom({ plugin: 'taskpass', key: 'endAsked' } as const, null)
+// Auto's last prompt: 'sent' until the next turn end, 'overtaken' once a person's prompt runs before it
+const inQueue: Atom<'sent' | 'overtaken' | null> = atom({ plugin: 'taskpass', key: 'inQueue' } as const, null)
 // a bound chat drifts off its plan: each prompt a person sends names the plan and its first open step. Bounded {1..300}
 // characters, about 80 tokens a prompt
 const MAX_FOCUS_CHARS = 300
@@ -293,6 +295,32 @@ function takeSend(since: number): boolean {
   sends++
   return true
 }
+async function submitAuto($: any, text: string): Promise<void> {
+  await update($, inQueue, () => 'sent' as const)
+  void $.prompt.submit({ text }).catch(() => {})
+}
+// a person's prompt sent while a turn end is still at work runs first. Heard of before the send, it takes the boundary; the engine
+// mostly tells it after (0.3 s, measured on 2.1.353), and then Auto's prompt is queued behind it
+export function personFirst(): void {
+  sends++
+}
+export async function overtake($: any): Promise<void> {
+  await update($, inQueue, (v: 'sent' | 'overtaken' | null) => (v === 'sent' ? ('overtaken' as const) : v))
+}
+// Auto's prompt runs now. What the person writes from here on may join this turn and have no end of its own
+export async function started($: any): Promise<void> {
+  await update($, inQueue, () => null)
+}
+// true = the turn that ended was the person's and Auto's prompt runs next: a second one would do every later step twice. Said for
+// one turn end only, so a prompt dropped from the queue costs one turn and never stops the run
+export async function stillQueued($: any): Promise<boolean> {
+  let was = false
+  await update($, inQueue, (v: 'sent' | 'overtaken' | null) => {
+    was = v === 'overtaken'
+    return null
+  })
+  return was
+}
 
 // The runner: under the threshold, with Auto on for the bound plan, an answered turn gets the next open step. A renewal
 // runs only past the threshold, so a turn end does one or the other, never both (one send per turn boundary). The counters
@@ -369,7 +397,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sin
     await mark()
     await update($, botTurn, () => true)
     await update($, ringing, () => false)
-    void $.prompt.submit({ text: acceptText(file) }).catch(() => {})
+    await submitAuto($, acceptText(file))
     return null
   }
   // a step that names prod waits for the person, Auto stays on: their prompt resets the counters. This answer's own Next first,
@@ -382,7 +410,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sin
   await mark()
   await update($, botTurn, () => true)
   await update($, ringing, () => false)
-  void $.prompt.submit({ text: `${continueText(file)}: ${step}` }).catch(() => {})
+  await submitAuto($, `${continueText(file)}: ${step}`)
   return null
 }
 
@@ -414,7 +442,7 @@ async function sendCheck($: any, r: Reading, s: BandSettings, file: string, line
   if (r.steps?.open === 0) await update($, endAsked, () => id)
   await update($, botTurn, () => true)
   await update($, ringing, () => false)
-  void $.prompt.submit({ text: checkText(file) }).catch(() => {})
+  await submitAuto($, checkText(file))
   return true
 }
 
@@ -444,7 +472,7 @@ async function askEnd($: any, r: Reading, file: string, lines: string[], since: 
   if (!mine) return null
   await update($, botTurn, () => true)
   await update($, ringing, () => false)
-  void $.prompt.submit({ text: endText(file) }).catch(() => {})
+  await submitAuto($, endText(file))
   return null
 }
 
