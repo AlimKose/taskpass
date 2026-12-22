@@ -274,8 +274,8 @@ export async function inherit($: any, e: any): Promise<any> {
   }
 }
 // the project's last code index, {0..961}: one store read; only when the store has none (the project's first plan, a lost store) the
-// codes of the whole folder, read by a program of its own: 0.3 to 0.7 s for 1,887 entries, where $.fs.list took 7 to 26 s.
-// null = not known now: a guess could give one code to two plans
+// codes of the whole folder, read by a program of its own: every plan is asked, not the 20 changed last, and no listing by $.fs is
+// waited for (7 to 26 s for 1,857 entries on a machine at 100 % CPU). null = not known now: a guess could give one code to two plans
 const CODES_TIMEOUT_MS = 10_000
 // 961 codes of 5 characters each
 const MAX_CODES_CHARS = 10_000
