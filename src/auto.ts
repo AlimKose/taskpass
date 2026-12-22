@@ -6,12 +6,12 @@ import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, FullWhy, Handove
 import { bind, bindNamed, claimLease, holdsLease, leaseHolder, namedFile, putTitle, releaseLease } from './bind.ts'
 import { askKind, askLines, fresh } from './block.ts'
 import { behindNote, hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
-import { holdText, logAuto, OTO_COOLDOWN_MS, RUN_WHY } from './log.ts'
+import { holdText, leftText, logAuto, OTO_COOLDOWN_MS, RUN_WHY } from './log.ts'
 import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NOTE } from './own.ts'
 import { boundBlock, boundFile, findTaskDir, homeDir, inOrder, measure } from './place.ts'
 import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
-import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, goalArgs, LAST_SEED, namesProd, PLAN_TEXT } from './send.ts'
+import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, endText, goalArgs, LAST_SEED, namesProd, PLAN_TEXT } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
 import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, RUN_MAX_SENT, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
@@ -33,6 +33,8 @@ const driver: Atom<string | null> = atom({ plugin: 'taskpass', key: 'driver' } a
 // no prompt of the person since, so a second press asks for none. Atoms: a reload drops them, and then the next step goes unchecked
 const checkDue: Atom<{ id: string; file: string } | null> = atom({ plugin: 'taskpass', key: 'checkDue' } as const, null)
 const checkDone: Atom<string | null> = atom({ plugin: 'taskpass', key: 'checkDone' } as const, null)
+// the session asked at the plan's end for defects nobody wrote down (endText), with no prompt of the person since
+const endAsked: Atom<string | null> = atom({ plugin: 'taskpass', key: 'endAsked' } as const, null)
 // a bound chat drifts off its plan: each prompt a person sends names the plan and its first open step. Bounded {1..300}
 // characters, about 80 tokens a prompt
 const MAX_FOCUS_CHARS = 300
@@ -295,6 +297,10 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
   // closed finding too, once the run works through them
   const left = steps.open + (steps.subOpen ?? 0) + (steps.findings?.open ?? 0)
   if (steps.next === null) {
+    if (steps.open === 0 && steps.done > 0) {
+      const end = await askEnd($, r, file, lines)
+      if (end !== 'asked') return end
+    }
     // every open step is on hold: Auto stays on and sends nothing until a marker goes
     if ((steps.held ?? 0) > 0) return 'onhold'
     // the last box closed: a file that never had one is no plan and nothing stops
@@ -382,10 +388,47 @@ async function sendCheck($: any, r: Reading, s: BandSettings, file: string, line
   })
   if (!mine) return false
   await update($, checkDone, () => id)
+  // the check asks for unwritten defects too: on a plan already closed it is the end's ask
+  if (r.steps?.open === 0) await update($, endAsked, () => id)
   await update($, botTurn, () => true)
   await update($, ringing, () => false)
   void $.prompt.submit({ text: checkText(file) }).catch(() => {})
   return true
+}
+
+// the plan's end: the chat is asked once for the defects it met and never wrote down, also past the threshold, since only this chat
+// knows them. Like the check it is no step and leaves the counters alone. 'asked' = nothing is left to ask, the end goes on; a
+// Hold or null = Auto stays on and this turn end does nothing more: sent, or waiting for an answer, a running job or the driver
+async function askEnd($: any, r: Reading, file: string, lines: string[]): Promise<Hold | 'asked' | null> {
+  const id: string = await $.session.id()
+  // a chat with a cron sends its own prompts and never comes to rest: its run ends with no ask
+  if ((await read($, endAsked)) === id || (await read($, crons)) > 0) return 'asked'
+  const kind = askKind(lines)
+  if (kind !== null) return kind === 'person' ? 'person' : 'question'
+  const lease = await claimLease($, file)
+  if (lease === null) {
+    await noteDriver($, file)
+    return 'driver'
+  }
+  if (!(await idle($, r))) return null
+  if (!(await holdsLease($, file, lease.token))) return 'driver'
+  // the claim is the atom's own update: two turn ends close together send one
+  let mine = false
+  await update($, endAsked, (v: string | null) => {
+    mine = v !== id
+    return id
+  })
+  if (!mine) return null
+  await update($, botTurn, () => true)
+  await update($, ringing, () => false)
+  void $.prompt.submit({ text: endText(file) }).catch(() => {})
+  return null
+}
+
+// Auto off, or no Auto here: the findings still open when the last step closes are said once, in a toast
+export async function sayFindings($: any, steps: Steps | null): Promise<void> {
+  const text = leftText(steps)
+  if (text !== null && !(await autoOn($).catch(() => false))) await $.ui.toast(`taskpass: ${text}`)
 }
 
 // a press in a chat with no plan file: the chat is asked to write one, and Auto stays off until the person has read it and presses
@@ -506,6 +549,7 @@ export async function resetRun($: any, text: string): Promise<void> {
   cancelRetry()
   // what the person says now may not be in the plan yet
   await update($, checkDone, () => null)
+  await update($, endAsked, () => null)
   await bindNamed($, text, false)
   const dir = await findTaskDir($)
   const file = await boundFile($)

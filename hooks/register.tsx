@@ -64,7 +64,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
-import { actAuto, focusNote, resetRun, takeHandover, untaken } from '../src/auto.ts'
+import { actAuto, focusNote, resetRun, sayFindings, takeHandover, untaken } from '../src/auto.ts'
 import { bindNamed, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
 import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock } from '../src/handoff.ts'
@@ -299,7 +299,7 @@ export const register: Register = (on, options) => {
   on('turn.complete', async ($, e, next) => {
     const r = await measure($)
     // a stopped turn too, and before Auto sends the next prompt, which carries the note
-    if (e.agentId === undefined) await planAfter($)
+    if (e.agentId === undefined && (await planAfter($))) await sayFindings($, r.steps).catch(() => {})
     // the title a bind of this turn made: a turn end holds no turn, so the command may run
     if (e.agentId === undefined) await putTitle($).catch(() => {})
     // the bound chat's lease is renewed at each of its turn ends, or taken when free

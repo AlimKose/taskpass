@@ -7,7 +7,7 @@ import { bind, claimLease, drivenByOther, namedFile, noCas, planAt } from './bin
 import { lastTurnAnswer, saneSeen, seenOf } from './block.ts'
 import { boxesOf, goneFrom } from './gone.ts'
 import { boundBlock, boundFile, findTaskDir, headTime, planText } from './place.ts'
-import { bodySig, sigOf } from './plan.ts'
+import { bodySig, readSteps, sigOf } from './plan.ts'
 import { atOf, DEFAULTS, goneKey, MAX_GONE, prune, saneGone, seenKey, touchedKey } from './store.ts'
 import { oneLine, SAFE_FILE, shQuote } from './text.ts'
 
@@ -214,12 +214,13 @@ async function readPlan($: any, dir: string, file: string, was: PlanSeen | null,
   const boxes = same !== null ? same.boxes : boxesOf(text)
   if (boxes === null) return null
   const body = same !== null ? same.body : bodySig(text)
+  const left = same !== null ? same.left : (readSteps(file, text)?.open ?? 0)
   const head = await headTime($, dir)
   const at: unknown = (await $.store.get(touchedKey(id)).catch(() => null))?.at
   const touched = typeof at === 'number' && Number.isFinite(at) ? at : 0
   // what moved between two turns is not this chat's: only a turn's end sets behind, and a change of the plan by anyone clears it
   const moved = old !== null && !inTurn && (old.head !== head || old.touched !== touched)
-  return { id, file, sig, body, boxes, head, touched, behind: old !== null && old.body === body && (old.behind || moved), inTurn }
+  return { id, file, sig, body, boxes, head, touched, behind: old !== null && old.body === body && (old.behind || moved), left, inTurn }
 }
 // prompt: the one that binds the chat may be ahead of its bond
 export async function planBefore($: any, prompt: string): Promise<void> {
@@ -233,16 +234,19 @@ export async function planBefore($: any, prompt: string): Promise<void> {
     await update($, planSeen, () => now)
   } catch {}
 }
-export async function planAfter($: any): Promise<void> {
+// true = this turn closed the plan's last open step
+export async function planAfter($: any): Promise<boolean> {
+  let closed = false
   try {
     const was = await read($, planSeen)
     const file = (await read($, settings)).mode === 'off' ? null : await boundFile($)
     const dir = file !== null ? await findTaskDir($) : null
     const now = file !== null && dir !== null ? await readPlan($, dir, file, was, false) : null
     await update($, planSeen, () => now)
+    closed = was !== null && now !== null && was.id === now.id && was.file === now.file && was.left > 0 && now.left === 0
     const left = was !== null && now !== null && was.id === now.id && was.file === now.file && was.sig !== now.sig ? goneFrom(was.boxes, now.boxes) : []
     await update($, boxesGone, () => (now !== null && left.length > 0 ? { file: now.file, n: left.length } : null))
-    if (now === null || dir === null || left.length === 0) return
+    if (now === null || dir === null || left.length === 0) return closed
     // a note no prompt took yet keeps its boxes
     const key = goneKey(dir, now.file)
     const kept = saneGone(await $.store.get(key).catch(() => null))
@@ -250,6 +254,7 @@ export async function planAfter($: any): Promise<void> {
     await $.store.set(key, { at: await $.clock.now(), items: all.slice(0, MAX_GONE), more: (kept?.more ?? 0) + Math.max(0, all.length - MAX_GONE) })
     await prune($, 'gone:', atOf, MAX_GONE_KEYS, MAX_GONE_KEYS - 10)
   } catch {}
+  return closed
 }
 // for the next chat's first prompt: this one changed files or HEAD and left its plan as it was. The plan is read again here, since
 // the person may have changed it after the turn. HEAD is the repo's, so another chat's commit counts too: the note asks for a look

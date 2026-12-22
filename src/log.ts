@@ -30,8 +30,22 @@ const HOLD: Record<Hold, string> = {
   driver: 'held: another chat drives this plan; this chat sends nothing and saves no block',
 }
 // the hold line with what the plan says: an all-held plan names its first reason
+const findingsHeld = (s: Steps | null): string | null =>
+  s !== null && s.open === 0 && s.hold !== undefined && (s.findings?.open ?? 0) > 0 ? `every step is closed, ${findingCount(s.findings!.open)} on hold: ${s.hold}` : null
+const findingCount = (n: number) => `${n} finding${n === 1 ? '' : 's'}`
 export const holdText = (h: Hold, steps: Steps | null) =>
-  h === 'onhold' && steps?.hold !== undefined ? `on hold: ${steps.hold}` : h === 'order' && steps?.orderDrift !== undefined ? `held: the Order line and the boxes disagree (${steps.orderDrift}), move the box` : HOLD[h]
+  h === 'onhold' && findingsHeld(steps) !== null ? findingsHeld(steps)! : h === 'onhold' && steps?.hold !== undefined ? `on hold: ${steps.hold}` : h === 'order' && steps?.orderDrift !== undefined ? `held: the Order line and the boxes disagree (${steps.orderDrift}), move the box` : HOLD[h]
+
+// with Auto off nothing works the findings: what the turn that closed the last step says of the open ones, null when none is
+export function leftText(s: Steps | null): string | null {
+  const n = s?.findings?.open ?? 0
+  if (s === null || n === 0) return null
+  const held = Math.min(s.held ?? 0, n)
+  const are = n === 1 ? 'is' : 'are'
+  if (held === n) return `every step is closed, ${findingCount(n)} ${are} open, on hold: ${s.hold}`
+  const some = held > 0 ? `, ${held} of them on hold (${s.hold})` : ''
+  return `every step is closed, ${findingCount(n)} ${are} open${some}: Auto works them when you turn it on`
+}
 
 // every Auto decision past the threshold, and each later failure of its renewal, lands in autoLog:<sid>, newest last, at most
 // MAX_AUTO_LOG entries: a toast is gone once nobody looked. Only fixed words and two numbers: no prompt text, no path

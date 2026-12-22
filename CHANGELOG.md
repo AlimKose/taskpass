@@ -19,6 +19,9 @@ All notable changes to this project are listed here. The format follows
   the next prompt, also in the chat that renews this one. A reworded, split or merged box is matched by its number or words.
 - Past the threshold Claude is asked to bring the plan file up to date in the same answer as the handoff. When files or HEAD changed and
   the plan did not, the first prompt of the next chat says so and asks it to compare the boxes with `git log`.
+- When the last step closes, Auto asks the chat once for defects it met and never wrote down; what it adds under `## Findings` is worked
+  like any finding, then Auto stops. When only findings on hold are left, the row and one toast give their count and first reason. With
+  Auto off, closing the last step says how many findings are open.
 
 ### Changed
 

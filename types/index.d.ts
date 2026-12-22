@@ -129,14 +129,14 @@ export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold
 /** one box of a plan as the turn-end check keeps it: body = its first line with no id, hold or marks, lower case; words = those of the whole box up to its "Check:"; shown = what a note says; parent = the index of the box around it */
 export type KeptBox = { open: boolean; ids: string[]; body: string; words: string[]; shown: string; parent: number | null }
 
-/** the bound plan as it stood when the running turn began (inTurn) or the last one ended, for the chat `id`. sig = the file's hash, body = the hash of what is no handoff block, head = Reading.headAt, touched = this chat's Touched.at; behind = files or HEAD changed in a turn and the body has not since */
-export type PlanSeen = { id: string; file: string; sig: number; body: number; boxes: KeptBox[]; head: number | null; touched: number; behind: boolean; inTurn: boolean }
+/** the bound plan as it stood when the running turn began (inTurn) or the last one ended, for the chat `id`. sig = the file's hash, body = the hash of what is no handoff block, head = Reading.headAt, touched = this chat's Touched.at; behind = files or HEAD changed in a turn and the body has not since, left = the open steps readSteps counts */
+export type PlanSeen = { id: string; file: string; sig: number; body: number; boxes: KeptBox[]; head: number | null; touched: number; behind: boolean; left: number; inTurn: boolean }
 
 /** open boxes that left a plan in a turn with no [x], hold or move, in $.store under gone:<task dir>#<file> until the next prompt of a chat on that file tells them: items = the first ones' text, more = how many past those */
 export type Gone = { at: number; items: string[]; more: number }
 
 declare module 'claude-code' {
   interface PluginState {
-    'taskpass': { reading: Reading | null; settings: BandSettings; autoChat: AutoChat; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; asks: string[]; context: CtxView | null; midTold: string | null; modeTold: { id: string; on: boolean } | null; planTold: { id: string; files: string[] } | null; planSeen: PlanSeen | null; boxesGone: { file: string; n: number } | null; checkDue: { id: string; file: string } | null; checkDone: string | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; lastBeep: number; os: string | null; soundFail: boolean }
+    'taskpass': { reading: Reading | null; settings: BandSettings; autoChat: AutoChat; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; asks: string[]; context: CtxView | null; midTold: string | null; modeTold: { id: string; on: boolean } | null; planTold: { id: string; files: string[] } | null; planSeen: PlanSeen | null; boxesGone: { file: string; n: number } | null; checkDue: { id: string; file: string } | null; checkDone: string | null; endAsked: string | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; lastBeep: number; os: string | null; soundFail: boolean }
   }
 }
