@@ -5,8 +5,18 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Option `person_mark`, by default `❓`: the sign of a question only the person can answer. Accept never takes it, whatever its tag.
+
+### Changed
+
+- `question_mark` is `❗` by default. `Question:` is still read as a question, whatever the options say.
+- A `➡️ Next step:` line is read like `➡️ Next:`.
+
 ### Fixed
 
+- A next-step line under a question no longer hides the question from Auto.
 - The plain block after a commit no longer looks at a setting that is not stored any more. A chat set to Off gets the block, as
   the README says: Off hides buttons and notes, and keeps the record.
 - On Linux, two folders whose names differ in letter case only no longer share one lease, Auto switch and settings. A Linux folder

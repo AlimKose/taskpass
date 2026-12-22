@@ -66,7 +66,7 @@ import type { Atom, Register } from 'claude-code'
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
 import { actAuto, focusNote, resetRun, takeHandover, untaken } from '../src/auto.ts'
 import { bindNamed, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
-import { askLines, askMark, isAsk, seenOf, setAskMark, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
+import { askLines, askMark, isAsk, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { blockSection, isOver, keepSeen, midNote, overNote, saveBlock } from '../src/handoff.ts'
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
 import { boundFile, homeDir, measure, setHome } from '../src/place.ts'
@@ -99,7 +99,7 @@ const PERSON_ORIGINS = new Set(['composer', 'bridge', 'sdk', 'slack-ping'])
 const GOAL_OFF = new Set(['clear', 'stop', 'off', 'reset', 'none', 'cancel'])
 
 export const register: Register = (on, options) => {
-  setAskMark(options?.question_mark)
+  setAskMarks(options?.question_mark, options?.person_mark)
   on('session.start', async ($, e, next) => {
     try {
       await setHome($, e.cwd, 'start')

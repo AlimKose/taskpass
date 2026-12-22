@@ -23,7 +23,13 @@
       "type": "string",
       "title": "Question sign",
       "description": "What starts each question line at the end of an answer, 1 to 16 characters. Claude is told to use it, and Auto stops on it.",
-      "default": "Question:"
+      "default": "❗"
+    },
+    "person_mark": {
+      "type": "string",
+      "title": "Sign of a question only you can answer",
+      "description": "What starts a question that Accept never takes, 1 to 16 characters.",
+      "default": "❓"
     },
     "font_patch": {
       "type": "boolean",

@@ -14,24 +14,45 @@ const MAX_BODY_CHARS = 6_000
 const NEXT_FIELD = new RegExp(`^(?:${NEXT}):[ \\t]*(.*)$`, 'm')
 const QUESTION_FIELD = new RegExp(`^(?:${QUESTION}):[ \\t]*(.*)$`, 'm')
 const GOAL_FIELD = new RegExp(`^(?:${GOAL}):[ \\t]*(.*)$`, 'm')
-const NEXT_LINE = new RegExp(`^[ \\t]*(?:\\u27a1\\ufe0f?\\s*)?(?:${NEXT}):[ \\t]*(.+)$`, 'gmu')
+// "Next step" is read on this line alone: in the handoff line the field is "Next:", which the writer script asks for by that name
+const NEXT_LINE = new RegExp(`^[ \\t]*(?:\\u27a1\\ufe0f?\\s*)?(?:Next step|${NEXT}):[ \\t]*(.+)$`, 'gmu')
 const MAX_BLOCK_CHARS = 7_000
 // the Turkish field names are the old form, still read so blocks in other projects keep working
 const BLOCK_FIELD = new RegExp(` (?=(?:${NEXT}|${PITFALL}|${QUESTION}):)`)
 // the ProposeGoal tool's bound, a condition a person reads whole; a longer line sets no goal, a cut one would change its meaning
 const MAX_GOAL_CHARS = 500
-// what starts a question line of an answer: the person's question_mark option, set once as the plugin registers. Bounds {1..16}
-// characters on one line, none that would end the code span or a comment around it in the system prompt; else the default
-const ASK_DEFAULT = 'Question:'
+// what starts a question line of an answer: the question_mark option, and person_mark for a question only the person can answer.
+// Both are set once as the plugin registers. Bounds {1..16} characters on one line, none that would end the code span or a comment
+// around it in the system prompt; else the default. The first release's "Question:" is always read
+const ASK_DEFAULT = '❗'
+const PERSON_DEFAULT = '❓'
+const ASK_WORD = 'Question:'
 const MAX_MARK_CHARS = 16
-export function saneMark(v: unknown): string {
+// ❗ and ❓ come with or without U+FE0F
+const plain = (t: string) => t.replace(/\ufe0f/g, '')
+export function saneMark(v: unknown, fallback = ASK_DEFAULT): string {
   const t = typeof v === 'string' ? v.trim() : ''
-  return t !== '' && t.length <= MAX_MARK_CHARS && !/[\u0000-\u001f\u007f`<>]/.test(t) ? t : ASK_DEFAULT
+  return plain(t) !== '' && t.length <= MAX_MARK_CHARS && !/[\u0000-\u001f\u007f`<>]/.test(t) ? t : fallback
 }
 let mark = ASK_DEFAULT
+let ownMark = PERSON_DEFAULT
 export const askMark = () => mark
-export function setAskMark(v: unknown): void {
-  mark = saneMark(v)
+export const personMark = () => ownMark
+export function setAskMarks(ask: unknown, person: unknown): void {
+  mark = saneMark(ask)
+  ownMark = saneMark(person, PERSON_DEFAULT)
+}
+// the sign a line starts with and what follows it; null for a line that is no question. The longer
+// sign is tried first, and one sign set for both says nothing about who answers: the tag decides
+function signOf(line: string): { person: boolean; rest: string } | null {
+  const text = plain(line)
+  const signs = [
+    { sign: plain(mark), person: false },
+    { sign: plain(ownMark), person: plain(ownMark) !== plain(mark) },
+    { sign: ASK_WORD, person: false },
+  ].sort((a, b) => b.sign.length - a.sign.length)
+  const hit = signs.find(s => s.sign !== '' && text.startsWith(s.sign))
+  return hit === undefined ? null : { person: hit.person, rest: text.slice(hit.sign.length) }
 }
 // the tail an answer's questions fit in; the question protocol keeps them last
 const MAX_ASK_CHARS = 4_000
@@ -40,10 +61,15 @@ const PROD_WORD = new RegExp(`prod|${LIVE}|deploy`, 'i')
 // the tag the model puts on a question line; any other tag, or none, counts as untagged and waits
 const ASK_TAG = /^\s*\[(reversible|prod|outward|money|secret|delete|person)\]/i
 type AskKind = 'reversible' | 'person' | 'protected' | 'untagged'
-// what an answer with questions allows: reversible only when every line is tagged so and none names prod; person when one needs the person
+// what an answer with questions allows: reversible only when every line is tagged so and none names prod; person when one needs the
+// person. The stricter of sign and tag wins: the person's sign makes a reversible, unknown or missing tag the person's
 export function askKind(lines: readonly string[]): AskKind | null {
   if (lines.length === 0) return null
-  const tags = lines.map(l => ASK_TAG.exec(l.startsWith(mark) ? l.slice(mark.length) : l)?.[1]?.toLowerCase() ?? null)
+  const tags = lines.map(l => {
+    const s = signOf(l)
+    const tag = ASK_TAG.exec(s?.rest ?? l)?.[1]?.toLowerCase() ?? null
+    return s?.person === true && (tag === null || tag === 'reversible') ? 'person' : tag
+  })
   if (tags.includes('person')) return 'person'
   if (tags.some(t => t !== null && t !== 'reversible') || lines.some(l => PROD_WORD.test(l))) return 'protected'
   return tags.every(t => t === 'reversible') ? 'reversible' : 'untagged'
@@ -176,11 +202,12 @@ export function arrowNext(answer: unknown): string | null {
   return one.length > MAX_STEP_CHARS ? `${one.slice(0, MAX_STEP_CHARS - 1)}…` : one
 }
 
-// the question lines the answer ends on
+// the question lines the answer ends on, last first. A next-step line under them is stepped over: it must not hide a question from Auto
 export function askLines(text: unknown): string[] {
   if (typeof text !== 'string') return []
-  const lines = text.slice(-MAX_ASK_CHARS).split('\n').map(l => l.trim()).filter(l => l !== '').reverse()
-  const end = lines.findIndex(l => !l.startsWith(mark))
+  const all = text.slice(-MAX_ASK_CHARS).split('\n').map(l => l.trim()).filter(l => l !== '').reverse()
+  const lines = all.slice(Math.max(0, all.findIndex(l => l.search(NEXT_LINE) === -1)))
+  const end = lines.findIndex(l => signOf(l) === null)
   return end === -1 ? lines : lines.slice(0, end)
 }
 

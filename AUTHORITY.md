@@ -27,7 +27,7 @@ to act. A path that breaks the rule is a bug.
 | | | turn-end line naming another file than the bond | M (content) + T (bond) | archive-append there, bond kept; not saved when another chat holds that file's live lease |
 | Supersede (replace) a block | `saveBlock --supersede`, handoff.ts | line names the chat's own bound file | T | ok: the lease token is checked |
 | Send the next step (Auto) | `carryOn`, auto.ts | Auto on for the file (P), open box on disk (T), idle, under threshold, no cron (H), no question line (M absence) | P + T + H | ok: the lease is checked; a question with no question is not seen (M fail-open) |
-| Accept a question (Auto) | `carryOn`, auto.ts | every question tagged `[reversible]` (M) and the person's Accept opt-in per file (P); no prod word | P + M | ok while opt-in; a mis-tag by the model is accepted; the lease is checked |
+| Accept a question (Auto) | `carryOn`, auto.ts | every question tagged `[reversible]` and none under the person's sign (M) and the person's Accept opt-in per file (P); no prod word | P + M | ok while opt-in; a mis-tag by the model is accepted; the lease is checked |
 | Accept a question (button) | `approve`, send.ts | the person's press of [✓] | P | ok |
 | Renew: `/clear` or new tab | `handOver`, `actAuto`, auto.ts | Auto on (P), past threshold, idle, no cron or detached process (H), fresh block (T) | P + T + H | ok: the lease is checked |
 | Open a chat tab | `openChat`, platform.ts | a renewal above, or the person's [New chat] | P + H | ok: the lease is checked when Auto opened it |

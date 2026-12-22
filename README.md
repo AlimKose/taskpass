@@ -143,7 +143,8 @@ Set with `/plugin configure taskpass@taskpass`:
 
 | Option | Default | What it does |
 | --- | --- | --- |
-| `question_mark` | `Question:` | What starts a question line at the end of an answer, 1 to 16 characters. Auto stops on it. |
+| `question_mark` | `❗` | What starts a question line at the end of an answer, 1 to 16 characters. Auto stops on it. `Question:` is always read too. |
+| `person_mark` | `❓` | What starts a question only you can answer, 1 to 16 characters. Accept never takes it, whatever its tag. |
 | `font_patch` | `false` | Draws the row smaller in VS Code by **editing the Claude Code extension's own files**. Undo with `node patch-font.mjs --undo`. |
 
 ### Optional status line

@@ -40,7 +40,7 @@ test('font patch: no VS Code folder is one plain line and exit 1', () => {
   assert.equal(r.stderr.trim(), 'no Claude Code extension found')
 })
 
-test('the options start neutral: a plain question sign, the font patch off', () => {
+test('the options start neutral: one sign for a question and one for the person, the font patch off', () => {
   const { userConfig } = JSON.parse(readFileSync(join(root, '.claude-plugin/plugin.json'), 'utf8'))
-  assert.deepEqual(Object.fromEntries(Object.entries(userConfig).map(([k, v]) => [k, v.default])), { question_mark: 'Question:', font_patch: false })
+  assert.deepEqual(Object.fromEntries(Object.entries(userConfig).map(([k, v]) => [k, v.default])), { question_mark: '❗', person_mark: '❓', font_patch: false })
 })
