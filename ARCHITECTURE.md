@@ -24,10 +24,10 @@ taskpass has two halves that share files, not memory:
 
 | Group | Files | Job |
 | --- | --- | --- |
-| Pure text | `legacy.mjs`, `names.mjs`, `plan-order.mjs`, `text.ts`, `plan.ts`, `gone.ts`, `block.ts`, `title.ts` | Read plans, blocks, questions and titles. No engine calls |
+| Pure text | `legacy.mjs`, `names.mjs`, `plan-order.mjs`, `text.ts`, `plan.ts`, `gone.ts`, `block.ts`, `title.ts`, `plans.ts` | Read plans, blocks, questions and titles; order the open plans. No engine calls |
 | Records | `store.ts`, `place.ts`, `bind.ts`, `handoff.ts` | Stored keys and their bounds, the project's folder, bond and lease, saving a block |
 | Actions | `platform.ts`, `sound.ts`, `settings.ts`, `running.ts`, `own.ts`, `log.ts`, `send.ts`, `auto.ts` | Windows and VS Code parts, running jobs, this chat's own files, Auto |
-| Screen | `context.ts`, `icons.ts`, `ui.tsx` | The row and the panes |
+| Screen | `context.ts`, `icons.ts`, `plans-pane.tsx`, `ui.tsx` | The row and the panes |
 
 `legacy.mjs` holds the Turkish words of the format used before the rename, so old plan files stay readable. No other shipped
 file has them.
@@ -38,6 +38,7 @@ file has them.
 | `handoff-inject.mjs` | `SessionStart`, `UserPromptSubmit` | Puts the block into the new chat |
 | `handoff-check.mjs` | `Stop` | The plain block; the running count for the status line |
 | `statusline.mjs` | your `statusLine` setting | One line of figures |
+| `open-plans.mjs` | module, on a press | Lists, reads and orders the open plans of one `.task` folder. It loads `plans.ts`, so it needs Node.js 22.18 or newer |
 | `guard.mjs`, `store-dir.mjs` | the scripts above | Input checks; where the store is |
 
 `docs/` is the project's site, plain HTML with no build. `tests/site.node.mjs` checks its links, titles and sitemap. A new page

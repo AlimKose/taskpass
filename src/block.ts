@@ -222,21 +222,34 @@ export function isAsk(text: unknown): boolean {
 // findingRows = the Findings rows the pane shows; hidden = step rows past the MAX_TASKS cap; title = the plan's heading
 export type Block = { ts: number | null; clear: boolean; file: string; goal: string | null; items: TaskItem[]; findingRows?: TaskItem[]; hidden?: number; title?: string | null; done: number; total: number; next: string | null; anyOpen: boolean }
 
-// clear = the block names a next step and no open question; anything else is a person's call; next = that step's raw text, null when empty or '-'
-export function newestBlock(text: string, file: string): Block | null {
-  let latest: Block | null = null
+// the newest block's header time and body; the first of two with the same minute
+function newestBody(text: string): { ts: number; body: string } | null {
+  let latest: { ts: number; from: number } | null = null
   for (const m of text.matchAll(HEADER)) {
     const ts = Date.parse(`${m[1]}T${m[2] ? `${m[2]}:${m[3]}` : '23:59'}:00Z`)
-    if (Number.isNaN(ts) || (latest !== null && latest.ts !== null && ts <= latest.ts)) continue
-    const rest = text.slice(m.index + m[0].length)
-    const end = rest.search(/^#{1,2} /m)
-    const body = end === -1 ? rest : rest.slice(0, end)
-    const next = NEXT_FIELD.exec(body)?.[1]?.trim() ?? ''
-    const open = QUESTION_FIELD.exec(body)?.[1]?.trim() ?? ''
-    latest = { ts, clear: next !== '' && next !== '-' && open === '-', file, goal: null, items: [], done: 0, total: 0, next: next !== '' && next !== '-' ? next : null, anyOpen: false }
+    if (Number.isNaN(ts) || (latest !== null && ts <= latest.ts)) continue
+    latest = { ts, from: m.index + m[0].length }
   }
   if (latest === null) return null
-  return withItems(text, latest)
+  const rest = text.slice(latest.from)
+  const end = rest.search(/^#{1,2} /m)
+  return { ts: latest.ts, body: end === -1 ? rest : rest.slice(0, end) }
+}
+
+// clear = the block names a next step and no open question; anything else is a person's call; next = that step's raw text, null when empty or '-'
+export function newestBlock(text: string, file: string): Block | null {
+  const latest = newestBody(text)
+  if (latest === null) return null
+  const next = NEXT_FIELD.exec(latest.body)?.[1]?.trim() ?? ''
+  const open = QUESTION_FIELD.exec(latest.body)?.[1]?.trim() ?? ''
+  const named = next !== '' && next !== '-'
+  return withItems(text, { ts: latest.ts, clear: named && open === '-', file, goal: null, items: [], done: 0, total: 0, next: named ? next : null, anyOpen: false })
+}
+
+// the question the newest block leaves open, as written; null for none, an empty one or '-'
+export function openAsk(text: string): string | null {
+  const ask = QUESTION_FIELD.exec(newestBody(text)?.body ?? '')?.[1]?.trim() ?? ''
+  return ask === '' || ask === '-' ? null : ask
 }
 
 export function withItems(text: string, latest: Block): Block {

@@ -35,6 +35,7 @@ to act. A path that breaks the rule is a bug.
 | Renew: `/clear` or new tab | `handOver`, `actAuto`, auto.ts | Auto on (P), past threshold, idle, no cron or detached process (H), fresh block (T) | P + T + H | ok: the lease is checked |
 | Open a chat tab | `openChat`, platform.ts | a renewal above, or the person's [New chat] | P + H | ok: the lease is checked when Auto opened it |
 | Send the hand-over seed | `takeHandover` (session start), auto.ts | a fresh hand-over for this folder and a chat that started after it | H + T | ok |
+| Put `continue from .task/<name>.md` in the prompt box | `fillPlan`, plans-pane.tsx | the person's press of a plan in the Open plans window, with an empty prompt box; the name passes the plan file check | P | ok: nothing is sent |
 | `/goal clear` | `clearGoal`, send.ts | the person's press of the blue [Goal] | P | ok |
 | `/clear` for [Clear & answer] | `answerFresh`, auto.ts | the person's press, idle, no cron, empty prompt box | P + H | ok |
 
