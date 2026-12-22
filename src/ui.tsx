@@ -2,13 +2,15 @@
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoChat, AutoLog, BandSettings, CtxView, Folds, Hold, Mode, Reading, Renew, Running, SoundCfg, Steps, TaskItem } from '../types'
+import type { AutoChat, AutoLog, BandSettings, CtxView, Folds, Hold, Mode, PlansView, Reading, Renew, Running, SoundCfg, Steps, TaskItem } from '../types'
 import { answerFresh, askPlan, toggleAuto } from './auto.ts'
 import { askKind, fresh } from './block.ts'
 import { countUse, num, showContext, USE_DAYS } from './context.ts'
 import { HANDOFF_TEXT } from './handoff.ts'
 import { BADGE_H, HELP_BLUE, LOGO, LOGO_PX, RING, RING_H, RING_W, runBadge } from './icons.ts'
 import { autoLastText, holdText, RUN_WHY } from './log.ts'
+import { openPlans } from './plans-pane.tsx'
+import { plansLabel } from './plans.ts'
 import { notWindows } from './platform.ts'
 import { approve, clearGoal, continueText, fillGoal, newChat } from './send.ts'
 import { setAuto, setSettings } from './settings.ts'
@@ -32,6 +34,7 @@ const holding: Atom<Hold | null> = atom({ plugin: 'taskpass', key: 'holding' } a
 const driver: Atom<string | null> = atom({ plugin: 'taskpass', key: 'driver' } as const, null)
 const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
 const boxesGone: Atom<{ file: string; n: number } | null> = atom({ plugin: 'taskpass', key: 'boxesGone' } as const, null)
+const plans: Atom<PlansView | null> = atom({ plugin: 'taskpass', key: 'plans' } as const, null)
 const folds: Atom<Folds | null> = atom({ plugin: 'taskpass', key: 'folds' } as const, null)
 const ctxView: Atom<CtxView | null> = atom({ plugin: 'taskpass', key: 'context' } as const, null)
 
@@ -516,6 +519,8 @@ export async function drawTasks($: any, e: any): Promise<any> {
   const rows = await read($, running)
   const clock = await read($, ticked)
   const f = await read($, folds)
+  // counted at the last read of the folder, never for this line
+  const plansText = plansLabel(await read($, plans))
   const isOpen = { done: f !== null && f.file === file && f.done, findings: f !== null && f.file === file && f.findings }
   const flip = (part: 'done' | 'findings') => {
     if (file === null) return
@@ -648,6 +653,9 @@ export async function drawTasks($: any, e: any): Promise<any> {
             <Text color={fnd.open > 0 ? 'warning' : undefined}>{`${isOpen.findings ? '▾' : '▸'} Findings ${fnd.open > 0 ? `⚠${fnd.open}` : fnd.total}`}</Text>
           </Button>
         ) : null}
+        <Button key="open-plans" dimColor onPress={() => void openPlans($).catch(() => {})}>
+          {plansText}
+        </Button>
       </Box>
       {isOpen.done && list !== null && list.done > 0 ? section('done', 'Done', false, [...doneRows.map((t, i) => doneRow(`done-${i}`, t)), more(doneLeft)]) : null}
       {isOpen.findings && fnd !== undefined && fnd.total > 0

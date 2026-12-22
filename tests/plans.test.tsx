@@ -139,6 +139,11 @@ test('a narrow window cuts the text to its width and keeps the name a button', a
 test('the last item of the Tasks pane opens the window with one read, shows the count after it and sends nothing; it is there with no plan too', async ($, on) => {
   const w = world()
   const ran: string[][] = []
+  const windows: string[] = []
+  on('ui.open', (_: unknown, e: { id: string }) => {
+    windows.push(e.id)
+    return { value: undefined }
+  })
   reader(on, w, json(answer()), ran)
   await start($, w)
   const pane = await $.ui.mount({ ...at(60), requestId: 'tasks', props: { ...at(60).props, title: 'Tasks' } })
@@ -147,6 +152,7 @@ test('the last item of the Tasks pane opens the window with one read, shows the 
   expect(ran).toEqual([])
   await pane.press({ key: 'open-plans' } as any)
   await settle()
+  expect(windows).toEqual(['plans'])
   expect(ran).toHaveLength(1)
   expect(await label()).toBe('Open plans 4')
   expect([...w.submitted, ...w.fills, ...w.goals]).toEqual([])
