@@ -8,6 +8,7 @@ export const nl = String.fromCharCode(10)
 export const block = (next: string, open: string) => ['# w', '', '## HANDOFF 2026-10-30T10:00Z · x', 'Where: a', `Next: ${next}`, 'Pitfall: -', `Open question: ${open}`, ''].join(nl)
 
 export type World = {
+  usageGate?: Promise<void>
   tool?: (e: any) => unknown
   afters?: { ms: number; fire: () => void }[]
   msg: number
@@ -104,18 +105,24 @@ export function world(over: Partial<World> = {}): World {
 }
 
 export function engine(on: any, w: World) {
-  on('session.usage', () => ({
-    value: {
-      startedAt: w.startedAt,
-      rateLimits: [],
-      context: {
-        tokens: w.msg + 50_000,
-        window: 1_000_000,
-        percent: 20,
-        breakdown: { categories: [{ name: 'Messages', tokens: w.msg, kind: 'used', color: 'x', isDeferred: false }] },
+  on('session.usage', async () => {
+    // one call waits, the next ones do not
+    const gate = w.usageGate
+    w.usageGate = undefined
+    await gate
+    return {
+      value: {
+        startedAt: w.startedAt,
+        rateLimits: [],
+        context: {
+          tokens: w.msg + 50_000,
+          window: 1_000_000,
+          percent: 20,
+          breakdown: { categories: [{ name: 'Messages', tokens: w.msg, kind: 'used', color: 'x', isDeferred: false }] },
+        },
       },
-    },
-  }))
+    }
+  })
   on('session.id', () => ({ value: w.session }))
   on('agent.list', () => ({ value: w.agents }))
   on('session.info', () => ({ value: { transcriptPath: w.transcriptPath ?? `D:/config/projects/C--repo/${w.session}.jsonl`, platform: w.platform ?? 'windows' } }))

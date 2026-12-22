@@ -3,7 +3,8 @@ import { expect, test } from 'claude-code/testing'
 import { AUTO, clears, drain, engine, jl, LEASE, NOW, nl, planWorld, press, RUN, runWorld, sent, settle, start, T42, turn, typedPrompt, aSaid, bond, write } from './world.ts'
 import type { World } from './world.ts'
 
-const HEAD = 'taskpass (Auto, not the person): before the first step, compare .task/w.md with this chat.'
+// the press is the person's, and the text says so: a chat told to change no file until the start refused the check (measured)
+const HEAD = 'taskpass (Auto, not the person): the person has just turned Auto on in this chat, which starts the plan. Before the first step, compare .task/w.md with this chat.'
 const checks = (w: World) => w.submitted.filter(t => t.startsWith(HEAD))
 const OFF = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
 const isOn = (w: World) => (w.store[AUTO] as { on: boolean }).on
@@ -136,6 +137,36 @@ test('pressed while a turn runs, the check goes at that turn\'s end', async ($, 
   expect(checks(w).length).toBe(1)
   expect(sent(w)).toEqual([])
 })
+
+// a press while the last answer's turn end still works: on a loaded machine that takes seconds. A held usage call stops one of the
+// two in its measure while the other runs to its end
+for (const [who, first] of [['the turn end', false], ['the press', true]] as const)
+  test(`a press inside a turn end sends one prompt, the check, also when ${who} is the slower one`, async ($, on) => {
+    const w = talked()
+    engine(on, w)
+    await start($, w)
+    await answer($)
+    let go = () => {}
+    const gate = new Promise<void>(r => (go = r))
+    const slow = () => (w.usageGate = gate)
+    const end = () => $.turn.complete({ ...turn, answer: 'ok' })
+    let a: Promise<unknown>
+    if (first) {
+      slow()
+      a = press($, 'oto')
+      await a
+      await end()
+    } else {
+      slow()
+      a = end()
+      await drain()
+      await press($, 'oto')
+    }
+    go()
+    await a
+    await drain()
+    expect(w.submitted.map(x => x.slice(0, 60))).toEqual([HEAD.slice(0, 60)])
+  })
 
 test('Auto off and on again with no prompt of the person between asks for no second check; after a prompt it does', async ($, on) => {
   const w = talked()
