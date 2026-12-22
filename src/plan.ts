@@ -1,6 +1,6 @@
 // A .task file's plan: its "- [ ]" boxes, holds, findings and the rows the Tasks pane shows. Pure text in, values out.
 import type { Steps, TaskItem } from '../types'
-import { FINDINGS, HEAD } from './legacy.mjs'
+import { FINDINGS, HEAD, STEP } from './legacy.mjs'
 import { orderDrift } from './plan-order.mjs'
 import { ARCHIVE_NAME, cutWords, plain, SAFE_FILE } from './text.ts'
 
@@ -149,33 +149,24 @@ const outermost = (bs: PlanBox[]) => {
   return bs.filter(b => b.indent === top)
 }
 
-export function readSteps(file: string, text: string): Steps | null {
-  if (!SAFE_FILE.test(file) || ARCHIVE_NAME.test(file)) return null
-  const { lines, boxes, found } = scanPlan(text)
-  // findings: their own outermost boxes; rows for the pane keep the open ones first, as the step rows do
-  const ftop = found.reduce((min, b) => Math.min(min, b.indent), Infinity)
-  const fouter = found.filter(b => b.indent === ftop)
-  const fnd = fouter.length > 0
-    ? { findings: { open: fouter.filter(b => b.open).length, total: fouter.length, items: paneRows(fouter.map(b => ({ done: !b.open, text: b.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, MAX_TASK_CHARS) }))) } }
-    : {}
+// the box Auto works next, what is on hold before the plan's end, and the open sub-boxes: box order is run order
+function walk({ lines, boxes, found }: ReturnType<typeof scanPlan>): { first: PlanBox | undefined; holds: string[]; subOpen: number } {
   const top = boxes.reduce((min, b) => Math.min(min, b.indent), Infinity)
-  const steps = boxes.filter(b => b.indent === top)
-  const open = steps.filter(b => b.open).length
+  const fouter = outermost(found)
   // an open box with sub-boxes is a container: its work is its first open, unheld sub-box (depth first), it is held when every
   // open sub-box is, and it is its own work once every sub-box is checked (closing it is what is left)
-  type Box = (typeof boxes)[number]
   // a box's own text with its wrapped lines: a marker ends the first line or the whole box
-  const whole = (b: Box) => wholeOf(lines, b)
-  const pick = (i: number): { box: Box } | { hold: string } => {
-    const self = boxes[i] as Box
+  const whole = (b: PlanBox) => wholeOf(lines, b)
+  const pick = (i: number): { box: PlanBox } | { hold: string } => {
+    const self = boxes[i] as PlanBox
     const own = holdOf(self.text) ?? holdOf(whole(self))
     if (own !== null) return { hold: own }
     let end = i + 1
-    while (end < boxes.length && (boxes[end] as Box).indent > self.indent) end++
+    while (end < boxes.length && (boxes[end] as PlanBox).indent > self.indent) end++
     const level = boxes.slice(i + 1, end).reduce((min, b) => Math.min(min, b.indent), Infinity)
     let hold: string | null = null
     for (let j = i + 1; j < end; j++) {
-      const kid = boxes[j] as Box
+      const kid = boxes[j] as PlanBox
       if (kid.indent !== level || !kid.open) continue
       const r = pick(j)
       if ('box' in r) return r
@@ -183,13 +174,13 @@ export function readSteps(file: string, text: string): Steps | null {
     }
     return hold !== null ? { hold } : { box: self }
   }
-  let first: Box | undefined
+  let first: PlanBox | undefined
   const holds: string[] = []
   let subOpen = 0
   for (let i = 0; i < boxes.length; i++) {
-    const b = boxes[i] as Box
+    const b = boxes[i] as PlanBox
     if (b.indent !== top || !b.open) continue
-    for (let j = i + 1; j < boxes.length && (boxes[j] as Box).indent > top; j++) if ((boxes[j] as Box).open) subOpen++
+    for (let j = i + 1; j < boxes.length && (boxes[j] as PlanBox).indent > top; j++) if ((boxes[j] as PlanBox).open) subOpen++
     const r = pick(i)
     if ('hold' in r) holds.push(r.hold)
     else first ??= r.box
@@ -204,6 +195,76 @@ export function readSteps(file: string, text: string): Steps | null {
       else first ??= b
     }
   }
+  return { first, holds, subOpen }
+}
+
+// the ids a text starts with: "step 3", "3." or "3)", and letters with digits (P1.4, F-1, X-S14), alone or after a number. A bare
+// number is a count ("3 tests fail"), not a step. Bounds {1..12} characters an id
+const LEAD = /^[\s*_`~]{0,8}/
+const VERB = /^(?:start|begin|do|continue with|go on with|move on to)[ \t]+/i
+const STEP_WORD = new RegExp(`^(?:${STEP})[ \\t]+`, 'iu')
+const NUMBER_ID = /^(\d{1,4}(?:\.\d{1,3}){0,3}[a-z]?)([.):]?)(?![\p{L}\p{N}])/u
+const LETTER_ID = /^([A-Z]{1,3}(?:-[A-Z]{1,3})?-?\d{1,4}(?:\.\d{1,3}){0,3}[a-z]?)(?![\p{L}\p{N}]|\.\d)/u
+const MAX_STEP_ID = 12
+function idsOf(text: string): string[] {
+  let t = text.slice(0, 80).replace(LEAD, '').replace(VERB, '').replace(LEAD, '')
+  const named = STEP_WORD.test(t)
+  t = t.replace(STEP_WORD, '')
+  const out: string[] = []
+  const n = NUMBER_ID.exec(t)
+  if (n !== null && (named || n[2] !== '')) {
+    out.push(n[1] as string)
+    t = t.slice(n[0].length).replace(LEAD, '')
+  }
+  const l = LETTER_ID.exec(t)?.[1]
+  if (l !== undefined) out.push(l)
+  return out.filter(id => id.length <= MAX_STEP_ID)
+}
+// said = the Next of an answer. The id of the open step it starts with, when that step is not the plan's next one nor a step
+// around it: a later or held step, or a finding while steps are left. null = the plan's order holds: said names the next step, work
+// left over from a closed one, or no step of the plan at all
+export function aheadOf(text: string, said: string): string | null {
+  const ids = idsOf(said)
+  if (ids.length === 0) return null
+  const scan = scanPlan(text)
+  // the cheap look first: most answers name no other open step, and then the plan is not walked
+  const has = (b: PlanBox, id: string) => b.text.includes(id) && idsOf(b.text).includes(id)
+  const open = [...scan.boxes, ...scan.found].filter(b => b.open)
+  if (!ids.some(id => open.some(b => has(b, id)))) return null
+  const { first } = walk(scan)
+  if (first === undefined) return null
+  // the next box and the boxes around it, from the inside out
+  const now = new Set<PlanBox>([first])
+  const list = scan.boxes.includes(first) ? scan.boxes : scan.found
+  let indent = first.indent
+  for (let i = list.indexOf(first) - 1; i >= 0 && indent > 0; i--) {
+    const b = list[i] as PlanBox
+    if (b.indent < indent) {
+      now.add(b)
+      indent = b.indent
+    }
+  }
+  for (const id of ids) {
+    if ([...now].some(b => has(b, id))) return null
+    if (open.some(b => has(b, id))) return id
+  }
+  return null
+}
+
+export function readSteps(file: string, text: string): Steps | null {
+  if (!SAFE_FILE.test(file) || ARCHIVE_NAME.test(file)) return null
+  const scan = scanPlan(text)
+  const { lines, boxes, found } = scan
+  // findings: their own outermost boxes; rows for the pane keep the open ones first, as the step rows do
+  const ftop = found.reduce((min, b) => Math.min(min, b.indent), Infinity)
+  const fouter = found.filter(b => b.indent === ftop)
+  const fnd = fouter.length > 0
+    ? { findings: { open: fouter.filter(b => b.open).length, total: fouter.length, items: paneRows(fouter.map(b => ({ done: !b.open, text: b.text.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, MAX_TASK_CHARS) }))) } }
+    : {}
+  const top = boxes.reduce((min, b) => Math.min(min, b.indent), Infinity)
+  const steps = boxes.filter(b => b.indent === top)
+  const open = steps.filter(b => b.open).length
+  const { first, holds, subOpen } = walk(scan)
   const held = holds.length > 0 ? { held: holds.length, hold: holds[0] as string } : {}
   const sub = subOpen > 0 ? { subOpen } : {}
   // box order = run order: an order line that names another order is a file error, Auto sends nothing until it is fixed

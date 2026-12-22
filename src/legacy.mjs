@@ -12,6 +12,8 @@ export const NOW = 'Şu an[^:]{0,40}|Now'
 export const ORDER = 'Sıra|Sira|Order'
 export const FINDINGS = 'findings|bulgular|kusurlar'
 export const ARCHIVE = 'arsiv|archive'
+// the word before a step's number in an answer's Next
+export const STEP = 'adım|step'
 export const RESUME = 'continue|resume|devam'
 // the comment that carries a block at the end of an answer, and the script that writes one
 export const TAG = 'devir|handoff'
@@ -32,4 +34,5 @@ export const OLD_GOAL = 'Hedef: all tests pass'
 export const OLD_DECISION = 'Karar: tabs, not spaces'
 export const OLD_NOW = 'Şu an buradayız: step 2.'
 export const OLD_RESUME = 'devam et'
+export const OLD_STEP = 'adım'
 export const OLD_LIVE = ['canlı', 'canliya']

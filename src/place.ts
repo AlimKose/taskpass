@@ -5,7 +5,7 @@ import type { Atom } from 'claude-code'
 import type { AutoChat, Bond, Home, Reading, Run, Steps } from '../types'
 import { handoffNext, newestBlock, withItems } from './block.ts'
 import type { Block } from './block.ts'
-import { readSteps, sigOf } from './plan.ts'
+import { aheadOf, readSteps, sigOf } from './plan.ts'
 import { AUTO_DEFAULTS, autoKey, bondKey, runKey, saneAuto, saneBond, saneRun } from './store.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -73,6 +73,18 @@ export async function boundBlock($: any, dir: string, file: string): Promise<(Bl
     return { ...block, steps: readSteps(file, text), sig: sigOf(text) }
   } catch {
     return null
+  }
+}
+
+// what goes out as the next step: the answer's own Next (said), which may be work left before the plan's next step (step); never a
+// jump past it, so a Next that starts with a later or held step gives the plan's own. One read of the plan, only when both are there
+export async function inOrder($: any, file: string | null, said: string | null, step: string | null): Promise<string | null> {
+  if (said === null || step === null || file === null) return said ?? step
+  try {
+    const dir = await findTaskDir($)
+    return dir !== null && aheadOf(await $.fs.read(`${dir}/${file}`), said) !== null ? step : said
+  } catch {
+    return step
   }
 }
 

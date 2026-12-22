@@ -66,8 +66,8 @@ import type { Atom, Register } from 'claude-code'
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
 import { actAuto, focusNote, resetRun, takeHandover, untaken } from '../src/auto.ts'
 import { bindNamed, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
-import { askLines, askMark, isAsk, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
-import { blockSection, isOver, keepSeen, midNote, overNote, saveBlock } from '../src/handoff.ts'
+import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
+import { blockSection, isOver, keepSeen, midNote, modeNote, overNote, saveBlock } from '../src/handoff.ts'
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
 import { boundFile, homeDir, measure, setHome } from '../src/place.ts'
 import { patchFont } from '../src/platform.ts'
@@ -227,7 +227,7 @@ export const register: Register = (on, options) => {
 
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
-    return e.traits.includes('bare') ? r : { ...r, sections: [...r.sections, blockSection(askMark())] }
+    return e.traits.includes('bare') ? r : { ...r, sections: [...r.sections, blockSection(askMark(), personMark())] }
   })
 
   // session_title is set once the chat has a custom title, a person's or an earlier one of ours
@@ -239,8 +239,11 @@ export const register: Register = (on, options) => {
       mark = v
       return null
     }).catch(() => {})
-    const focus = mark !== null && mark === e.prompt ? await focusNote($, e.prompt) : null
-    const notes = [focus, await overNote($)].filter((n): n is string => n !== null)
+    const person = mark !== null && mark === e.prompt
+    const focus = person ? await focusNote($, e.prompt) : null
+    // a prompt that names a plan gets the focus note, never both
+    const mode = person && focus === null ? await modeNote($) : null
+    const notes = [focus ?? mode, await overNote($)].filter((n): n is string => n !== null)
     const r = notes.length > 0 ? { ...r0, additionalContext: [...(r0.additionalContext ?? []), ...notes] } : r0
     if (e.session_title !== undefined && e.session_title !== '') {
       await keepTitle($, e.session_title).catch(() => {})

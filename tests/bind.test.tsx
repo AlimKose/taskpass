@@ -281,7 +281,7 @@ test('no focus line on a prompt taskpass, a notification or a schedule sent, on 
   await prompt($, 'typed')
   expect((await prompt($, 'typed')).additionalContext ?? []).toEqual([])
   delete w.store['bond:s1']
-  expect((await typedPrompt($, 'fix the login bug')).additionalContext ?? []).toEqual([])
+  expect((await typedPrompt($, 'fix the login bug')).additionalContext).toEqual(['taskpass: taskpass is on in this chat: the Plan file rules of the system prompt apply.'])
 })
 
 test('the focus line names the file a first prompt binds, a file with no open step alone, and stays within 300 characters', async ($, on) => {

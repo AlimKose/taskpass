@@ -8,6 +8,8 @@ All notable changes to this project are listed here. The format follows
 ### Added
 
 - Option `person_mark`, by default `❓`: the sign of a question only the person can answer. Accept never takes it, whatever its tag.
+- With taskpass on, a chat with no plan is told once to write work of more than one step as a plan file Auto can run. The rules for
+  the plan's form and order, both question signs, a suggestion with each question and the next-step line are in the system prompt.
 
 ### Changed
 
@@ -16,6 +18,7 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- Auto and a renewal keep the plan's order: when an answer's Next starts with a later step or one on hold, the first open step goes out.
 - A next-step line under a question no longer hides the question from Auto.
 - The plain block after a commit no longer looks at a setting that is not stored any more. A chat set to Off gets the block, as
   the README says: Off hides buttons and notes, and keeps the record.

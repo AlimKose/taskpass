@@ -20,28 +20,54 @@ const writer = (root: string) => `${root.split('\\').join('/')}/scripts/handoff-
 // CLAUDE_PLUGIN_ROOT is not set in the Bash tool (https://code.claude.com/docs/en/plugins-reference), so a command the model runs
 // carries the path itself
 const writerCall = (root: string) => `node ${shQuote(writer(root))}`
-// mark = what starts a question line, the question_mark option
-export const blockSection = (mark: string) => ({
+// the rules a chat follows for taskpass, one text for every chat and mode since the system prompt is cached; whether taskpass is on
+// comes in a note (modeNote). mark, person = what starts a question line, the question_mark and person_mark options. At most 4,500
+// characters, held by a test: each chat pays for them
+export const blockSection = (mark: string, person: string) => ({
   id: 'taskpass:turn-block',
   scope: 'session',
   text: [
+    '# Plan file',
+    // the shape Auto reads: a plan in any other form counts as no plan
+    'When a taskpass note says taskpass is on in this chat, work of more than one step gets a plan file before its first step: .task/<short-kebab-name>.md with a `Goal:` line, a `## Steps` heading with one outermost `- [ ]` box per step (`- [ ] 1. <step>`), then `## Decisions`. Each step fits one turn and ends with the check that proves it. A plan accepted in plan mode is written there too. With no such note, make a plan file only when the person asks.',
+    // the order is the file's: inOrder in place.ts sends the first open box whatever step Next names
+    "Box order is run order: Auto sends the first open box that is not on hold. A step goes below every step it needs. When the plan gains work (a fix, a review's items), each item is its own outermost `- [ ]` box at its place in that order, never a plain bullet, a numbered line or a nested box. To run a step earlier, move its box up; naming it in Next does not. Tick `[x]` in the turn its check passed, not before.",
+    // a deferred step is marked in the plan, so Auto sends it no empty turn
+    "When the person defers a step, or it waits on a gate or a date, end that step's `- [ ]` line with `(on hold: <reason>)` in the same turn (at most 80 characters, no parentheses); Auto skips it. Remove the marker once it is free.",
+    // findings apart from the steps, so the step count stays the plan's
+    'A finding (a defect or gap met along the way, not a step) is a `- [ ]` box under a `## Findings` heading, never among the steps; Auto sends findings once every step is closed or held.',
+    '# Auto run',
+    // here once, not in every continue: a seed is paid on each step
+    "A prompt that reads `continue from .task/<work>.md: <step>`, or one whose taskpass note says Auto is on, comes from an Auto run of the taskpass plugin, which after each answer sends the next step by itself. Do not ask whether to go on, and do not ask which way to take when the choice can be undone: decide from the plan's decisions and the industry standard, and write each such decision into the plan file. End on a question only for what the person must decide: prod, anything outward-facing (push, publish, a message to someone), money, a missing secret or credential, an irreversible delete. A question stops the run until the person answers.",
+    '# Questions and next step',
+    // the model tags, taskpass never reads the question's meaning; an untagged question waits
+    `In a chat that works from a .task file, each question to the person is one line at the very end of the answer, in one of two forms: \`${mark} [reversible] <question> Suggestion: <answer>, because <reason>\` when the choice can be undone; else \`${person} [person] <question> Suggestion: ...\`, with the first tag that fits of \`[prod]\`, \`[outward]\`, \`[money]\`, \`[secret]\`, \`[delete]\` (irreversible), \`[person]\` (needs the person's own account, device, browser or eyes). A question that asks for the person's own sign-off (a goal confirmation, a manual test, any box that wants their words quoted) is \`${person} [person]\`, never [reversible]. When the person opted in, taskpass accepts the suggestion of an answer whose every question is [reversible] and says so in its next prompt.`,
+    'When work is left, name it on one line above the questions, or last when there are none: `➡️ Next step: <job> — <first command or file>`.',
     '# Handoff line',
     'In the main chat, when this chat works from a .task/<work>.md file and this turn moved that work (something done, decided or measured) or you stop to wait for an answer, make the very last line of your final message, after any question, one line of this form:',
     '<!-- handoff .task/<work>.md Where: <state> Next: <next step and first command> Pitfall: <or -> Open question: <or -> -->',
-    'It is saved as the handoff block and hidden from the screen, so it costs no tool call and no extra turn; do not write the block with a tool for this. Numbers from measurements only, under 1000 characters, no `-->` inside. The file must exist. Where names ready test artifacts by path (a build folder, a URL, a script) so the next chat does not build them again. Next is a step still to do, never one this chat already did or one nobody asked for. Skip the line when nothing moved, when this turn already wrote the block through handoff-write.mjs, and in subagents. Never mention it.',
-    // here once, not in every continue: the system prompt is cached, a seed is paid on each step
-    '# Auto run',
-    "A prompt that reads `continue from .task/<work>.md: <step>`, or one whose taskpass note says Auto is on, comes from an Auto run of the taskpass plugin, which after each answer sends by itself the Next of that answer's handoff line, else the next open step. Do not ask whether to go on, and do not ask which way to take when the choice can be undone: decide from the plan's decisions and the industry standard, and write each such decision into the plan file. End on a question only for what the person must decide: prod, anything outward-facing (push, publish, a message to someone), money, a missing secret or credential, an irreversible delete. A question stops the run until the person answers.",
-    // the model tags, taskpass never reads the question's meaning; an untagged question waits as before
-    `In a chat that works from a .task file, put each question to the person on a line of its own at the very end of the answer, start the line with \`${mark}\` and one tag: \`${mark} [reversible]\` when the choice can be undone, else the first that fits of \`[prod]\`, \`[outward]\` (push, publish, a message to someone), \`[money]\`, \`[secret]\` (a missing secret or credential), \`[delete]\` (irreversible), \`[person]\` (needs the person's own account, device, browser or eyes). A question that asks for the person's own sign-off (a goal confirmation, a Definition of Ready, a manual test, any box that wants their words quoted) is \`[person]\`, never \`[reversible]\`. When the person opted in, taskpass accepts the recommendation of an answer whose every question is [reversible] and says so in its next prompt.`,
-    // a deferred step is marked in the plan, so Auto sends it no empty turn
-    'When the person defers a step, or it waits on a gate or a date, end that step\'s `- [ ]` line in the plan file with `(on hold: <reason>)` in the same turn (reason at most 80 characters, no parentheses); Auto skips a held step. Remove the marker once it is free.',
-    // findings apart from the steps, so the step count stays the plan's
-    'Write each finding (a defect or gap met along the way, not a step of the plan) as a `- [ ]` box under a `## Findings` heading of the plan file, never among the steps; taskpass counts it apart and Auto sends findings only once every step is closed or held.',
-    // a fix plan written as plain bullets leaves the badge still and Auto with nothing to send
-    'When the plan gains work (a fix plan, a review\'s items, a sequence of tasks), write each item as its own outermost `- [ ]` box among the steps, in the order to run, never as a plain bullet, a numbered line or a box nested under another: taskpass counts and Auto sends only outermost boxes. Tick each `[x]` when it is done.',
+    'It is saved as the handoff block and hidden from the screen; do not write the block with a tool for this. Numbers from measurements only, under 1000 characters, no `-->` inside. The file must exist. Where names ready test artifacts by path (a build folder, a URL, a script). Next is what is left of the current step, else the first open box; never something this chat already did or nobody asked for. Skip the line when nothing moved, when this turn already wrote the block through handoff-write.mjs, and in subagents. Never mention it.',
   ].join('\n'),
 }) as const
+// the mode, told in a note: once when taskpass is on in a chat with no plan, once more if it is turned off after that. An atom, so a
+// reload tells it again
+const modeTold: Atom<{ id: string; on: boolean } | null> = atom({ plugin: 'taskpass', key: 'modeTold' } as const, null)
+const MODE_ON_TEXT = 'taskpass: taskpass is on in this chat: the Plan file rules of the system prompt apply.'
+const MODE_OFF_TEXT = 'taskpass: taskpass is off in this chat now: make a plan file only when the person asks.'
+export async function modeNote($: any): Promise<string | null> {
+  try {
+    const id: string = await $.session.id()
+    const told = await read($, modeTold)
+    const was = told?.id === id && told.on
+    const on = (await read($, settings)).mode !== 'off'
+    // a bound chat has its plan, and its focus note names it
+    if (on === was || (on && (await boundFile($)) !== null)) return null
+    await update($, modeTold, () => ({ id, on }))
+    return on ? MODE_ON_TEXT : MODE_OFF_TEXT
+  } catch {
+    return null
+  }
+}
 // a full chat is where a lost handoff costs most: there the line is due on every answer
 const OVER_TEXT =
   'taskpass: message context passed the threshold. End this answer with the handoff line of the system prompt even if nothing moved; skip it only if this chat has no .task file.'

@@ -128,6 +128,6 @@ export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold
 
 declare module 'claude-code' {
   interface PluginState {
-    'taskpass': { reading: Reading | null; settings: BandSettings; autoChat: AutoChat; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; asks: string[]; context: CtxView | null; midTold: string | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; lastBeep: number; os: string | null; soundFail: boolean }
+    'taskpass': { reading: Reading | null; settings: BandSettings; autoChat: AutoChat; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; asks: string[]; context: CtxView | null; midTold: string | null; modeTold: { id: string; on: boolean } | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; lastBeep: number; os: string | null; soundFail: boolean }
   }
 }

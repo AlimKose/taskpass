@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import { newestBlock, turnBlock, withoutBlock } from '../src/block.ts'
 import { orderDrift } from '../src/plan-order.mjs'
-import { scanPlan } from '../src/plan.ts'
+import { aheadOf, scanPlan } from '../src/plan.ts'
 import { chatUrl } from '../src/platform.ts'
 import { saneAuto, saneBond, saneHandover } from '../src/store.ts'
 import { SAFE_FILE } from '../src/text.ts'
@@ -14,6 +14,16 @@ const quick = (f: () => unknown) => {
   const t0 = Date.now()
   f()
   expect(Date.now() - t0).toBeLessThan(1_000)
+}
+// for a call that is near that limit on a busy machine by its size alone: four times the input takes about four times as long,
+// sixteen times when each line looks at all the others. The best of three tries at each size, so one pause does not count
+const linear = (name: string, f: (n: number) => unknown, n: number) => {
+  const best = (size: number) => Math.min(...[1, 2, 3].map(() => {
+    const t0 = performance.now()
+    f(size)
+    return performance.now() - t0
+  }))
+  expect([name, best(4 * n) / Math.max(1, best(n)) < 10]).toEqual([name, true])
 }
 
 test('an unclosed handoff comment full of spaces is read in one pass', () => {
@@ -39,7 +49,10 @@ test('a plan file made to be slow is read fast', () => {
   quick(() => planCode(`ID:a${spaces}b`))
   quick(() => scanPlan(`# findings${spaces}x`))
   quick(() => newestBlock(Array.from({ length: 20_000 }, (_, i) => `## HANDOFF ${new Date(i * 60_000 + 1.6e12).toISOString().slice(0, 16)}Z`).join(nl), 'a.md'))
-  quick(() => orderDrift('Order: A1' + nl + Array.from({ length: 80_000 }, (_, i) => `- [ ] A${i} x`).join(nl)))
+  const boxes = (n: number) => Array.from({ length: n }, (_, i) => `- [ ] A${i} x`).join(nl)
+  linear('aheadOf', n => aheadOf(boxes(n), `B1${spaces}`), 10_000)
+  linear('aheadOf, a later step', n => aheadOf(boxes(n), `A${n - 1} x`), 5_000)
+  linear('orderDrift', n => orderDrift('Order: A1' + nl + boxes(n)), 10_000)
 })
 
 test('a plan name is 80 characters at most and ends in .md', () => {

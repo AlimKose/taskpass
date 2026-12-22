@@ -7,7 +7,7 @@ import { askKind } from './block.ts'
 import { seenNow } from './handoff.ts'
 import { LIVE } from './legacy.mjs'
 import { ownDirty, ownNote, UNKNOWN_OWN_NOTE } from './own.ts'
-import { boundFile, homeDir } from './place.ts'
+import { boundFile, homeDir, inOrder } from './place.ts'
 import { openChat } from './platform.ts'
 import { dropCarry, dropHandover, putHandover, sendCarry } from './store.ts'
 import { NL, SAFE_FILE } from './text.ts'
@@ -61,7 +61,7 @@ export async function newChat($: any, r: Reading): Promise<boolean> {
   await sendCarry($, cwd, at)
   const seen = r.blockGoal === null && r.blockFile !== null ? await seenNow($, r.blockFile) : null
   if (seen !== null) {
-    const next = seen.next ?? r.steps?.next ?? null
+    const next = await inOrder($, r.blockFile, seen.next, r.steps?.next ?? null)
     const head = next !== null && !RUN_PROD.test(next) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
     const own = await ownDirty($)
     const note = own === null ? UNKNOWN_OWN_NOTE : ownNote(own)

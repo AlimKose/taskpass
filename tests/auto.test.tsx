@@ -992,16 +992,16 @@ test('past the threshold an accepted question carries the answer once, the accep
   acceptOn(w)
   engine(on, w)
   await start($, w)
-  const answer = ['Finding.', '', REV('A'), '<!-- handoff .task/w.md Where: a Next: step 3 after A or B Pitfall: - Open question: A or B -->'].join(nl)
+  const answer = ['Finding.', '', REV('A'), '<!-- handoff .task/w.md Where: a Next: commit the spec after A or B Pitfall: - Open question: A or B -->'].join(nl)
   await $.turn.complete({ ...turn, answer })
   await drain()
   expect(clears(w)).toBe(1)
   const accept = 'The previous chat stopped on the questions above. Auto accepted the recommendation of each (taskpass, not the person): record each in the plan as a decision, then go on.'
-  expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: step 3 after A or B', LAST, 'Finding.', '', REV('A'), accept].join(nl))
+  expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: commit the spec after A or B', LAST, 'Finding.', '', REV('A'), accept].join(nl))
 })
 
 // a chat that passes the threshold inside the cooldown is held; once the cooldown ends the renewal is tried once more
-const closing = ['Step 2 done.', '<!-- handoff .task/w.md Where: a Next: step 3 Pitfall: - Open question: - -->'].join(nl)
+const closing = ['Step 2 done.', '<!-- handoff .task/w.md Where: a Next: commit step 2 Pitfall: - Open question: - -->'].join(nl)
 test('past the threshold inside the cooldown the renewal is tried once when the cooldown ends, with the same answer', async ($, on) => {
   const w = planWorld()
   w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: w.now - 9 * 60_000 }
@@ -1016,7 +1016,7 @@ test('past the threshold inside the cooldown the renewal is tried once when the 
   w.afters?.[0]?.fire()
   await drain()
   expect(clears(w)).toBe(1)
-  expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: step 3', LAST, 'Step 2 done.'].join(nl))
+  expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: commit step 2', LAST, 'Step 2 done.'].join(nl))
   expect(w.afters?.length).toBe(1)
 })
 

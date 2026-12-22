@@ -8,7 +8,7 @@ import { askKind, fresh } from './block.ts'
 import { seenNow } from './handoff.ts'
 import { holdText, logAuto, OTO_COOLDOWN_MS, RUN_WHY } from './log.ts'
 import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NOTE } from './own.ts'
-import { boundBlock, boundFile, findTaskDir, homeDir, measure } from './place.ts'
+import { boundBlock, boundFile, findTaskDir, homeDir, inOrder, measure } from './place.ts'
 import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
 import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, continueText, goalArgs, LAST_SEED, RUN_PROD } from './send.ts'
@@ -160,12 +160,12 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], se
   const own = await ownDirtyWhy($)
   if ('why' in own) return held('unknown', own.why)
   const note = ownNote(own)
-  // a plan hands over the answer's own Next, else its first open step, and never a /goal: a goal loop is one turn end the
-  // threshold cannot enter. Same order as carryOn (ddd3a63)
+  // a plan hands over the answer's own Next where the plan's order allows it, else its first open step, and never a /goal: a
+  // goal loop is one turn end the threshold cannot enter. Same order as carryOn
   // the answer goes word for word with or without a handoff line (a block written by handoff-write leaves none); with it
   // carried, its own ➡️ line is the Next before the first open box
   const last = plan && seen !== null && seen.last !== '' ? seen.last : null
-  const next = plan ? (seen?.next ?? steps.next ?? null) : null
+  const next = plan ? await inOrder($, r.blockFile, seen?.next ?? null, steps.next) : null
   const head = next !== null && !RUN_PROD.test(next) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
   const carried = last !== null ? [LAST_SEED, last, ...(accepting ? [ACCEPT_LAST_SEED] : [])] : accepting ? [ACCEPT_SEED, ...lines] : []
   const text = [head, ...carried, ...(note === '' ? [] : [note])].join(NL)
@@ -344,9 +344,9 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sai
     void $.prompt.submit({ text: acceptText(file) }).catch(() => {})
     return null
   }
-  // a step that names prod waits for the person, Auto stays on: their prompt resets the counters. This answer's own Next first;
-  // holds above still win: a plan with every box held sends nothing
-  const step = (file !== null ? said : null) ?? steps.next
+  // a step that names prod waits for the person, Auto stays on: their prompt resets the counters. This answer's own Next first,
+  // unless it jumps the plan's order; holds above still win: a plan with every box held sends nothing
+  const step = (await inOrder($, file, said, steps.next)) ?? steps.next
   const go = !RUN_PROD.test(step)
   await $.store.set(key, { sent: go ? run.sent + 1 : run.sent, same, open: left, why: null })
   if (!go) return 'prod'
