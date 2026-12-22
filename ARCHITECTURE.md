@@ -40,6 +40,9 @@ file has them.
 | `statusline.mjs` | your `statusLine` setting | One line of figures |
 | `guard.mjs`, `store-dir.mjs` | the scripts above | Input checks; where the store is |
 
+`docs/` is the project's site, plain HTML with no build. `tests/site.node.mjs` checks its links, titles and sitemap. A new page
+goes into `sitemap.xml` and the guide lists by hand; `social.png` is `social.svg` drawn at 1280 by 640.
+
 ## Words used in the code
 
 - **Bond**: the one plan file a chat works on, kept by session id. A prompt that names one plan makes it, or the chat's own

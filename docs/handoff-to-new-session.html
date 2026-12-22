@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code handoff to a new session: how to do it</title>
+<meta name="description" content="Keep context between Claude Code sessions with a short handoff file. A template to copy, what to write in it, and how to automate it.">
+<link rel="canonical" href="https://alimkose.github.io/taskpass/handoff-to-new-session.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="taskpass">
+<meta property="og:title" content="Claude Code handoff to a new session: how to do it">
+<meta property="og:description" content="Keep context between Claude Code sessions with a short handoff file. A template to copy, what to write in it, and how to automate it.">
+<meta property="og:url" content="https://alimkose.github.io/taskpass/handoff-to-new-session.html">
+<meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="taskpass: hand a full Claude Code chat to the next one">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "taskpass",
+      "item": "https://alimkose.github.io/taskpass/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Handoff to a new session",
+      "item": "https://alimkose.github.io/taskpass/handoff-to-new-session.html"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+<a class="mark" href="./"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></svg> taskpass</a>
+<a href="./#guides">Guides</a>
+<a href="./#install">Install</a>
+<a href="https://github.com/AlimKose/taskpass">GitHub</a>
+</header>
+<main>
+<p class="crumbs"><a href="./">taskpass</a> / Handoff to a new session</p>
+<h1>Hand off a Claude Code task to a new session</h1>
+<p class="lead">A new Claude Code session can read your repository and your <code>CLAUDE.md</code>. It does not know what you decided an hour ago. A few lines in a file close that gap.</p>
+
+<h2>Do it by hand</h2>
+<p>Before you leave the full chat, send this:</p>
+<pre><code>Write a handoff for a new session to .task/login-page.md:
+Where: what is done and checked, with file names
+Next: the one next step, and the first command or file
+Pitfall: what we tried that did not work, or what surprised us
+Open question: what I still have to decide, or -
+Only facts from this session. At most ten lines.</code></pre>
+<p>Read the file. Then open a new chat and type:</p>
+<pre><code>Read .task/login-page.md, check that it matches the code, and do the next step.</code></pre>
+
+<h2>What belongs in it</h2>
+<ul>
+<li><b>One next step.</b> A list of ten makes the new chat choose, and it knows less than the old one did.</li>
+<li><b>Dead ends.</b> The code shows what worked. Only the old chat knows what did not.</li>
+<li><b>A commit.</b> With its hash the new chat can see whether the code moved on since.</li>
+<li><b>What was checked, and what was not.</b> "Tests pass" and "not run yet" are different starting points.</li>
+</ul>
+<p>Leave out what the repository already says: file lists, long code, the history of the day.</p>
+
+<h2>Or let the plugin do it</h2>
+<p>With taskpass, Claude ends an answer that moved the plan with a hidden line, and the plugin saves it as a block:</p>
+<div class="pass">
+<p class="chat"><b>Chat 1 is full</b>Claude ends its answer with one hidden line. taskpass saves it in your plan file.</p>
+<p class="chat next"><b>Chat 2 starts empty</b>A hook adds the block to your first prompt, word for word.</p>
+<pre class="slip"><code>## HANDOFF 2026-01-15T10:42Z · 9e0edb7
+Where: step 1 done, form validates e-mail and password
+Next: 2. connect the form to the API, start in src/api.ts
+Pitfall: the API returns 200 with an error body
+Open question: -</code></pre>
+</div>
+<p>In the next chat you type <code>continue from .task/login-page.md</code>, or you click <b>New chat</b> in VS Code. A hook adds the newest block, the goal and the open steps to that prompt. Older blocks move to an archive file, so the plan stays short.</p>
+<pre><code>/plugin marketplace add AlimKose/taskpass
+/plugin install taskpass@taskpass</code></pre>
+<p>The handoff is as good as the line Claude writes, so read it before you rely on it.</p>
+
+<h2>Why not resume the old session?</h2>
+<p><code>claude --resume</code> and <code>claude --continue</code> bring the whole conversation back, and with it the context that was full. They are right when you only closed the window. See <a href="compact-vs-clear.html">the ways side by side</a>.</p>
+
+<h2>More guides</h2>
+<ul class="guides">
+<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, what auto-compaction keeps, and the choices you have.</span></li>
+<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, side by side.</span></li>
+<li><a href="long-running-tasks.html">Work through a long task list</a><span>Plan files, /goal and Auto, and where each one stops.</span></li>
+</ul>
+</main>
+<footer>
+<p>taskpass is an unofficial community plugin. It is not made by, affiliated with or endorsed by Anthropic.</p>
+<p><a href="https://github.com/AlimKose/taskpass">Source on GitHub</a>, Apache-2.0. Written by <a href="https://github.com/AlimKose">AlimKose</a> with Claude as co-author.</p>
+</footer>
+</div>
+</body>
+</html>

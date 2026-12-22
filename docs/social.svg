@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" font-family="Segoe UI, system-ui, sans-serif">
+<rect width="1280" height="640" fill="#12181f"/>
+<g transform="translate(76 66) scale(3.6)"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></g>
+<text x="150" y="110" font-size="42" font-weight="700" fill="#e4ebf2">taskpass</text>
+<text x="80" y="214" font-size="66" font-weight="700" letter-spacing="-1.5" fill="#e4ebf2">Hand a full Claude Code chat</text>
+<text x="80" y="290" font-size="66" font-weight="700" letter-spacing="-1.5" fill="#e4ebf2">to the next one</text>
+<rect x="80" y="350" width="548" height="160" rx="12" fill="#1a222b" stroke="#33404d" stroke-width="2"/>
+<rect x="652" y="350" width="548" height="160" rx="12" fill="#1a222b" stroke="#33404d" stroke-width="2"/>
+<text x="108" y="396" font-size="28" font-weight="600" fill="#9fafbf">Chat 1, full</text>
+<text x="680" y="396" font-size="28" font-weight="600" fill="#9fafbf">Chat 2, fresh</text>
+<rect x="250" y="428" width="780" height="150" rx="8" fill="#6fb3ff"/>
+<g font-family="Cascadia Code, Consolas, monospace" font-size="27" fill="#0b1a2a"><text x="280" y="480">Where: step 1 done</text><text x="280" y="518">Next: 2. connect the form to the API</text><text x="280" y="556">Pitfall: errors come back as 200</text></g>
+</svg>

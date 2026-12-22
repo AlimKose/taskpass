@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code long running tasks: work through a list</title>
+<meta name="description" content="How to run a long task in Claude Code over many steps and chats: a plan file with checkboxes, /goal, and taskpass Auto with its stops.">
+<link rel="canonical" href="https://alimkose.github.io/taskpass/long-running-tasks.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="taskpass">
+<meta property="og:title" content="Claude Code long running tasks: work through a list">
+<meta property="og:description" content="How to run a long task in Claude Code over many steps and chats: a plan file with checkboxes, /goal, and taskpass Auto with its stops.">
+<meta property="og:url" content="https://alimkose.github.io/taskpass/long-running-tasks.html">
+<meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="taskpass: hand a full Claude Code chat to the next one">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "taskpass",
+      "item": "https://alimkose.github.io/taskpass/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Long running tasks",
+      "item": "https://alimkose.github.io/taskpass/long-running-tasks.html"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+<a class="mark" href="./"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></svg> taskpass</a>
+<a href="./#guides">Guides</a>
+<a href="./#install">Install</a>
+<a href="https://github.com/AlimKose/taskpass">GitHub</a>
+</header>
+<main>
+<p class="crumbs"><a href="./">taskpass</a> / Long running tasks</p>
+<h1>Work through a long task list with Claude Code</h1>
+<p class="lead">A long task outlives one context window. Keep the list in a file and not in the chat, close one step at a time, and decide in advance where it has to stop.</p>
+
+<h2>Start with a plan file</h2>
+<pre><code># Login page
+
+Goal: people can sign in with e-mail and password.
+
+- [ ] 1. Add the form with validation
+- [ ] 2. Connect it to the API
+- [ ] 3. Write the tests</code></pre>
+<p>Steps work best when each one ends in something you can check, such as a test that passes. If a step needs the word "and" twice, split it.</p>
+
+<h2>Three ways to run it</h2>
+<h3>By hand</h3>
+<p>Ask for one step, look at the result, commit, ask for the next. Slow, and the safest when you do not know the code yet.</p>
+<h3>With /goal</h3>
+<p><code>/goal all tests in tests/login pass</code> makes Claude keep working over several turns until the condition is met. It is <a href="https://code.claude.com/docs/en/commands">built into Claude Code</a> and fits work with one clear end. It works towards a condition, not through your list.</p>
+<h3>With taskpass Auto</h3>
+<p>Auto sends the plan's next open step after each answer. Past the limit you set, it starts a fresh chat and goes on there with the handoff. You turn it on for each plan.</p>
+
+<h2>Where Auto stops</h2>
+<p>It turns itself off when:</p>
+<ul>
+<li>every step is closed,</li>
+<li>no step was closed in 3 turns,</li>
+<li>it sent 20 steps with no prompt from you,</li>
+<li>the last step it sent changed nothing,</li>
+<li>the plan reached its daily limit of new chats, 5 by default.</li>
+</ul>
+<p>It waits when Claude asks you something, when the next step mentions production or a deploy, or when something still runs. The <a href="https://github.com/AlimKose/taskpass#how-auto-works">README has the full list</a>.</p>
+<p>It has no feature for usage limits: it does not wait for a reset and continue.</p>
+
+<h2>Before you leave it alone</h2>
+<ul>
+<li>Auto runs with the permissions your chat has. Set them as you would for work nobody watches.</li>
+<li>Work on a branch, with everything else committed.</li>
+<li>Write steps that need you, such as a deploy or a payment, with <code>(on hold: needs me)</code> at the end. Auto skips them.</li>
+</ul>
+<p><a href="./#install">Install taskpass</a>, or read on:</p>
+<ul class="guides">
+<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, what auto-compaction keeps, and the choices you have.</span></li>
+<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, side by side.</span></li>
+<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff file you can write by hand today, and what to put in it.</span></li>
+</ul>
+</main>
+<footer>
+<p>taskpass is an unofficial community plugin. It is not made by, affiliated with or endorsed by Anthropic.</p>
+<p><a href="https://github.com/AlimKose/taskpass">Source on GitHub</a>, Apache-2.0. Written by <a href="https://github.com/AlimKose">AlimKose</a> with Claude as co-author.</p>
+</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code context window full: what to do</title>
+<meta name="description" content="What fills the Claude Code context window, what auto-compaction keeps and loses, and when to use /compact, /clear or a new chat.">
+<link rel="canonical" href="https://alimkose.github.io/taskpass/context-window-full.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="taskpass">
+<meta property="og:title" content="Claude Code context window full: what to do">
+<meta property="og:description" content="What fills the Claude Code context window, what auto-compaction keeps and loses, and when to use /compact, /clear or a new chat.">
+<meta property="og:url" content="https://alimkose.github.io/taskpass/context-window-full.html">
+<meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="taskpass: hand a full Claude Code chat to the next one">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "taskpass",
+      "item": "https://alimkose.github.io/taskpass/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "Context window full",
+      "item": "https://alimkose.github.io/taskpass/context-window-full.html"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+<a class="mark" href="./"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></svg> taskpass</a>
+<a href="./#guides">Guides</a>
+<a href="./#install">Install</a>
+<a href="https://github.com/AlimKose/taskpass">GitHub</a>
+</header>
+<main>
+<p class="crumbs"><a href="./">taskpass</a> / Context window full</p>
+<h1>Claude Code context window full: what to do</h1>
+<p class="lead">If the work is the same, run <code>/compact</code> with a line on what to keep. If the work is new, run <code>/clear</code>. If the task is long and the details matter, write down where you are and start a new chat from that note.</p>
+
+<h2>See what fills it</h2>
+<p>Run <code>/context</code>. It draws the current use as a grid and suggests what to trim. Two parts matter:</p>
+<ul>
+<li><b>The fixed part:</b> system prompt, tools, <code>CLAUDE.md</code>, skills. Every new chat pays for it again, so clearing does not shrink it. Shorter instruction files and fewer unused servers do.</li>
+<li><b>The conversation:</b> your prompts, the answers and every file and command output Claude read. This is what <code>/compact</code> and <code>/clear</code> reduce.</li>
+</ul>
+
+<h2>What happens if you do nothing</h2>
+<p>Claude Code compacts by itself as you come near its limit: it replaces the conversation with a summary. The <a href="https://code.claude.com/docs/en/how-claude-code-works">documentation</a> says the summary keeps your requests and key code snippets, but detailed instructions from early in the conversation may be lost.</p>
+<p>The project's root <code>CLAUDE.md</code> is read from disk again afterwards, so a rule that must always hold belongs there and not in the chat. The docs list <a href="https://code.claude.com/docs/en/context-window">what survives compaction</a>.</p>
+
+<h2>Pick a way out</h2>
+<ul>
+<li><b>Same task, a bit more to do:</b> <code>/compact keep the failing test names and the API decision</code>. The text after the command tells Claude what to focus on.</li>
+<li><b>Another task:</b> <code>/clear</code>. The old conversation is saved, and <code>/resume</code> opens it again.</li>
+<li><b>A long task with decisions you cannot afford to lose:</b> put the state in a file and <a href="handoff-to-new-session.html">hand it to a new session</a>. You can check a file. A summary you mostly have to trust.</li>
+</ul>
+<p>It is easier to do any of these at the end of a step than in the middle of one.</p>
+
+<h2>Where taskpass fits</h2>
+<p>It shows both numbers above the prompt, so you see the limit coming. Past the limit you choose, 250k conversation tokens by default, it offers a new chat that starts from the handoff in your plan file. <a href="./#install">Install it</a>, or keep reading:</p>
+<ul class="guides">
+<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, side by side.</span></li>
+<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff file you can write by hand today, and what to put in it.</span></li>
+<li><a href="long-running-tasks.html">Work through a long task list</a><span>Plan files, /goal and Auto, and where each one stops.</span></li>
+</ul>
+</main>
+<footer>
+<p>taskpass is an unofficial community plugin. It is not made by, affiliated with or endorsed by Anthropic.</p>
+<p><a href="https://github.com/AlimKose/taskpass">Source on GitHub</a>, Apache-2.0. Written by <a href="https://github.com/AlimKose">AlimKose</a> with Claude as co-author.</p>
+</footer>
+</div>
+</body>
+</html>

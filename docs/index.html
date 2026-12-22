@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>taskpass: hand a full Claude Code chat to the next one</title>
+<meta name="description" content="A free Claude Code plugin that shows how full the chat is, keeps a short handoff in a Markdown plan file, and starts the next chat from it.">
+<link rel="canonical" href="https://alimkose.github.io/taskpass/">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="taskpass">
+<meta property="og:title" content="taskpass: hand a full Claude Code chat to the next one">
+<meta property="og:description" content="A free Claude Code plugin that shows how full the chat is, keeps a short handoff in a Markdown plan file, and starts the next chat from it.">
+<meta property="og:url" content="https://alimkose.github.io/taskpass/">
+<meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="taskpass: hand a full Claude Code chat to the next one">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "taskpass",
+  "description": "A Claude Code plugin that hands the work of a full chat to the next one, through a plain Markdown plan file in your repository.",
+  "url": "https://alimkose.github.io/taskpass/",
+  "image": "https://alimkose.github.io/taskpass/social.png",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows",
+  "softwareRequirements": "Claude Code, Node.js, git",
+  "softwareVersion": "0.1.0",
+  "license": "https://www.apache.org/licenses/LICENSE-2.0",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": 0,
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "AlimKose",
+    "url": "https://github.com/AlimKose"
+  },
+  "sameAs": "https://github.com/AlimKose/taskpass"
+}
+</script>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+<a class="mark" href="./"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></svg> taskpass</a>
+<a href="./#guides">Guides</a>
+<a href="./#install">Install</a>
+<a href="https://github.com/AlimKose/taskpass">GitHub</a>
+</header>
+<main>
+<h1>Hand a full Claude Code chat to the next one</h1>
+<p class="lead">taskpass is a Claude Code plugin. It shows how full the chat is, keeps a short handoff in a Markdown plan file, and gives the next chat that handoff, so it goes on from where the last one stopped.</p>
+<p class="actions"><a class="button" href="#install">Install taskpass</a> <a href="https://github.com/AlimKose/taskpass#first-run">See the first run</a></p>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="row-dark.svg">
+<img class="row" src="row-light.svg" width="793" height="92" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, mode Always, threshold 250k, New tab, Auto 2/5, Accept, Goal, Tasks 4/9, New chat, sound, help and 2 running jobs">
+</picture>
+<p class="note">The row above the prompt in VS Code. A drawing with example numbers, not a screenshot.</p>
+
+<h2>What passes from one chat to the next</h2>
+<div class="pass">
+<p class="chat"><b>Chat 1 is full</b>Claude ends its answer with one hidden line. taskpass saves it in your plan file.</p>
+<p class="chat next"><b>Chat 2 starts empty</b>A hook adds the block to your first prompt, word for word.</p>
+<pre class="slip"><code>## HANDOFF 2026-01-15T10:42Z · 9e0edb7
+Where: step 1 done, form validates e-mail and password
+Next: 2. connect the form to the API, start in src/api.ts
+Pitfall: the API returns 200 with an error body
+Open question: -</code></pre>
+</div>
+<p>The block is plain text in <code>.task/&lt;name&gt;.md</code>, next to your plan's checkboxes. You can read it, correct it and commit it. The new chat also gets the last answer when you click <b>New chat</b>.</p>
+
+<h2>What it does</h2>
+<ul>
+<li><b>Shows the size.</b> Total context and conversation tokens, with a warning colour past the limit you set.</li>
+<li><b>Writes no summary of the chat.</b> The handoff is one line at the end of an answer. It takes no extra model turn.</li>
+<li><b>Can go on alone.</b> With <b>Auto</b> on, it sends the plan's next step after each answer and moves to a fresh chat past the limit. It is off until you click it, and it waits when Claude asks you something.</li>
+<li><b>Stays on your computer.</b> The plugin makes no network calls of its own.</li>
+</ul>
+
+<h2 id="install">Install</h2>
+<p>In Claude Code:</p>
+<pre><code>/plugin marketplace add AlimKose/taskpass
+/plugin install taskpass@taskpass</code></pre>
+<p>Then start a new chat. You need <code>node</code> and <code>git</code> on your PATH, and a project that is a git repository.</p>
+<p>Made and used on Windows 11 with the VS Code extension. On macOS, Linux and WSL it has not been tried on a real system, and in the terminal the row has fewer buttons. The README lists <a href="https://github.com/AlimKose/taskpass#tested-platforms">what was tested where</a> and the <a href="https://github.com/AlimKose/taskpass#limits">known limits</a>.</p>
+
+<h2 id="guides">Guides</h2>
+<p>These help with or without the plugin.</p>
+<ul class="guides">
+<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, what auto-compaction keeps, and the choices you have.</span></li>
+<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, side by side.</span></li>
+<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff file you can write by hand today, and what to put in it.</span></li>
+<li><a href="long-running-tasks.html">Work through a long task list</a><span>Plan files, /goal and Auto, and where each one stops.</span></li>
+</ul>
+</main>
+<footer>
+<p>taskpass is an unofficial community plugin. It is not made by, affiliated with or endorsed by Anthropic.</p>
+<p><a href="https://github.com/AlimKose/taskpass">Source on GitHub</a>, Apache-2.0. Written by <a href="https://github.com/AlimKose">AlimKose</a> with Claude as co-author.</p>
+</footer>
+</div>
+</body>
+</html>

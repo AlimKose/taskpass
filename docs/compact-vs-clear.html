@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claude Code /compact vs /clear vs new session</title>
+<meta name="description" content="What /compact, /clear, --resume and a handoff file keep and drop in Claude Code, side by side, and which one to use when.">
+<link rel="canonical" href="https://alimkose.github.io/taskpass/compact-vs-clear.html">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="taskpass">
+<meta property="og:title" content="Claude Code /compact vs /clear vs new session">
+<meta property="og:description" content="What /compact, /clear, --resume and a handoff file keep and drop in Claude Code, side by side, and which one to use when.">
+<meta property="og:url" content="https://alimkose.github.io/taskpass/compact-vs-clear.html">
+<meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="taskpass: hand a full Claude Code chat to the next one">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  "itemListElement": [
+    {
+      "@type": "ListItem",
+      "position": 1,
+      "name": "taskpass",
+      "item": "https://alimkose.github.io/taskpass/"
+    },
+    {
+      "@type": "ListItem",
+      "position": 2,
+      "name": "/compact vs /clear",
+      "item": "https://alimkose.github.io/taskpass/compact-vs-clear.html"
+    }
+  ]
+}
+</script>
+</head>
+<body>
+<div class="wrap">
+<header class="top">
+<a class="mark" href="./"><svg width="22" height="22" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="#3794FF" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="#3794FF"/></svg> taskpass</a>
+<a href="./#guides">Guides</a>
+<a href="./#install">Install</a>
+<a href="https://github.com/AlimKose/taskpass">GitHub</a>
+</header>
+<main>
+<p class="crumbs"><a href="./">taskpass</a> / /compact vs /clear</p>
+<h1>/compact vs /clear vs a new session</h1>
+<p class="lead"><code>/compact</code> goes on with a summary of the conversation. <code>/clear</code> starts a new, empty conversation. They answer different questions: is this still the same work, or not?</p>
+
+<h2>Side by side</h2>
+<div class="table" tabindex="0" role="region" aria-label="Comparison of the ways to free context">
+<table>
+<thead><tr><th scope="col">Way</th><th scope="col">What the model still sees</th><th scope="col">What is gone from context</th><th scope="col">Use it when</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>/compact</code></th><td>A summary of the conversation, and your <code>CLAUDE.md</code></td><td>The exact wording and most details from before</td><td>You are in the middle of one task</td></tr>
+<tr><th scope="row"><code>/clear</code></th><td>Only what every chat starts with</td><td>The whole conversation</td><td>You switch to unrelated work</td></tr>
+<tr><th scope="row">New chat plus a handoff file</th><td>What every chat starts with, and the note you wrote</td><td>Everything you did not write down</td><td>One task is longer than one chat</td></tr>
+<tr><th scope="row"><code>claude --resume</code></th><td>The old conversation</td><td>Nothing, so it frees nothing</td><td>You closed the chat and want it back</td></tr>
+</tbody>
+</table>
+</div>
+
+<h2>Is /clear the same as a new session?</h2>
+<p>Yes for the context: both begin empty. The <a href="https://code.claude.com/docs/en/commands">command list</a> gives <code>/new</code> as another name for <code>/clear</code>. Opening a second chat has one advantage: the first one stays on screen, so you can compare.</p>
+
+<h2>Does /clear delete the conversation?</h2>
+<p>No. Sessions are saved as you work, and you can go back with <code>/resume</code>. <code>/clear login work</code> gives the old one a name you will find in that list. The <a href="https://code.claude.com/docs/en/sessions">sessions page</a> explains it.</p>
+
+<h2>Can I tell /compact what to keep?</h2>
+<p>Yes, write it after the command: <code>/compact focus on the auth bug fix</code>. <code>/clear</code> takes a name, not instructions.</p>
+
+<h2>Compact or hand off?</h2>
+<p>Compacting is one command and needs no preparation. The model decides what stays, inside the chat. A handoff costs you a few lines of text, and in return you can read exactly what the next chat will know, fix it, and share it with someone else. They combine well: compact within a step, hand off between steps.</p>
+<p>taskpass does the second part: Claude writes the lines at the end of an answer, the plugin saves them in your plan file and gives them to the next chat. <a href="handoff-to-new-session.html">See what a handoff looks like</a>.</p>
+
+<h2>More guides</h2>
+<ul class="guides">
+<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, what auto-compaction keeps, and the choices you have.</span></li>
+<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff file you can write by hand today, and what to put in it.</span></li>
+<li><a href="long-running-tasks.html">Work through a long task list</a><span>Plan files, /goal and Auto, and where each one stops.</span></li>
+</ul>
+</main>
+<footer>
+<p>taskpass is an unofficial community plugin. It is not made by, affiliated with or endorsed by Anthropic.</p>
+<p><a href="https://github.com/AlimKose/taskpass">Source on GitHub</a>, Apache-2.0. Written by <a href="https://github.com/AlimKose">AlimKose</a> with Claude as co-author.</p>
+</footer>
+</div>
+</body>
+</html>

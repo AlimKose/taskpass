@@ -7,8 +7,8 @@ gives the next chat that block, so it goes on from where the last one stopped. I
 plan's next step after each answer and moves to a fresh chat past the limit you set.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/row-dark.svg">
-  <img src="assets/row-light.svg" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, mode Always, threshold 250k, New tab, Auto 2/5, Accept, Goal, Tasks 4/9, New chat, sound, help, and a gear showing 2 running jobs">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/row-dark.svg">
+  <img src="docs/row-light.svg" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, mode Always, threshold 250k, New tab, Auto 2/5, Accept, Goal, Tasks 4/9, New chat, sound, help, and a gear showing 2 running jobs">
 </picture>
 
 *The row above the prompt in VS Code. A drawing with example numbers, not a screenshot.*
@@ -218,6 +218,8 @@ holds the last answer of up to 40 chats, at most 6,000 characters each, for the 
 
 ## More
 
+- Guides: [context window full](https://alimkose.github.io/taskpass/context-window-full.html), [/compact vs /clear vs a new session](https://alimkose.github.io/taskpass/compact-vs-clear.html),
+  [hand off to a new session](https://alimkose.github.io/taskpass/handoff-to-new-session.html), [long running tasks](https://alimkose.github.io/taskpass/long-running-tasks.html)
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the code is laid out
 - [AUTHORITY.md](AUTHORITY.md): which signal may trigger which action
 - [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [CHANGELOG.md](CHANGELOG.md)
