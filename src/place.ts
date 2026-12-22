@@ -6,7 +6,7 @@ import type { AutoChat, Bond, Home, Reading, Run, Steps } from '../types'
 import { handoffNext, newestBlock, withItems } from './block.ts'
 import type { Block } from './block.ts'
 import { aheadOf, readSteps, sigOf } from './plan.ts'
-import { AUTO_DEFAULTS, autoKey, bondKey, runKey, saneAuto, saneBond, saneRun } from './store.ts'
+import { AUTO_DEFAULTS, autoKey, bondKey, runKey, saneAuto, saneBond, saneRun, touchedKey } from './store.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
 const reading = atom({ plugin: 'taskpass', key: 'reading' } as const, null)
@@ -94,9 +94,39 @@ export async function inOrder($: any, file: string | null, said: string | null, 
   }
 }
 
-// .git/logs/HEAD moves on every commit, checkout or reset; a worktree's .git is a file and reads as unknown
+// logs/HEAD in the repo's git folder moves on every commit, checkout or reset. null = no repo, or one that keeps no such log.
+// One stat where the plan stands at the top of a plain clone; else the first .git up from it is asked, as git does
 export async function headTime($: any, dir: string): Promise<number | null> {
-  return (await $.fs.stat(`${dir.replace(/[\\/]\.task$/, '')}/.git/logs/HEAD`).catch(() => null))?.mtimeMs ?? null
+  const root = dir.replace(/[\\/]\.task$/, '')
+  const logOf = async (git: string): Promise<number | null> => (await $.fs.stat(`${git}/logs/HEAD`).catch(() => null))?.mtimeMs ?? null
+  const here = await logOf(`${root}/.git`)
+  if (here !== null) return here
+  let at = root
+  for (let i = 0; i < 12; i++) {
+    const st = await $.fs.stat(`${at}/.git`).catch(() => null)
+    if (st !== null) {
+      const git = st.kind === 'file' ? await gitDirOf($, at, st.size) : `${at}/.git`
+      return git === null ? null : logOf(git)
+    }
+    const up = at.replace(/[\\/][^\\/]+$/, '')
+    if (up === at || up === '') break
+    at = up
+  }
+  return null
+}
+// the .git of a worktree or a submodule is a file, "gitdir: <path>", absolute or relative to its own folder. A path to another
+// machine is not followed: asking for it would sign in there
+const MAX_GITFILE = 4_096
+async function gitDirOf($: any, dir: string, size: number): Promise<string | null> {
+  if (!(size <= MAX_GITFILE)) return null
+  const to = /^gitdir: ([^\u0000-\u001f]+)\r?\n?$/.exec(await $.fs.read(`${dir}/.git`).catch(() => ''))?.[1]?.trim()
+  if (to === undefined || to === '' || /^[\\/]{2}/.test(to)) return null
+  return /^([A-Za-z]:)?[\\/]/.test(to) ? to : `${dir}/${to}`
+}
+// with no commit to go by, a block is as old as the work after it: this chat's last file change, 0 = none
+async function lastChange($: any): Promise<number> {
+  const at: unknown = (await $.store.get(touchedKey(await $.session.id())).catch(() => null))?.at
+  return typeof at === 'number' && Number.isFinite(at) ? at : 0
 }
 
 export const LIVE_AGENT = new Set(['running', 'pending', 'waiting'])
@@ -146,7 +176,7 @@ export async function measure($: any): Promise<Reading> {
       steps = block?.steps ?? null
       sig = block?.sig ?? null
       run = file !== null && steps !== null ? saneRun(await $.store.get(runKey(dir, file)).catch(() => null)) : null
-      headAt = await headTime($, dir)
+      headAt = (await headTime($, dir)) ?? (await lastChange($))
     }
   } catch {}
   // read each time: a /clear, a restart or another chat of the file moves it and no event says so

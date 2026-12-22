@@ -39,7 +39,7 @@ export type Reading = {
   steps: Steps | null
   /** the runner's counters of the bound plan, null when the chat is unbound */
   run: Run | null
-  /** mtime of <repo>/.git/logs/HEAD (last commit, checkout or reset), null when unknown */
+  /** the last commit, checkout or reset (mtime of logs/HEAD in the repo's git folder); with no repo this chat's last file change, 0 when it made none; null when there is no .task folder */
   headAt: number | null
   /** FNV-1a 32-bit hash of the bound file's text, null when the chat is unbound */
   sig: number | null

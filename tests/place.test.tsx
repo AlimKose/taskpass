@@ -82,13 +82,13 @@ test('a /clear from outside the project still takes the hand-over', async ($, on
 
 // a block is up to date when no commit came after it: where that commit is read, for each way a folder can sit in a repo
 const HOUR = 3_600_000
-const HEAD_OF: [string, Record<string, string>, string][] = [
+const HEAD_OF: [string, Record<string, string | number>, string][] = [
   ['a worktree', { 'C:/repo/.git': `gitdir: C:/main/.git/worktrees/repo${nl}` }, 'C:/main/.git/worktrees/repo/logs/HEAD'],
   ['a submodule, named by a relative path', { 'C:/repo/.git': `gitdir: ../.git/modules/repo${nl}` }, 'C:/.git/modules/repo/logs/HEAD'],
-  ['a plan in a subfolder of the repo', {}, 'C:/.git/logs/HEAD'],
+  ['a plan in a subfolder of the repo', { 'C:/.git': 1 }, 'C:/.git/logs/HEAD'],
 ]
 for (const [name, files, log] of HEAD_OF) test(`${name}: a commit after the block asks for a new one, a block after it lets Auto renew`, async ($, on) => {
-  const w = world({ now: NOW + 2 * HOUR, git: { ...files, [log]: NOW + HOUR } })
+  const w = world({ file: ['# w', '- [x] one', '- [ ] two', '', block('x', '-')].join(nl), now: NOW + 2 * HOUR, git: { ...files, [log]: NOW + HOUR } })
   engine(on, w)
   await start($, w)
   expect([await hasButton($, 'handoff'), await hasButton($, 'newchat')]).toEqual([true, false])

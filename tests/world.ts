@@ -57,7 +57,7 @@ export type World = {
   refuseDeletes?: number
   // the one git repo: git run in a folder outside it exits 128, as in a folder with no repo; unset = every folder is one
   repo?: string
-  // what is on disk at and under each .git, path to text or to a time; unset = every .git/logs/HEAD is there, at headAt
+  // what is on disk at and under each .git, path to text (a file) or to a time (a .git folder, a log); unset = every .git/logs/HEAD is there, at headAt
   git?: Record<string, string | number>
   gitAsked?: string[]
   // what session.info answers; unset platform = windows
@@ -205,7 +205,7 @@ export function engine(on: any, w: World) {
     const isLink = w.links?.test(e.path) === true
     const git = gitAt(e.path)
     if (git === null) throw new Error('ENOENT')
-    if (git !== undefined) return { value: { kind: 'file', size: typeof git === 'string' ? git.length : 1, mtimeMs: typeof git === 'number' ? git : 1, isLink } }
+    if (git !== undefined) return { value: { kind: typeof git === 'number' && /\/\.git$/.test(slashed(e.path)) ? 'dir' : 'file', size: typeof git === 'string' ? git.length : 1, mtimeMs: typeof git === 'number' ? git : 1, isLink } }
     if (inTask(e.path)) {
       const text = w.files ? w.files[base(e.path)] : base(e.path) === w.fileName ? w.file : undefined
       if (text === undefined) throw new Error('ENOENT')
