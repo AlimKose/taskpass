@@ -45,6 +45,7 @@ test('the Tasks pane lists the checkboxes of the newest handoff file, in English
   expect(await band.find({ type: 'Button', key: 'tasks' } as any)).toBeDefined()
   await band.unmount()
   const pane = await $.ui.mount({ plugin: 'taskpass', surface: 'vscode', component: 'Pane', requestId: 'tasks', props: { title: 'Tasks', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} } } as any)
+  await pane.press({ key: 'fold-done' } as any)
   // both marks are filled, the colour tells them apart; the open step comes first
   const marks = (await pane.findAll({ type: 'Text', text: /^● $/ })).map(x => JSON.stringify(x))
   expect(marks).toHaveLength(2)
@@ -55,8 +56,9 @@ test('the Tasks pane lists the checkboxes of the newest handoff file, in English
   expect(await pane.find({ type: 'Text', text: /^● closed one$/ })).toBeDefined()
   expect(await pane.find({ type: 'Button', key: 'task-0' } as any)).toBeDefined()
   expect(await pane.find({ type: 'Button', key: 'task-1' } as any)).toBeUndefined()
-  // the file heads the pane
-  expect(JSON.stringify(await pane.find({ type: 'Text', text: /^\.task\/w\.md$/ }))).toContain('"bold":true')
+  // the plan's heading is the title, the file sits under it
+  expect(JSON.stringify(await pane.find({ type: 'Text', text: /^w$/ }))).toContain('"bold":true')
+  expect(await pane.find({ type: 'Text', text: /^\.task\/w\.md$/ })).toBeDefined()
   // the text keeps the default colour; a finished line is faded, never struck through, and an open one is not faded
   const openText = JSON.stringify(await pane.find({ type: 'Text', text: /^open one$/ }))
   const doneText = JSON.stringify(await pane.find({ type: 'Text', text: /^closed one$/ }))
@@ -180,7 +182,9 @@ test('the badge counts every box of a 76-box plan, closings past the 40th move i
   expect((await band.find({ type: 'Button', key: 'tasks' } as any))?.text).toBe('Tasks 44/76')
   const pane = await $.ui.mount(paneAt)
   // 40 rows at most: all 32 open boxes, the 8 newest closed ones, and a line for the 36 left out
-  expect(await pane.findAll({ type: 'Text', text: /^● $/ })).toHaveLength(40)
+  await pane.press({ key: 'fold-done' } as any)
+  expect(await pane.findAll({ type: 'Button', text: /^(?:● | {2})open \d+$/ } as any)).toHaveLength(32)
+  expect(await pane.findAll({ type: 'Text', text: /^● done \d+$/ })).toHaveLength(8)
   expect(await pane.find({ type: 'Text', text: /^open 44$/ })).toBeDefined()
   expect(await pane.find({ type: 'Text', text: /^open 75$/ })).toBeDefined()
   expect(await pane.find({ type: 'Text', text: /^done 43$/ })).toBeDefined()
@@ -560,7 +564,7 @@ test('a plan with no findings and sub-boxes counts only its outermost steps on t
 })
 
 // open steps on top in full, held faded with ⏸, Done one line each, Findings apart
-test('the pane: Steps d/t, open steps first in full with their open sub-boxes, held with ⏸, then Done, then Findings', async ($, on) => {
+test('the pane: count, the current step in full with its open sub-box, held with ⏸, then Done, then Findings', async ($, on) => {
   const long = 'the open step text that runs well past one line of the pane and keeps going on the second line'
   const w = world({
     file: [
@@ -586,9 +590,12 @@ test('the pane: Steps d/t, open steps first in full with their open sub-boxes, h
   expect((await band.find({ type: 'Button', key: 'tasks' } as any))?.text).toBe('Tasks 2/4 · ⚠1')
   await band.unmount()
   const pane = await $.ui.mount(paneAt)
+  await pane.press({ key: 'fold-done' } as any)
+  await pane.press({ key: 'fold-findings' } as any)
   const texts = (await pane.findAll({ type: 'Text' } as any)).map((x: any) => x.text as string)
   const at = (re: RegExp) => texts.findIndex(t => re.test(t))
-  expect(at(/^Steps 2\/4$/)).toBeGreaterThan(at(/^\.task\/w\.md$/))
+  expect(at(/^2\/4  ██░░$/)).toBeGreaterThan(-1)
+  expect(at(/^2\/4  ██░░$/)).toBeLessThan(at(/^\.task\/w\.md$/))
   // open step in full, its open sub-box under it, the held step after, then Done, then Findings with the open one first
   expect(at(new RegExp(`^2\\. ${long}$`))).toBeGreaterThan(-1)
   expect(at(/^2b sub-box$/)).toBeGreaterThan(at(new RegExp(`^2\\. ${long}$`)))
@@ -603,9 +610,9 @@ test('the pane: Steps d/t, open steps first in full with their open sub-boxes, h
   expect((done1?.length ?? 99) <= 38).toBe(true)
   expect(done1?.slice(0, -1).endsWith(' ')).toBe(false)
   expect(at(/^4\. done too$/)).toBeGreaterThan(at(/^Done$/))
-  expect(at(/^Findings ⚠1 open \/ 2$/)).toBeGreaterThan(at(/^4\. done too$/))
+  expect(at(/^Findings$/)).toBeGreaterThan(at(/^4\. done too$/))
   expect(at(/^X-S2 open x finding$/)).toBeLessThan(at(/^X-S1 fixed$/))
-  expect(at(/^X-S2 open x finding$/)).toBeGreaterThan(at(/^Findings/))
+  expect(at(/^X-S2 open x finding$/)).toBeGreaterThan(at(/^Findings$/))
   // keys: open step rows press to fill the goal; the open finding too
   await pane.press({ key: 'finding-0' } as any)
   expect(w.fills.at(-1)).toBe('/goal X-S2 open x finding (or stop after 20 turns)')
@@ -623,6 +630,8 @@ test('40 rows over steps and findings: open steps, then open findings, then the 
   engine(on, w)
   await start($, w)
   const pane = await $.ui.mount(paneAt)
+  await pane.press({ key: 'fold-done' } as any)
+  await pane.press({ key: 'fold-findings' } as any)
   // 5 open steps + 20 open findings + the 15 newest done steps = 40; 10 done steps and 10 done findings left out
   expect(await pane.find({ type: 'Text', text: /^done 15$/ })).toBeDefined()
   expect(await pane.find({ type: 'Text', text: /^done 14$/ })).toBeUndefined()
@@ -641,6 +650,8 @@ test('a plan whose boxes are all findings still shows the badge and the pane', a
   expect((await band.find({ type: 'Button', key: 'tasks' } as any))?.text).toBe('Tasks 0/0 · ⚠1')
   await band.unmount()
   const pane = await $.ui.mount(paneAt)
+  expect(await pane.find({ type: 'Button', key: 'now-finding' } as any)).toBeDefined()
+  await pane.press({ key: 'fold-findings' } as any)
   expect(await pane.find({ type: 'Button', key: 'finding-0' } as any)).toBeDefined()
   await pane.unmount()
 })
