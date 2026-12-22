@@ -135,3 +135,24 @@ test('a narrow window cuts the text to its width and keeps the name a button', a
   expect(next.length > 0 && next.length <= 30).toBe(true)
   await pane.unmount()
 })
+
+test('the last item of the Tasks pane opens the window with one read, shows the count after it and sends nothing; it is there with no plan too', async ($, on) => {
+  const w = world()
+  const ran: string[][] = []
+  reader(on, w, json(answer()), ran)
+  await start($, w)
+  const pane = await $.ui.mount({ ...at(60), requestId: 'tasks', props: { ...at(60).props, title: 'Tasks' } })
+  const label = async () => (await pane.find({ type: 'Button', key: 'open-plans' } as any))?.text
+  expect(await label()).toBe('Open plans')
+  expect(ran).toEqual([])
+  await pane.press({ key: 'open-plans' } as any)
+  await settle()
+  expect(ran).toHaveLength(1)
+  expect(await label()).toBe('Open plans 4')
+  expect([...w.submitted, ...w.fills, ...w.goals]).toEqual([])
+  await pane.unmount()
+  delete w.store['bond:s1']
+  const bare = await $.ui.mount({ ...at(60), requestId: 'tasks', props: { ...at(60).props, title: 'Tasks' } })
+  expect(await bare.find({ type: 'Button', key: 'open-plans' } as any)).toBeDefined()
+  await bare.unmount()
+})
