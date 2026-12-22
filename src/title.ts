@@ -1,4 +1,5 @@
 // A chat's title and a plan's 2-character code. Pure.
+import { saidCode, SANE_CODE } from './names.mjs'
 
 // an old file's id line; only its T number is read (planCode), taskpass writes no such line any more
 const ID_LINE = /^ID:(.*)$/m
@@ -38,15 +39,8 @@ const CODE_BACK = (() => {
   for (let x = 1; x < CODE_COUNT; x++) if ((CODE_STEP * x) % CODE_COUNT === 1) return x
   throw new Error('taskpass: CODE_STEP shares a factor with CODE_COUNT')
 })()
-const SANE_CODE = /^[a-hjkmnp-z2-9]{2}$/
-// the head of a plan: the lines before its first ## section, where taskpass writes its line and reads it
-const CODE_LINE = /^Code:(.*)$/m
 // an old file's id, read leniently: T and its number whatever follows; T0, a leading zero or 7 digits are out of bounds
 const T_CODE = /^T([0-9]+)(?![0-9])/
-const headOf = (text: string) => {
-  const at = text.search(/^## /m)
-  return at === -1 ? text : text.slice(0, at)
-}
 export function codeAt(n: number): string | null {
   if (!Number.isInteger(n) || n < 1 || n > CODE_COUNT) return null
   const j = ((n - 1) * CODE_STEP + CODE_START) % CODE_COUNT
@@ -60,8 +54,7 @@ export function codeIndex(code: string): number | null {
 // the plan's code: its Code: line, else the T number of its ID: line; bad when either is out of its bounds (the person
 // fixes it, nothing is titled from it and no line is written over it); null when it has none yet
 export function planCode(text: string): { code: string } | { bad: true } | null {
-  const line = CODE_LINE.exec(headOf(text))
-  const said = line?.[1]?.trim()
+  const said = saidCode(text)
   if (said !== undefined) return SANE_CODE.test(said) ? { code: said } : { bad: true }
   const id = ID_LINE.exec(text)?.[1]?.trim()
   const t = id === undefined ? undefined : T_CODE.exec(id)?.[1]
