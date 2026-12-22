@@ -49,7 +49,7 @@ export type Reading = {
   startedAt: number
 }
 
-/** all = HANDOFF button always shown · over = shown when msg ≥ threshold · off = the threshold does nothing: no button, no due line, Auto holds */
+/** all, over = On: two stored words of older versions, read the same; a press stores over, never a new word an older version would drop · off = the threshold does nothing: no button, no due line, Auto holds */
 export type Mode = 'all' | 'over' | 'off'
 
 /** how Auto renews a plan chat past the threshold: tab = a new chat tab, the old chat stays open to review · clear = /clear in the same tab when nothing of the chat runs, else a new tab */

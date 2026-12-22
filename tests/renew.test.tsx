@@ -340,7 +340,7 @@ test('the renew button shows New tab by default, a click cycles to Clear and bac
   expect(w.store[CHAT('s1')]).toEqual({ mode: 'over', threshold: 150_000, renew: 'tab', at: NOW })
   expect(w.store[PROJECT]).toEqual({ mode: 'over', threshold: 150_000, renew: 'tab', at: NOW })
   expect(await hasButton($, 'renew', 'terminal')).toBe(false)
-  // Over to Off
+  // On to Off
   await press($, 'mode')
   expect(await hasButton($, 'renew')).toBe(false)
 })

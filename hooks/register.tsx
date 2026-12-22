@@ -1,8 +1,10 @@
 // taskpass: one row above the prompt, on every surface (VS Code included):
-//   c 85k · m 35k · h 12m  [Over][150k] [Auto 0/3][+] [Goal] [Tasks 2/5] [New chat] [?]
+//   c 85k · m 35k · h 12m  ( [On] · [150k] )  ( [Auto 0/5][+] │ [New tab] │ [☐ Accept] )  [Goal] [Tasks 2/5] [New chat]  [♪] [?]
 //
-// Row. h turns into a blue button when a handoff block is due; [x][y] are two buttons with no gap, the API has no joined
-// control. Pointing at an item shows its line of HELP above the row; [?] lists them all in a pane. c opens the Context pane:
+// Row. What is, when taskpass acts, what it then does by itself, what the person does by hand, tools. ( ) is a Box with a frame,
+// in VS Code only; no group wraps inside. The Auto one is there while Auto is off, dim, and its frame is blue while it is on. h is
+// a number; past the threshold with no fresh block [Save handoff] stands in its place.
+// Pointing at an item shows its line of HELP above the row; [?] lists them all in a pane. c opens the Context pane:
 // what fills the chat item by item and what could be cut, read on that press only. A click on the mode or the threshold changes
 // what that button shows. Auto stays on the row with no file, grey: a press says what is missing. Text size: see
 // patch-font.mjs. A green moving mark and n show only while something runs and open the list on top of the Tasks pane:
@@ -14,9 +16,8 @@
 // /clear removes. The warning colour and the handoff button follow msg against a threshold in tokens.
 //
 // Modes, per chat (kept in $.store under the session id; a chat that never clicked reads the store's default, a hand-over
-// passes them on): all = handoff button always; over = button only when msg >= threshold; off = taskpass keeps its records and
-// says nothing: bind, title, saved block and touched list stay; no note, button, hand-over or Auto; the row keeps c, m and the
-// mode button.
+// passes them on): On, stored as all or over, or Off, where taskpass keeps its records and says nothing:
+// bind, title, saved block and touched list stay; no note, button, hand-over or Auto; the row keeps c, m and the mode button.
 //
 // Turn-end block. The system prompt asks for one last line of the answer, classic.Stop saves it through handoff-write.mjs and
 // classic.MessageDisplay takes it off the screen. No tool call and no prompt of its own, so no extra turn: each one re-reads
