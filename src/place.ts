@@ -121,6 +121,7 @@ export async function measure($: any): Promise<Reading> {
   let blockAt: number | null = null
   let blockClear = false
   let blockFile: string | null = null
+  let blockTitle: string | null = null
   let blockGoal: string | null = null
   let tasks: Reading['tasks'] = null
   let steps: Steps | null = null
@@ -137,6 +138,7 @@ export async function measure($: any): Promise<Reading> {
       blockAt = block?.ts ?? null
       blockClear = block?.clear ?? false
       blockFile = block?.file ?? null
+      blockTitle = block?.title ?? null
       blockGoal = block?.goal ?? null
       tasks = block && (block.items.length > 0 || (block.findingRows?.length ?? 0) > 0)
         ? { file: block.file, items: block.items, done: block.done, total: block.total, handoffNext: handoffNext(block), findings: block.findingRows ?? [], hidden: block.hidden ?? 0 }
@@ -151,7 +153,7 @@ export async function measure($: any): Promise<Reading> {
   const auto = blockFile !== null ? saneAuto(await $.store.get(autoKey(await homeDir($), blockFile)).catch(() => null)) : null
   await update($, autoChat, () => auto ?? AUTO_DEFAULTS)
   const at = await $.clock.now()
-  const next: Reading = { percent, tokens, msg, agents, blockAt, blockClear, blockFile, blockGoal, tasks, steps, run, headAt, sig, at, startedAt }
+  const next: Reading = { percent, tokens, msg, agents, blockAt, blockClear, blockFile, blockTitle, blockGoal, tasks, steps, run, headAt, sig, at, startedAt }
   await update($, reading, () => next)
   return next
 }

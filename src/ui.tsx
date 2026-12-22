@@ -2,7 +2,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoChat, AutoLog, BandSettings, CtxView, Hold, Mode, Reading, Renew, Running, SoundCfg, Steps } from '../types'
+import type { AutoChat, AutoLog, BandSettings, CtxView, Folds, Hold, Mode, Reading, Renew, Running, SoundCfg, Steps, TaskItem } from '../types'
 import { answerFresh, askPlan, toggleAuto } from './auto.ts'
 import { askKind, fresh } from './block.ts'
 import { countUse, num, showContext, USE_DAYS } from './context.ts'
@@ -32,6 +32,7 @@ const holding: Atom<Hold | null> = atom({ plugin: 'taskpass', key: 'holding' } a
 const driver: Atom<string | null> = atom({ plugin: 'taskpass', key: 'driver' } as const, null)
 const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
 const boxesGone: Atom<{ file: string; n: number } | null> = atom({ plugin: 'taskpass', key: 'boxesGone' } as const, null)
+const folds: Atom<Folds | null> = atom({ plugin: 'taskpass', key: 'folds' } as const, null)
 const ctxView: Atom<CtxView | null> = atom({ plugin: 'taskpass', key: 'context' } as const, null)
 
 export const SOUND_PANE = 'sound'
@@ -458,97 +459,197 @@ export async function drawContext($: any, e: any): Promise<any> {
   )
 }
 
+// the label column of the Tasks pane in cells; a pane under NARROW columns puts each label over its rows instead
+const LABEL_COLS = 9
+const NARROW = 36
+const BAR_CELLS = 10
+// one cell a step, over BAR_CELLS steps a share of them: a step done shows, and only a finished plan is full
+function barOf(done: number, total: number): { full: string; rest: string } {
+  const cells = Math.min(BAR_CELLS, total)
+  const n = done >= total ? cells : done <= 0 ? 0 : Math.min(cells - 1, Math.max(1, Math.floor((done / total) * cells)))
+  return { full: '█'.repeat(n), rest: '░'.repeat(cells - n) }
+}
+
+// where each open step goes: now = the box Auto works next and the open boxes around it, waiting = on hold or inside a step on
+// hold, then = the rest. In file order every open box of a step before the current one that does not wait is around it. nested =
+// its step is in the same part
+type OpenRow = { t: TaskItem; i: number; nested: boolean }
+function openParts(items: TaskItem[]): { now: OpenRow[]; then: OpenRow[]; waiting: OpenRow[] } {
+  const parts: { now: OpenRow[]; then: OpenRow[]; waiting: OpenRow[] } = { now: [], then: [], waiting: [] }
+  const cur = items.findIndex(t => t.now)
+  let top = cur
+  while (top > 0 && items[top]?.depth === 1) top--
+  let step: { part: 'now' | 'then' | 'waiting'; held: boolean } | null = null
+  items.forEach((t, i) => {
+    if (t.done) return
+    const held = t.hold !== undefined || (t.depth === 1 && step?.held === true)
+    const part = held ? 'waiting' : i >= top && i <= cur ? 'now' : 'then'
+    parts[part].push({ t, i, nested: t.depth === 1 && step?.part === part })
+    if (t.depth !== 1) step = { part, held }
+  })
+  return parts
+}
+
 // the checklist of this chat's .task file: docks beside the chat from 800 px, above the prompt below it
 export async function drawTasks($: any, e: any): Promise<any> {
   const { Box, Button, Text } = $.ui.resolve(e)
   const r = await read($, reading)
   const list = r?.tasks ?? null
+  const file = r?.blockFile ?? null
   const g = await read($, goalNote)
   const goal = g !== null && g.startedAt === r?.startedAt ? g : null
   const rows = await read($, running)
-  const now = await read($, ticked)
-  const fnd = r?.steps?.findings
-  // a done row is one line: cut to the pane's width (20..400 columns, 60 when unknown) less the mark
+  const clock = await read($, ticked)
+  const f = await read($, folds)
+  const isOpen = { done: f !== null && f.file === file && f.done, findings: f !== null && f.file === file && f.findings }
+  const flip = (part: 'done' | 'findings') => {
+    if (file === null) return
+    void update($, folds, x => {
+      const was = x !== null && x.file === file ? x : { file, done: false, findings: false }
+      return { ...was, [part]: !was[part] }
+    }).catch(() => {})
+  }
+  // the pane's width (20..400 columns, 60 when unknown); a one-line row is cut to it less the label and the mark
   const w = (e.props as { bodyColumns?: unknown }).bodyColumns
   const cols = typeof w === 'number' && Number.isFinite(w) ? Math.min(400, Math.max(20, Math.floor(w))) : 60
+  const narrow = cols < NARROW
+  const room = cols - 2 - (narrow ? 0 : LABEL_COLS)
+
+  const done = r?.steps?.done ?? list?.done ?? 0
+  const total = r?.steps != null ? r.steps.done + r.steps.open : (list?.total ?? 0)
+  const bar = barOf(done, total)
+  const { now, then, waiting } = openParts(list?.items ?? [])
+  const doneRows = (list?.items ?? []).filter(t => t.done)
+  const findings = list?.findings ?? []
+  const fnd = r?.steps?.findings
+  const found = findings.find(t => t.now)
+  const next = list?.handoffNext ?? null
+  // hidden counts the steps left out: the done ones go to Done, the open ones under the last open part
+  const doneLeft = list !== null ? Math.max(0, list.done - doneRows.length) : 0
+  const openLeft = list !== null ? Math.max(0, list.hidden - doneLeft) : 0
+  const foundLeft = fnd !== undefined ? Math.max(0, fnd.total - findings.length) : 0
+  const idle =
+    list === null || now.length > 0 || found !== undefined || next !== null ? null
+    : waiting.length > 0 ? 'every open step is on hold'
+    : fnd !== undefined && fnd.open > 0 ? 'every open finding is on hold'
+    : total > 0 ? 'every step is done'
+    : 'every finding is closed'
+
+  const more = (n: number) => (n > 0 ? <Text dimColor>{`+${n} more`}</Text> : null)
+  const section = (id: string, label: string, bright: boolean, body: any) => (
+    <Box key={`tasks-${id}`} flexDirection={narrow ? 'column' : 'row'} marginBottom={PANE_GAP}>
+      <Box width={narrow ? undefined : LABEL_COLS} flexShrink={0}>
+        <Text bold={bright} dimColor={!bright}>{label}</Text>
+      </Box>
+      <Box flexDirection="column" flexShrink={1}>{body}</Box>
+    </Box>
+  )
+  // one element keeps the mark on the line of the text. Only the current step is bright; it and the step around it are in full, the
+  // others are one line each, and a press fills the whole text
+  const openRow = ({ t, i, nested }: OpenRow, whole: boolean) => (
+    <Button key={`task-${i}`} dimColor={t.now !== true} onPress={() => void fillGoal($, t.text)}>
+      {nested ? <Text>{'  '}</Text> : null}
+      {t.now === true ? <Text color="error">● </Text> : <Text>{'  '}</Text>}
+      {t.now === true ? <Text bold>{t.text}</Text> : <Text dimColor>{whole ? t.text : cutWords(t.text, room)}</Text>}
+    </Button>
+  )
+  const heldRow = (key: string, t: TaskItem, nested: boolean) => (
+    <Text key={key} dimColor>
+      {nested ? <Text>{'  '}</Text> : null}
+      <Text>⏸ </Text>
+      <Text dimColor>{cutWords(t.text, room)}</Text>
+      {t.hold !== undefined ? <Text dimColor>{` · on hold: ${t.hold}`}</Text> : null}
+    </Text>
+  )
+  const doneRow = (key: string, t: TaskItem) => (
+    <Text key={key} dimColor>
+      <Text color="success">● </Text>
+      <Text dimColor>{cutWords(t.text, room)}</Text>
+    </Text>
+  )
   return (
     <Box flexDirection="column">
-      {list !== null ? <Text bold>{`.task/${list.file}`}</Text> : null}
-      {list !== null && list.total > 0 ? <Text dimColor>{`Steps ${r?.steps?.done ?? list.done}/${r?.steps != null ? r.steps.done + r.steps.open : list.total}`}</Text> : null}
+      {file !== null ? (
+        <Box flexWrap="wrap" justifyContent="space-between" columnGap={2}>
+          <Text bold>{cutWords(r?.blockTitle ?? file.replace(/\.md$/i, ''), cols)}</Text>
+          {total > 0 ? (
+            <Text>
+              <Text dimColor>{`${done}/${total}  `}</Text>
+              <Text color="success">{bar.full}</Text>
+              <Text dimColor>{bar.rest}</Text>
+            </Text>
+          ) : null}
+        </Box>
+      ) : null}
+      {file !== null ? <Text dimColor>{`.task/${file}`}</Text> : null}
       {rows.length > 0 ? <Text bold color="success">Running now</Text> : null}
       {rows.map((x, i) => (
         <Text key={`run-${x.id}`}>
           <Text color="success">{`${i + 1}. `}</Text>
           <Text>{x.label}</Text>
-          <Text dimColor>{` · ${x.kind}${x.background ? ' · background' : ''} · ${since(now - x.startedAt)}`}</Text>
+          <Text dimColor>{` · ${x.kind}${x.background ? ' · background' : ''} · ${since(clock - x.startedAt)}`}</Text>
         </Text>
       ))}
-      {goal === null ? (
-        <Text dimColor>No goal set</Text>
-      ) : goal.running ? (
-        <Text bold color={HELP_BLUE}>{`Goal: ${goal.text}`}</Text>
-      ) : (
-        <Text dimColor>{`Last goal: ${goal.text}`}</Text>
-      )}
-      {list === null ? <Text dimColor>{r?.blockFile ? 'No task list. Add "- [ ] item" lines to the .task file.' : 'This chat has no task file yet.'}</Text> : null}
-      {/* open steps on top in full, a held one faded with ⏸ and its reason, then Done
-          one line each, then Findings; one element keeps the mark on the line of the text; a finished line is faded, not
-          struck through, so the open steps are the bright ones */}
-      {list?.items.map((t, i) =>
-        t.done ? null : t.hold !== undefined ? (
-          <Text key={`task-${i}`} dimColor>
-            {t.depth === 1 ? <Text>{'  '}</Text> : null}
-            <Text>⏸ </Text>
-            <Text dimColor>{t.text}</Text>
-            <Text dimColor>{` · on hold: ${t.hold}`}</Text>
-          </Text>
+      <Box marginBottom={PANE_GAP}>
+        {goal === null ? (
+          <Text dimColor>No goal set</Text>
+        ) : goal.running ? (
+          <Text bold color={HELP_BLUE}>{`Goal: ${goal.text}`}</Text>
         ) : (
-          <Button key={`task-${i}`} onPress={() => void fillGoal($, t.text)}>
-            {t.depth === 1 ? <Text>{'  '}</Text> : null}
-            <Text color="error">● </Text>
-            <Text>{t.text}</Text>
+          <Text dimColor>{`Last goal: ${goal.text}`}</Text>
+        )}
+      </Box>
+      {list === null ? <Text dimColor>{file !== null ? 'No task list. Add "- [ ] item" lines to the .task file.' : 'This chat has no task file yet.'}</Text> : null}
+      {list !== null
+        ? section('now', 'Now', true, [
+            ...now.map(x => openRow(x, true)),
+            // the steps are all closed or held: Auto works the first open finding
+            found !== undefined ? (
+              <Button key="now-finding" onPress={() => void fillGoal($, found.text)}>
+                <Text color="warning">⚠ </Text>
+                <Text bold>{found.text}</Text>
+              </Button>
+            ) : null,
+            next !== null ? (
+              <Button key="task-next" onPress={() => void fillGoal($, next)}>
+                <Text color="error">● </Text>
+                <Text bold>{`Next (handoff): ${next}`}</Text>
+              </Button>
+            ) : null,
+            idle !== null ? <Text key="now-idle" dimColor>{`Nothing: ${idle}`}</Text> : null,
+          ])
+        : null}
+      {then.length > 0 ? section('then', 'Then', false, [...then.map(x => openRow(x, false)), waiting.length === 0 ? more(openLeft) : null]) : null}
+      {waiting.length > 0 ? section('waiting', 'Waiting', false, [...waiting.map(x => heldRow(`task-${x.i}`, x.t, x.nested)), more(openLeft)]) : null}
+      {/* the line of the closed parts; what opens another window goes last on it */}
+      <Box key="tasks-folds" flexWrap="wrap" columnGap={2} marginBottom={PANE_GAP}>
+        {list !== null && list.done > 0 ? (
+          <Button key="fold-done" dimColor onPress={() => flip('done')}>
+            {`${isOpen.done ? '▾' : '▸'} Done ${list.done}`}
           </Button>
-        ),
-      )}
-      {list !== null && list.items.some(t => t.done) ? <Text bold dimColor>Done</Text> : null}
-      {list?.items.map((t, i) =>
-        t.done ? (
-          <Text key={`task-${i}`} dimColor>
-            <Text color="success">● </Text>
-            <Text dimColor>{cutWords(t.text, cols - 2)}</Text>
-          </Text>
-        ) : null,
-      )}
-      {list !== null && list.hidden > 0 ? <Text dimColor>{`+${list.hidden} more`}</Text> : null}
-      {fnd !== undefined && fnd.total > 0 ? (
-        <Text bold color={fnd.open > 0 ? 'warning' : undefined} dimColor={fnd.open === 0}>{`Findings ⚠${fnd.open} open / ${fnd.total}`}</Text>
-      ) : null}
-      {list?.findings.map((t, i) =>
-        t.done ? (
-          <Text key={`finding-${i}`} dimColor>
-            <Text color="success">● </Text>
-            <Text dimColor>{cutWords(t.text, cols - 2)}</Text>
-          </Text>
-        ) : t.hold !== undefined ? (
-          <Text key={`finding-${i}`} dimColor>
-            <Text>⏸ </Text>
-            <Text dimColor>{t.text}</Text>
-            <Text dimColor>{` · on hold: ${t.hold}`}</Text>
-          </Text>
-        ) : (
-          <Button key={`finding-${i}`} onPress={() => void fillGoal($, t.text)}>
-            <Text color="warning">⚠ </Text>
-            <Text>{t.text}</Text>
+        ) : null}
+        {fnd !== undefined && fnd.total > 0 ? (
+          <Button key="fold-findings" dimColor={fnd.open === 0} onPress={() => flip('findings')}>
+            <Text color={fnd.open > 0 ? 'warning' : undefined}>{`${isOpen.findings ? '▾' : '▸'} Findings ${fnd.open > 0 ? `⚠${fnd.open}` : fnd.total}`}</Text>
           </Button>
-        ),
-      )}
-      {fnd !== undefined && list !== null && fnd.total > list.findings.length ? <Text dimColor>{`+${fnd.total - list.findings.length} more`}</Text> : null}
-      {list?.handoffNext != null ? (
-        <Button key="task-next" onPress={() => void fillGoal($, list.handoffNext as string)}>
-          <Text color="error">● </Text>
-          <Text>{`Next (handoff): ${list.handoffNext}`}</Text>
-        </Button>
-      ) : null}
+        ) : null}
+      </Box>
+      {isOpen.done && list !== null && list.done > 0 ? section('done', 'Done', false, [...doneRows.map((t, i) => doneRow(`done-${i}`, t)), more(doneLeft)]) : null}
+      {isOpen.findings && fnd !== undefined && fnd.total > 0
+        ? section('findings', 'Findings', false, [
+            ...findings.map((t, i) =>
+              t.done ? doneRow(`finding-${i}`, t)
+              : t.hold !== undefined ? heldRow(`finding-${i}`, t, false)
+              : (
+                <Button key={`finding-${i}`} onPress={() => void fillGoal($, t.text)}>
+                  <Text color="warning">⚠ </Text>
+                  <Text>{t.text}</Text>
+                </Button>
+              ),
+            ),
+            more(foundLeft),
+          ])
+        : null}
     </Box>
   )
 }
