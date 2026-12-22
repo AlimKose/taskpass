@@ -1,0 +1,13 @@
+{
+  "name": "taskpass",
+  "description": "taskpass: hands the work of a Claude Code chat to the next one.",
+  "owner": {
+    "name": "AlimKose"
+  },
+  "plugins": [
+    {
+      "name": "taskpass",
+      "source": "./"
+    }
+  ]
+}

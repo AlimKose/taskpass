@@ -1,0 +1,35 @@
+{
+  "name": "taskpass",
+  "version": "0.1.0",
+  "description": "Hands the work of a Claude Code chat to the next one: a row above the prompt with context use, handoff age and plan steps, and an opt-in runner that works a plan file step by step.",
+  "author": {
+    "name": "AlimKose",
+    "url": "https://github.com/AlimKose"
+  },
+  "homepage": "https://github.com/AlimKose/taskpass",
+  "repository": "https://github.com/AlimKose/taskpass",
+  "license": "Apache-2.0",
+  "keywords": [
+    "handoff",
+    "context",
+    "session",
+    "plan",
+    "tasks",
+    "automation"
+  ],
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "question_mark": {
+      "type": "string",
+      "title": "Question sign",
+      "description": "What starts each question line at the end of an answer, 1 to 16 characters. Claude is told to use it, and Auto stops on it.",
+      "default": "Question:"
+    },
+    "font_patch": {
+      "type": "boolean",
+      "title": "Patch the VS Code extension font",
+      "description": "Edits the Claude Code extension's own stylesheets and one label so the row draws smaller and lighter. Off by default; node patch-font.mjs --undo restores the files.",
+      "default": false
+    }
+  }
+}
