@@ -247,3 +247,37 @@ test('a stored 150k is read as 150k, whenever it was clicked', async ($, on) => 
   await start($, w)
   expect(await label($, 'step')).toBe('150k')
 })
+
+// a press beside a turn end's reading of the store: on a loaded machine either can wait for seconds. The row showed Auto off while it
+// was on (seen live), and the press meant to turn it on turned it off
+const litAuto = async ($: any) => {
+  const band = await mount($, 'vscode')
+  const variant = ((await band.find({ type: 'Button', key: 'oto' } as any)) as any)?.props.variant
+  await band.unmount()
+  return variant === 'primary'
+}
+for (const [name, op] of [['the reading holds the value from before the press', 'get'], ['the press is still being stored when the reading starts', 'set']] as const)
+  for (const was of [false, true]) test(`the row shows what a press of Auto stored, ${was ? 'off' : 'on'}, also when ${name}`, async ($, on) => {
+    const w = runWorld()
+    w.store[AUTO] = { on: was, max: 5, day: '', used: 0, lastAt: 0 }
+    engine(on, w)
+    await start($, w)
+    let go = () => {}
+    w.storeGate = { op, key: AUTO, until: new Promise<void>(r => (go = r)) }
+    const end = () => $.turn.complete(turn)
+    let held: Promise<unknown> | undefined
+    if (op === 'get') {
+      held = end()
+      await drain()
+      await press($, 'oto', true)
+    } else {
+      await press($, 'oto', true)
+      await end()
+    }
+    expect(w.storeGate).toBeUndefined()
+    go()
+    await held
+    await drain()
+    expect((w.store[AUTO] as { on: boolean }).on).toBe(!was)
+    expect(await litAuto($)).toBe(!was)
+  })

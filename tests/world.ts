@@ -10,6 +10,8 @@ export const block = (next: string, open: string) => ['# w', '', '## HANDOFF 202
 
 export type World = {
   usageGate?: Promise<void>
+  // the next store call of this kind on this key waits: a get has read its value by then, a set has written nothing yet
+  storeGate?: { op: 'get' | 'set'; key: string; until: Promise<void> }
   tool?: (e: any) => unknown
   afters?: { ms: number; fire: () => void }[]
   msg: number
@@ -149,10 +151,19 @@ export function engine(on: any, w: World) {
     if (w.store[key] === undefined) delete seen[key]
     else seen[key] = { json: JSON.stringify(w.store[key]), v: ++ticks }
   }
-  on('store.get', (_: unknown, e: { key: string; isVersioned?: true }) =>
-    e.isVersioned === true ? { value: w.store[e.key], version: version(e.key) } : { value: w.store[e.key] },
-  )
-  on('store.set', (_: unknown, e: { key: string; value: unknown; ifVersion?: number }) => {
+  const gated = async (op: 'get' | 'set', key: string) => {
+    const gate = w.storeGate
+    if (gate?.op !== op || gate.key !== key) return
+    w.storeGate = undefined
+    await gate.until
+  }
+  on('store.get', async (_: unknown, e: { key: string; isVersioned?: true }) => {
+    const got = e.isVersioned === true ? { value: w.store[e.key], version: version(e.key) } : { value: w.store[e.key] }
+    await gated('get', e.key)
+    return got
+  })
+  on('store.set', async (_: unknown, e: { key: string; value: unknown; ifVersion?: number }) => {
+    await gated('set', e.key)
     if (w.refuse === e.key) throw new Error('store lock not got in time')
     if (e.ifVersion !== undefined && e.ifVersion !== version(e.key)) return { value: { isSet: false, version: version(e.key) } }
     w.store[e.key] = e.value
