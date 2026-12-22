@@ -130,7 +130,8 @@ After each answer it does one thing:
 
 It **stops** and turns itself off when:
 
-- every step is closed; before that it asks Claude once for defects it met and never wrote down, and works what is added,
+- every step is closed; before that it asks Claude once for defects it met and never wrote down, and works what is added (it asks
+  the same, and stays on, when every step left is on hold),
 - no step was closed in 3 turns,
 - it sent 20 steps with no prompt from you,
 - the last step it sent changed nothing,

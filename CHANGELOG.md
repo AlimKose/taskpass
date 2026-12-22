@@ -20,8 +20,8 @@ All notable changes to this project are listed here. The format follows
 - Past the threshold Claude is asked to bring the plan file up to date in the same answer as the handoff. When files or HEAD changed and
   the plan did not, the first prompt of the next chat says so and asks it to compare the boxes with `git log`.
 - When the last step closes, Auto asks the chat once for defects it met and never wrote down; what it adds under `## Findings` is worked
-  like any finding, then Auto stops. When only findings on hold are left, the row and one toast give their count and first reason. With
-  Auto off, closing the last step says how many findings are open.
+  like any finding, then Auto stops. It asks the same once when every step left is on hold, and again only after another step
+  closed. When only findings on hold are left, the row and one toast give their count and first reason. With Auto off, closing the last step says how many findings are open.
 - **Open plans**, a button in the Tasks window: the plans of this project with an open step or finding, those that wait for your answer
   first. A click names the plan in the prompt box and sends nothing. The list is read on the click. It needs Node.js 22.18 or newer.
 

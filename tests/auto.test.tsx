@@ -295,6 +295,9 @@ test('a held step between open ones is skipped; the hover row counts it', async 
   expect(sent(w)).toEqual(['continue from .task/w.md: 3. c'])
   expect(await heldHint($)).toContain('Step 2/3, 1 on hold. ')
   w.file = HELD
+  // the first turn end asks for unwritten defects, the next one says what holds the plan
+  await $.turn.complete(turn)
+  await drain()
   await $.turn.complete(turn)
   await drain()
   expect(await heldHint($)).toContain('Step 2/2, 1 on hold · on hold: G1.3. ')

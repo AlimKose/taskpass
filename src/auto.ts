@@ -11,7 +11,7 @@ import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NO
 import { boundBlock, boundFile, findTaskDir, homeDir, inOrder, measure } from './place.ts'
 import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
-import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, endText, goalArgs, LAST_SEED, namesProd, PLAN_TEXT } from './send.ts'
+import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
 import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, RUN_MAX_SENT, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
@@ -35,6 +35,10 @@ const checkDue: Atom<{ id: string; file: string } | null> = atom({ plugin: 'task
 const checkDone: Atom<string | null> = atom({ plugin: 'taskpass', key: 'checkDone' } as const, null)
 // the session asked at the plan's end for defects nobody wrote down (endText), with no prompt of the person since
 const endAsked: Atom<string | null> = atom({ plugin: 'taskpass', key: 'endAsked' } as const, null)
+// the same ask where every open step is on hold (heldText): session, file and closed steps. Auto stays on there, so the person's
+// prompt does not clear it, or each one would bring the ask again: only a step closed since does
+const heldAsked: Atom<string | null> = atom({ plugin: 'taskpass', key: 'heldAsked' } as const, null)
+const heldMark = (id: string, file: string, steps: Steps) => `${id}#${file}#${steps.done}`
 // Auto's last prompt until the next turn end; overtaken = a person's prompt runs before it
 const inQueue: Atom<Queued | null> = atom({ plugin: 'taskpass', key: 'inQueue' } as const, null)
 // the overtaken prompt that must not start: the person's turn before it ended on a question
@@ -360,8 +364,8 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sin
   // closed finding too, once the run works through them
   const left = steps.open + (steps.subOpen ?? 0) + (steps.findings?.open ?? 0)
   if (steps.next === null) {
-    if (steps.open === 0 && steps.done > 0) {
-      const end = await askEnd($, r, file, lines, since)
+    if (steps.done > 0) {
+      const end = await askEnd($, steps, r, file, lines, since)
       if (end !== 'asked') return end
     }
     // every open step is on hold: Auto stays on and sends nothing until a marker goes
@@ -458,21 +462,26 @@ async function sendCheck($: any, r: Reading, s: BandSettings, file: string, line
     return true
   }
   await update($, checkDone, () => id)
-  // the check asks for unwritten defects too: on a plan already closed it is the end's ask
-  if (r.steps?.open === 0) await update($, endAsked, () => id)
+  // the check asks for unwritten defects too: on a plan already closed, or with every open step on hold, it is that ask
+  const steps = r.steps
+  if (steps !== null && steps.open === 0) await update($, endAsked, () => id)
+  else if (steps !== null && steps.next === null) await update($, heldAsked, () => heldMark(id, file, steps))
   await update($, botTurn, () => true)
   await update($, ringing, () => false)
   await submitAuto($, checkText(file))
   return true
 }
 
-// the plan's end: the chat is asked once for the defects it met and never wrote down, also past the threshold, since only this chat
-// knows them. Like the check it is no step and leaves the counters alone. 'asked' = nothing is left to ask, the end goes on; a
-// Hold or null = Auto stays on and this turn end does nothing more: sent, or waiting for an answer, a running job or the driver
-async function askEnd($: any, r: Reading, file: string, lines: string[], since: number): Promise<Hold | 'asked' | null> {
+// the plan's end, or every open step on hold: the chat is asked once for the defects it met and never wrote down, also past the
+// threshold, since only this chat knows them. Like the check it is no step and leaves the counters alone.
+// 'asked' = nothing is left to ask, the turn end goes on; a Hold or null = Auto stays on and this turn end does nothing more: sent,
+// or waiting for an answer, a running job or the driver
+async function askEnd($: any, steps: Steps, r: Reading, file: string, lines: string[], since: number): Promise<Hold | 'asked' | null> {
   const id: string = await $.session.id()
+  const closed = steps.open === 0
+  const me = closed ? id : heldMark(id, file, steps)
   // a chat with a cron sends its own prompts and never comes to rest: its run ends with no ask
-  if ((await read($, endAsked)) === id || (await read($, crons)) > 0) return 'asked'
+  if ((closed ? await read($, endAsked) : await read($, heldAsked)) === me || (await read($, crons)) > 0) return 'asked'
   const kind = askKind(lines)
   if (kind !== null) return kind === 'person' ? 'person' : 'question'
   const lease = await claimLease($, file)
@@ -485,14 +494,16 @@ async function askEnd($: any, r: Reading, file: string, lines: string[], since: 
   if (!takeSend(since)) return null
   // the claim is the atom's own update: two turn ends close together send one
   let mine = false
-  await update($, endAsked, (v: string | null) => {
-    mine = v !== id
-    return id
-  })
+  const claim = (v: string | null) => {
+    mine = v !== me
+    return me
+  }
+  if (closed) await update($, endAsked, claim)
+  else await update($, heldAsked, claim)
   if (!mine) return null
   await update($, botTurn, () => true)
   await update($, ringing, () => false)
-  await submitAuto($, endText(file))
+  await submitAuto($, closed ? endText(file) : heldText(file))
   return null
 }
 

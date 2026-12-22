@@ -43,10 +43,12 @@ export const acceptText = (file: string | null) => `taskpass (Auto, not the pers
 // The first sentence says whose act it answers: without it a chat told "change no file until I start" refused the check (measured)
 export const checkText = (file: string) =>
   `taskpass (Auto, not the person): the person has just turned Auto on in this chat, which starts the plan. Before the first step, compare ${fileText(file)} with this chat. Every piece of work the person agreed to here is an outermost \`- [ ]\` box under \`## Steps\`, in run order, each with the check that proves it; \`[x]\` stands only where that check passed; a step that waits ends with \`(on hold: <reason>)\`; every defect met here is a box under \`## Findings\`. Steps written in another form become boxes. Add nothing the person did not agree to, and take nothing out without saying so. Change only this file and start no step: Auto sends the first open box after this answer. If the file already matches, say so in one line.`
-// sent once at the end of a plan: a defect met on the way and only told in talk ends with the chat. It fixes nothing: what it
-// writes down goes out as a finding, through the same guards as every other
-export const endText = (file: string) =>
-  `taskpass (Auto, not the person): every step of ${fileText(file)} is closed. Before Auto stops, look back over this chat once: each defect or gap you met, neither fixed nor written down, becomes its own \`- [ ]\` box under \`## Findings\`, with where it is and how to see it; one that waits ends with \`(on hold: <reason>)\`. Add nothing you did not see here, change only this file and fix nothing now: Auto sends what you add after this answer. If there is none, say so in one line.`
+// sent once at the end of a plan, or where every open step is on hold: a defect met on the way and only told in talk ends with
+// the chat. It fixes nothing: what it writes down goes out as a finding, through the same guards as every other
+const DEFECTS =
+  'look back over this chat once: each defect or gap you met, neither fixed nor written down, becomes its own `- [ ]` box under `## Findings`, with where it is and how to see it; one that waits ends with `(on hold: <reason>)`. Add nothing you did not see here, change only this file and fix nothing now: Auto sends what you add after this answer. If there is none, say so in one line.'
+export const endText = (file: string) => `taskpass (Auto, not the person): every step of ${fileText(file)} is closed. Before Auto stops, ${DEFECTS}`
+export const heldText = (file: string) => `taskpass (Auto, not the person): no step of ${fileText(file)} can go on now, each is closed or on hold. Before Auto waits, ${DEFECTS}`
 // the same for a chat with no plan file. Nothing runs after it: the person reads the plan and presses Auto again
 export const PLAN_TEXT =
   'taskpass (Auto, not the person): this chat has no plan file yet. Write the work agreed here to .task/<short-kebab-name>.md in the form the Plan file rules of the system prompt give: the goal, one outermost `- [ ]` box per step in run order, decisions, defects under `## Findings`. Add nothing the person did not agree to, and start no step: the person reads the plan and presses Auto again. If nothing was agreed yet, write no file and say so.'
