@@ -243,7 +243,7 @@ const free = (over: Partial<World> = {}) => {
   return w
 }
 
-test('a press in a chat with no plan file asks it to write one and starts nothing; the press after that runs it with no second check', async ($, on) => {
+test('a press in a chat with no plan file asks it to write one, and that plan runs once it is there, with no second check', async ($, on) => {
   const w = free()
   engine(on, w)
   await start($, w)
@@ -251,14 +251,13 @@ test('a press in a chat with no plan file asks it to write one and starts nothin
   expect(w.submitted.length).toBe(1)
   expect(w.submitted[0]!.startsWith(PLANLESS)).toBe(true)
   expect(w.asUser).toEqual([false])
-  expect(w.toasts).toEqual(['taskpass: asked this chat to write its plan. Read it, then press Auto again'])
+  expect(w.toasts).toEqual(['taskpass: asked this chat to write its plan. Auto starts once the plan is ready'])
   w.files = { 'w.md': ['# w', '', '- [ ] 1. first', '- [ ] 2. second', ''].join(nl) }
   await write($, 'C:/repo/.task/w.md')
   await settle()
   expect(bond(w)).toBe('w.md')
-  await answer($)
   expect(sent(w)).toEqual([])
-  await press($, 'oto')
+  await answer($)
   expect(checks(w)).toEqual([])
   expect(sent(w)).toEqual(['continue from .task/w.md: 1. first'])
 })

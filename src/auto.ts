@@ -5,6 +5,7 @@ import type { Atom } from 'claude-code'
 import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, FullWhy, Handover, Hold, Queued, Reading, Run, Seen, Steps } from '../types'
 import { bind, bindNamed, claimLease, holdsLease, leaseHolder, namedFile, putTitle, releaseLease } from './bind.ts'
 import { askKind, askLines, fresh } from './block.ts'
+import { dropCheck, knownPlan, showCheck } from './check.ts'
 import { behindNote, hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
 import { holdText, leftText, logAuto, OTO_COOLDOWN_MS, RUN_WHY } from './log.ts'
 import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NOTE } from './own.ts'
@@ -468,6 +469,7 @@ async function sendCheck($: any, r: Reading, s: BandSettings, file: string, line
   else if (steps !== null && steps.next === null) await update($, heldAsked, () => heldMark(id, file, steps))
   await update($, botTurn, () => true)
   await update($, ringing, () => false)
+  await showCheck($, 'asked', file)
   await submitAuto($, checkText(file))
   return true
 }
@@ -513,9 +515,21 @@ export async function sayFindings($: any, steps: Steps | null): Promise<void> {
   if (text !== null && !(await autoOn($).catch(() => false))) await $.ui.toast(`taskpass: ${text}`)
 }
 
-// a press in a chat with no plan file: the chat is asked to write one, and Auto stays off until the person has read it and presses
-// again. false = nothing was sent, the row says what Auto needs
-export async function askPlan($: any, idleNow: boolean): Promise<boolean> {
+// a press in a chat bound to no plan: Auto takes the plan the chat already has, else the chat is asked to write one. A press while that
+// ask runs takes it back. false = nothing was done, the row says what Auto needs
+export async function pressFree($: any, idleNow: boolean, asking: boolean): Promise<boolean> {
+  if (asking) {
+    await dropCheck($)
+    return true
+  }
+  const file = await knownPlan($, (await $.session.usage()).startedAt)
+  if (file === null) return askPlan($, idleNow)
+  await bind($, file)
+  await toggleAuto($, idleNow, true)
+  return true
+}
+// the chat is asked for a plan file, and Auto starts once that file reads as a plan (judgeCheck)
+async function askPlan($: any, idleNow: boolean): Promise<boolean> {
   if (!idleNow || (await boundFile($)) !== null) return false
   const r = await measure($)
   if (r.msg === null || !(r.msg < (await read($, settings)).threshold) || !(await idle($, r)) || (await read($, crons)) > 0) return false
@@ -526,8 +540,9 @@ export async function askPlan($: any, idleNow: boolean): Promise<boolean> {
   await update($, checkDone, () => id)
   await update($, botTurn, () => true)
   await update($, ringing, () => false)
+  await showCheck($, 'asked', null)
   void $.prompt.submit({ text: PLAN_TEXT }).catch(() => {})
-  $.ui.toast('taskpass: asked this chat to write its plan. Read it, then press Auto again')
+  $.ui.toast('taskpass: asked this chat to write its plan. Auto starts once the plan is ready')
   return true
 }
 
@@ -597,12 +612,14 @@ async function stopRun($: any, key: string, run: Run, why: keyof typeof RUN_WHY)
 
 // a person's press of Auto: on starts the run over. On an idle chat no turn end would come, so the press acts as one; while a
 // turn runs, its end acts
-export async function toggleAuto($: any, idleNow: boolean): Promise<void> {
+export async function toggleAuto($: any, idleNow: boolean, turnOn = false): Promise<void> {
   const since = sendCount()
-  const on = (await boundAuto($))?.on !== true
+  // turnOn: the press that binds a chat means on, also where another chat left the plan's switch on
+  const on = turnOn || (await boundAuto($))?.on !== true
   const turn = () => setAuto($, x => ({ ...x, on }))
   if (!on) {
     await turn()
+    await dropCheck($)
     await update($, checkDue, () => null)
     return void (await update($, holding, () => null))
   }
@@ -615,7 +632,10 @@ export async function toggleAuto($: any, idleNow: boolean): Promise<void> {
   }
   const id: string = await $.session.id()
   const owes = file !== null && (await read($, checkDone)) !== id
-  const owe = () => update($, checkDue, () => (file !== null ? { id, file } : null))
+  const owe = async () => {
+    await update($, checkDue, () => (file !== null ? { id, file } : null))
+    await showCheck($, 'pressed', file)
+  }
   // a chat at work answers by the end of its turn
   if (!idleNow) {
     if (owes) await owe()

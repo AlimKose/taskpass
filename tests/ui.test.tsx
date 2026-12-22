@@ -247,7 +247,7 @@ test('one icon cycles the mode and agents stays hidden while none runs', async (
   await ui.unmount()
 })
 
-test('a fresh chat shows only its own: no Tasks, a grey Auto with no count, no Limit, no New chat, and opens nothing', async ($, on) => {
+test('a fresh chat shows only its own: Tasks with no count, a grey Auto with no count, no Limit, no New chat, and opens nothing', async ($, on) => {
   const w = world({ files: { 'a.md': older, 'b.md': newer } })
   const folder = 'autoChat:c:/repo'
   const fileAuto = 'autoChat:c:/repo#a.md'
@@ -258,7 +258,8 @@ test('a fresh chat shows only its own: no Tasks, a grey Auto with no count, no L
   await start($, w)
   await $.turn.complete(turn)
   let band = await mount($, 'vscode')
-  for (const key of ['max', 'tasks', 'newchat']) expect(await band.find({ type: 'Button', key } as any)).toBeUndefined()
+  for (const key of ['max', 'newchat']) expect(await band.find({ type: 'Button', key } as any)).toBeUndefined()
+  expect((await band.find({ type: 'Button', key: 'tasks' } as any))?.text).toBe('Tasks -')
   expect(await band.find({ type: 'Button', key: 'goal' } as any)).toBeDefined()
   expect((await band.find({ type: 'Button', key: 'handoff' } as any))?.text).toBe('Save handoff')
   // the grey Auto stays on the row and a press only says what it needs: no folder's or file's Auto moves

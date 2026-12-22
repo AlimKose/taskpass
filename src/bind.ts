@@ -16,7 +16,8 @@ const titleDue: Atom<TitleDue | null> = atom({ plugin: 'taskpass', key: 'titleDu
 const ownTitle: Atom<TitleDue | null> = atom({ plugin: 'taskpass', key: 'ownTitle' } as const, null)
 // one `.task/<file>.md` in a text is the chat's file; two or more name no single piece of work. taskpass's own label for a line
 // saved to another file also names the file the old chat stays on: that one is the old chat's, so a pasted label names one
-const TASK_REF = /\.task[\\/]([A-Za-z0-9._-]{1,80}\.md)(?![A-Za-z0-9._-])/g
+// a dot that ends the sentence is no part of the name; .md.bak still is one
+const TASK_REF = /\.task[\\/]([A-Za-z0-9._-]{1,80}\.md)(?![A-Za-z0-9_-]|\.[A-Za-z0-9._-])/g
 const STAYS_ON = /this chat stays on \.task[\\/][A-Za-z0-9._-]{1,80}\.md(?![A-Za-z0-9._-])/g
 export function namedFile(text: string): string | null {
   const names = new Set([...text.replace(STAYS_ON, '').matchAll(TASK_REF)].map(m => m[1] ?? ''))
@@ -250,6 +251,38 @@ export async function bindEdited($: any, p: string): Promise<void> {
     if ((await $.fs.stat(`${dir}/${file}`).catch(() => null)) === null) return
     await bind($, file)
   } catch {}
+}
+
+// a plan written through a shell (a script, a here-document, sed) is as much the chat's own as one written by Write: an unbound chat
+// whose command names .task plans takes the one that changed on disk while it ran. None or several changed, or another chat drives
+// it: no bind. Two stats a name, {1..20} names, and nothing at all for a command that names no plan
+const MAX_SHELL_PLANS = 20
+export async function bindShell($: any, e: any, next: (e: any) => Promise<any>): Promise<any> {
+  const command = typeof e.command === 'string' ? e.command : ''
+  const names = e.agentId === undefined && command.includes('.task') ? [...new Set<string>([...command.matchAll(TASK_REF)].map(m => m[1] ?? ''))].filter(n => SAFE_FILE.test(n) && !ARCHIVE_NAME.test(n)) : []
+  if (names.length === 0 || names.length > MAX_SHELL_PLANS) return next(e)
+  const held = await boundFile($).catch(() => null)
+  if (held !== null) {
+    const ran = await next(e)
+    // the row shows the boxes the command wrote before the turn ends
+    if (names.includes(held)) await measure($).catch(() => null)
+    return ran
+  }
+  const dir = await findTaskDir($).catch(() => null)
+  if (dir === null) return next(e)
+  const stamp = async (n: string): Promise<string | null> => {
+    const st = await $.fs.stat(`${dir}/${n}`).catch(() => null)
+    return st !== null && st.kind === 'file' && st.isLink !== true ? `${st.mtimeMs} ${st.size}` : null
+  }
+  const before = await Promise.all(names.map(stamp))
+  const ran = await next(e)
+  try {
+    const after = await Promise.all(names.map(stamp))
+    const wrote = names.filter((_, i) => after[i] !== null && after[i] !== before[i])
+    const [one] = wrote
+    if (wrote.length === 1 && one !== undefined && (await boundFile($)) === null && !(await drivenByOther($, one))) await bind($, one)
+  } catch {}
+  return ran
 }
 
 // a .task file a bound chat's Write creates takes the bound plan's code, in the content the Write writes: the line is there

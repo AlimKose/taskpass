@@ -279,5 +279,6 @@ for (const [name, op] of [['the reading holds the value from before the press', 
     await held
     await drain()
     expect((w.store[AUTO] as { on: boolean }).on).toBe(!was)
-    expect(await litAuto($)).toBe(!was)
+    // pressed on, the plan check stands in the button's place: its × is there only while Auto is on
+    expect(await litAuto($) || (await label($, 'oto')) === '×').toBe(!was)
   })

@@ -2,12 +2,13 @@
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoChat, AutoLog, BandSettings, CtxView, Folds, Hold, Mode, PlansView, Reading, Renew, Running, SoundCfg, Steps, TaskItem } from '../types'
-import { answerFresh, askPlan, toggleAuto } from './auto.ts'
+import type { AutoChat, AutoLog, BandSettings, Check, CtxView, Folds, Hold, Mode, PlansView, Reading, Renew, Running, SoundCfg, Steps, TaskItem } from '../types'
+import { answerFresh, pressFree, toggleAuto } from './auto.ts'
 import { askKind, fresh } from './block.ts'
+import { CHECK_PCT, CHECK_TEXT, planFault } from './check.ts'
 import { countUse, num, showContext, USE_DAYS } from './context.ts'
 import { HANDOFF_TEXT } from './handoff.ts'
-import { BADGE_H, HELP_BLUE, LOGO, LOGO_H, LOGO_W, RING, RING_H, RING_W, runBadge } from './icons.ts'
+import { BADGE_H, checkMark, HELP_BLUE, LOGO, LOGO_H, LOGO_W, RING, RING_H, RING_W, runBadge, tasksAlarm } from './icons.ts'
 import { autoLastText, holdText, RUN_WHY } from './log.ts'
 import { openPlans } from './plans-pane.tsx'
 import { plansLabel } from './plans.ts'
@@ -31,6 +32,7 @@ const ticked: Atom<number> = atom({ plugin: 'taskpass', key: 'ticked' } as const
 const asks: Atom<string[]> = atom({ plugin: 'taskpass', key: 'asks' } as const, [])
 const asked: Atom<boolean> = atom({ plugin: 'taskpass', key: 'asked' } as const, false)
 const holding: Atom<Hold | null> = atom({ plugin: 'taskpass', key: 'holding' } as const, null)
+const check: Atom<Check | null> = atom({ plugin: 'taskpass', key: 'check' } as const, null)
 const driver: Atom<string | null> = atom({ plugin: 'taskpass', key: 'driver' } as const, null)
 const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
 const boxesGone: Atom<{ file: string; n: number } | null> = atom({ plugin: 'taskpass', key: 'boxesGone' } as const, null)
@@ -57,12 +59,12 @@ const HELP = [
   { id: 'handoff', name: 'Save handoff', text: 'Click to ask this chat to write its handoff block now. Shows in place of h past the threshold, while the newest block is older than the last commit or there is none.' },
   { id: 'mode', name: 'On / Off', text: "This chat's mode; a click changes no other chat. Off, the default after an install: taskpass says and starts nothing, no plan rule, no notes, no buttons, no Auto; it still keeps the chat's record, its plan file, title and saved handoff. On, the first thing to press: Claude writes work of more than one step as a plan file, and the buttons are here." },
   { id: 'step', name: '250k', text: "This chat's threshold in conversation tokens. Click to change it, 50k to 400k. A new chat in this folder starts from the last value clicked here; a chat Auto or a button hands over to keeps this one." },
-  { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its plan file. After each answer under the threshold the next open "- [ ]" step is sent, in the order of the file, then the open findings; past it the chat renews as the New tab / Clear button says and goes on with that step; it stops at the last step, once Claude was asked for defects it had not written down, after 3 turns with no step closed or 20 steps with no prompt of yours. A file with no boxes only opens a new chat at the threshold. It renews only when the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Pressed on, the chat first compares its plan file with what you agreed, then the steps go. Pressed on an idle chat it goes on at once. What holds a run shows here, with one toast. Grey with no count: this chat has no plan file yet; a press asks it to write its plan.' },
+  { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its plan file. After each answer under the threshold the next open "- [ ]" step is sent, in the order of the file, then the open findings; past it the chat renews as the New tab / Clear button says and goes on with that step; it stops at the last step, once Claude was asked for defects it had not written down, after 3 turns with no step closed or 20 steps with no prompt of yours. A file with no boxes only opens a new chat at the threshold. It renews only when the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Pressed on, the chat first compares its plan file with what you agreed, and the text shows it: red, yellow while Claude works on the plan, three green flashes once taskpass reads it as a plan, then the steps go. What holds a run shows here, with one toast. Grey with no count: this chat is bound to no plan file; a press takes the plan its last handoff line named, or asks for one, and starts once it is ready.' },
   { id: 'max', name: '+', text: 'Click to change how many Auto chats this plan file may open per day.' },
   { id: 'renew', name: 'New tab / Clear', text: "How Auto renews this chat past the threshold. New tab, the default: a new chat goes on with the next step and this one stays open to review. Clear: this chat clears itself and goes on, or opens a new tab when a scheduled or detached job could outlive the clear. Like the threshold, a click sets this chat and the next chats in this folder." },
   { id: 'accept', name: '☐ Accept', text: "Tick to let Auto take Claude's suggestion when every question of an answer is tagged [reversible]: taskpass says so in its next prompt, Claude writes it into the plan as a decision and the run goes on (past the threshold in a fresh chat). Off by default, per plan file. Never on a question under the sign for you alone (❓), one tagged prod, outward, money, secret, delete or person, one with no tag, or one that names prod." },
   { id: 'goal', name: 'Goal', text: 'Puts /goal in the prompt box to finish and send; an open task does the same with its text. Blue: a goal runs, click to clear it.' },
-  { id: 'tasks', name: 'Tasks d/t · ⚠n', text: 'Opens this chat\'s plan: done/total steps, the current one, what waits, and ⚠ open findings (boxes under ## Findings). Open plans in that window lists every open plan of this project. "n boxes gone": open boxes left the file in the last turn with no [x], hold or move; Claude is told on the next prompt.' },
+  { id: 'tasks', name: 'Tasks d/t · ⚠n', text: 'Opens this chat\'s plan: done/total steps, the current one, what waits, and ⚠ open findings (boxes under ## Findings). Open plans in that window lists every open plan of this project. Always here; "-": no plan file yet. Red, with a flash each 3 s: Auto cannot read the plan. "n boxes gone": open boxes left the file in the last turn with no [x], hold or move; Claude is told on the next prompt.' },
   { id: 'newchat', name: 'New chat', text: "Opens a new chat that continues from the handoff and this chat's last answer, word for word, with its Next, the files left uncommitted and \"Continue with your recommendations.\" at the end, and sends it; after an answer that ended on a question it waits in the box: Enter takes the recommendations, or write your own answer. This chat stays open." },
   { id: 'busy', name: 'Green badge n', text: 'Commands, subagents and workflows running for this chat. Hover to see them with their time; the Tasks pane lists them too.' },
   { id: 'ok', name: '✓', text: 'Claude asked and gave its recommendation: click to approve it; when every question is tagged [reversible] it is also written into the plan. Hidden on a prod question and on one tagged outward, money, secret, delete or person: those are yours to type or do.' },
@@ -86,9 +88,10 @@ const FRAME = 'promptBorder'
 
 // the step count is the one Auto reads (readSteps, outermost boxes, findings apart), the box count only for a file readSteps
 // does not read; the warning part only while a finding is open; the handoff Next row adds one
-function tasksBadge(t: NonNullable<Reading['tasks']>, s: Steps | null, gone: number): string {
-  const done = s !== null ? s.done : t.done
-  const total = (s !== null ? s.done + s.open : t.total) + (t.handoffNext != null ? 1 : 0)
+function tasksBadge(t: Reading['tasks'], s: Steps | null, gone: number): string {
+  if (t === null && s === null) return 'Tasks -'
+  const done = s !== null ? s.done : (t?.done ?? 0)
+  const total = (s !== null ? s.done + s.open : (t?.total ?? 0)) + (t?.handoffNext != null ? 1 : 0)
   const warn = s?.findings !== undefined && s.findings.open > 0 ? ` · ⚠${s.findings.open}` : ''
   const left = gone > 0 ? ` · ${gone} ${gone === 1 ? 'box' : 'boxes'} gone` : ''
   return `Tasks ${done}/${total}${warn}${left}`
@@ -159,19 +162,28 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
     autoLastText(await read($, autoLast), r.at),
   ].filter(x => x !== null)
   const autoHelp = HELP.find(item => item.id === 'oto')!.text
-  // on only with a file: the switch belongs to it
-  const autoLit = bound && a.on
+  // the plan check a press of Auto started: its text stands in the button's place until the plan is ready
+  const c: Check | null = auto ? await read($, check) : null
+  const mark = c !== null && Svg !== null ? checkMark(c.step === 'fault' ? null : CHECK_PCT[c.step]) : null
+  // on only with a file: the switch belongs to it. While the plan is checked no step goes, so the box is not lit yet
+  const autoLit = bound && a.on && (c === null || c.step === 'done')
+  const pressAuto = () => void (bound ? toggleAuto($, !e.props.isWorking) : pressFree($, !e.props.isWorking, c !== null).then(ok => (ok ? undefined : $.ui.toast(NO_FILE_TOAST)))).catch(() => {})
+  // Tasks is there with no press of Auto, and red where Auto cannot read the plan
+  const fault = bound ? planFault(st, c?.step === 'fault') : null
+  const tasksText = tasksBadge(r.tasks, bound ? st : null, gone !== null && r.tasks !== null && gone.file === r.tasks.file ? gone.n : 0)
+  const alarm = fault !== null && Svg !== null ? tasksAlarm(tasksText) : null
   // what a group holds stays on one line, so a narrow row breaks between two groups. A frame in VS Code alone: a terminal
   // border takes two more rows
   const line = { flexWrap: 'nowrap', flexShrink: 0, alignItems: 'center' } as const
   const framed = (color: string) => (vscode ? { ...line, borderStyle: 'round', borderColor: color, paddingX: FRAME_PAD } : line)
   const bar = () => <Text dimColor>{`${GAP}│${GAP}`}</Text>
-  const autoHint = bound && autoNow.length > 0 ? `${autoNow.join(' · ')}. ${autoHelp}` : autoHelp
+  const tasksHint = fault !== null ? `Red: ${holdText(fault, st)}. Press Auto and Claude puts the plan in order. ` : ''
+  const autoHint = c !== null ? `Plan check: ${CHECK_TEXT[c.step]}. × turns Auto off. ${autoHelp}` : bound && autoNow.length > 0 ? `${autoNow.join(' · ')}. ${autoHelp}` : autoHelp
   return (
     <Box flexDirection="column">
       {HELP.map(item => (
         <Box key={`hint-${item.id}`} display="none" hover={{ scope: `tip-${item.id}`, display: 'flex' }}>
-          <Text dimColor>{item.id === 'mode' ? `Now ${MODE_LABEL[s.mode]}. ${item.text}` : item.id === 'handoff' && r.blockAt !== null ? `Now ${handoffAge}. ${item.text}` : item.id === 'busy' ? busyHint : item.id === 'oto' ? autoHint : item.text}</Text>
+          <Text dimColor>{item.id === 'mode' ? `Now ${MODE_LABEL[s.mode]}. ${item.text}` : item.id === 'handoff' && r.blockAt !== null ? `Now ${handoffAge}. ${item.text}` : item.id === 'busy' ? busyHint : item.id === 'oto' ? autoHint : item.id === 'tasks' ? `${tasksHint}${item.text}` : item.text}</Text>
         </Box>
       ))}
       <Box key="row" flexWrap="wrap" alignItems="center" columnGap={ROW_GAP} rowGap={ROW_LINE_GAP}>
@@ -228,12 +240,20 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
           <Box key="row-auto" {...framed(autoLit ? HELP_BLUE : FRAME)}>
             {tip(
               'oto',
-              bound ? (
-                <Button key="oto" variant={a.on ? 'primary' : 'secondary'} dimColor={!a.on} onPress={() => void toggleAuto($, !e.props.isWorking).catch(() => {})}>
+              mark !== null && Svg !== null ? (
+                <Box alignItems="center">
+                  <Svg source={mark.source} alt={mark.alt} width={mark.width} height={BADGE_H} />
+                  <Text>{GAP}</Text>
+                  <Button key="oto" dimColor onPress={pressAuto}>
+                    ×
+                  </Button>
+                </Box>
+              ) : bound ? (
+                <Button key="oto" variant={a.on ? 'primary' : 'secondary'} dimColor={!a.on} onPress={pressAuto}>
                   {`Auto ${a.day === utcDay(r.at) ? a.used : 0}/${a.max}`}
                 </Button>
               ) : (
-                <Button key="oto" variant="secondary" dimColor onPress={() => void askPlan($, !e.props.isWorking).catch(() => false).then(asked => (asked ? undefined : $.ui.toast(NO_FILE_TOAST)))}>
+                <Button key="oto" variant="secondary" dimColor onPress={pressAuto}>
                   Auto
                 </Button>
               ),
@@ -285,12 +305,15 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
               </Button>,
             )
           : null}
-        {acts && r.tasks !== null
+        {acts
           ? tip(
               'tasks',
-              <Button key="tasks" dimColor onPress={() => void $.ui.open({ id: TASKS_PANE, title: 'Tasks' })}>
-                {tasksBadge(r.tasks, r.steps, gone !== null && gone.file === r.tasks.file ? gone.n : 0)}
-              </Button>,
+              <Box alignItems="center">
+                {alarm !== null && Svg !== null ? <Svg source={alarm.source} alt={tasksText} width={alarm.width} height={BADGE_H} /> : null}
+                <Button key="tasks" dimColor onPress={() => void $.ui.open({ id: TASKS_PANE, title: 'Tasks' })}>
+                  {alarm !== null ? '▸' : tasksText}
+                </Button>
+              </Box>,
             )
           : null}
         {acts && fresh(r)

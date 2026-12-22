@@ -437,3 +437,9 @@ test('a plan another chat drives, an archive and a path outside .task are not ta
   await shell($, w, 'echo x >> docs/w.md', () => (w.files!['other.md'] += 'x'))
   expect(bond(w)).toBeNull()
 })
+
+test('a plan named at the end of a sentence is named; a longer file name is another file', () => {
+  expect(namedFile('Go on with .task/w.md.')).toBe('w.md')
+  expect(namedFile('Go on with .task/w.md...')).toBeNull()
+  expect(namedFile('See .task/w.md.bak')).toBeNull()
+})

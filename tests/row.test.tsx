@@ -109,7 +109,7 @@ test('an unbound chat: a dim box with Auto and the renew choice; the daily limit
   engine(on, w)
   await start($, w)
   const band = await mount($, 'vscode')
-  expect(await items(band)).toEqual(['logo', 'ctx', 'msg', 'age', 'mode', 'step', 'oto', 'renew', 'goal', 'sound', 'help'])
+  expect(await items(band)).toEqual(['logo', 'ctx', 'msg', 'age', 'mode', 'step', 'oto', 'renew', 'goal', 'tasks', 'sound', 'help'])
   expect((await box(band, 'row-auto'))?.text.replace(/\s+/g, '')).toBe('Auto│Clear')
   expect((await box(band, 'row-auto'))?.props.borderColor).not.toBe(BLUE)
   expect(((await band.find({ type: 'Button', key: 'oto' } as any)) as any)?.props.dimColor).toBe(true)

@@ -27,6 +27,35 @@ const RUN_GREEN = '#3FB950'
 export const BADGE_H = 18
 const BADGE_MAX = 99
 const BADGE_DIGIT = 7
+// a Button keeps only the plain text of its children, so a coloured text is a drawing with a small button beside it. It moves by
+// itself (SMIL: no timer, no redraw), names no font so the webview gives it the chat's, and textLength holds its width in any
+// font. The colours are fixed: 3:1 or more on Dark Modern's #1F1F1F and on white
+const FLASH_RED = '#E5484D'
+const FLASH_YELLOW = '#B7791F'
+const FLASH_GREEN = '#2E9E44'
+const FLASH_FONT = 12
+const FLASH_CHAR = 6.6
+const textWidth = (text: string) => Math.ceil(text.length * FLASH_CHAR)
+const flashText = (text: string, x: number, y: number, fill: string, inner: string) =>
+  `<text x="${x}" y="${y}" dominant-baseline="central" font-size="${FLASH_FONT}" font-weight="600" textLength="${textWidth(text)}" lengthAdjust="spacingAndGlyphs" fill="${fill}">${text}${inner}</text>`
+// the plan check on the Auto text: red below 50 %, yellow from there, green at 100. The text flashes about once a second (under the
+// three a second of WCAG 2.3.1), three times when it is done; the line under it is as long as the percent
+const CHECK_W = 1.5
+export function checkMark(pct: number | null): { source: string; width: number; alt: string } {
+  const alt = pct === null ? 'Auto: plan not ready' : `Auto ${pct}%`
+  const color = pct === null || pct < 50 ? FLASH_RED : pct < 100 ? FLASH_YELLOW : FLASH_GREEN
+  const width = textWidth(alt)
+  const flash = `<animate attributeName="opacity" values="1;0.2;1" dur="${pct === 100 ? 0.8 : 1.2}s" repeatCount="${pct === 100 ? 3 : 'indefinite'}"/>`
+  const line = pct === null ? '' : `<path d="M0 ${BADGE_H - 1}H${width}" stroke="${color}" stroke-opacity="0.25" stroke-width="${CHECK_W}"/><path d="M0 ${BADGE_H - 1}H${(width * pct) / 100}" stroke="${color}" stroke-width="${CHECK_W}"/>`
+  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}">${flashText(alt, 0, GEAR_C - 1, color, flash)}${line}</svg>`, width, alt }
+}
+// the Tasks text where Auto cannot read the plan: text and frame in red, one flash each 3 s
+const ALARM_PAD = 6
+export function tasksAlarm(text: string): { source: string; width: number } {
+  const width = textWidth(text) + 2 * ALARM_PAD
+  const flash = '<animate attributeName="opacity" values="1;1;0.15;1" keyTimes="0;0.8;0.9;1" dur="3s" repeatCount="indefinite"/>'
+  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}"><g>${flash}<rect x="0.75" y="0.75" width="${width - 1.5}" height="${BADGE_H - 1.5}" rx="4" fill="none" stroke="${FLASH_RED}" stroke-width="1.5"/>${flashText(text, ALARM_PAD, GEAR_C, FLASH_RED, '')}</g></svg>`, width }
+}
 const GEAR_TEETH = 8
 const GEAR_TURN_S = 6
 const GEAR_C = BADGE_H / 2

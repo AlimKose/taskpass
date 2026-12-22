@@ -1,8 +1,8 @@
 // The files this chat changed and has not committed, told apart from other chats' changes by git status around each call.
 import type { FullWhy, Touched } from '../types'
-import { bindEdited, bindWritten, inherit } from './bind.ts'
+import { bindEdited, bindWritten, inherit, planAt } from './bind.ts'
 import { HANDOVER_LABEL } from './block.ts'
-import { measure, planRoot } from './place.ts'
+import { boundFile, measure, planRoot } from './place.ts'
 import { wholeIn } from './running.ts'
 import { autoOn } from './settings.ts'
 import { MAX_OWN, MAX_OWN_CHARS, touchedKey } from './store.ts'
@@ -205,7 +205,10 @@ export async function editTouched($: any, e: any, next: (e: any) => Promise<any>
   const p = e.file_path ?? e.notebook_path
   if (typeof p === 'string') {
     await addTouched($, [p])
+    const held = await boundFile($).catch(() => null)
     if (e.agentId === undefined) await bindEdited($, p)
+    // the row shows the boxes of the edit before the turn ends; a bind read them already
+    if (held !== null && (await planAt($, p))?.file === held) await measure($).catch(() => null)
   }
   return ran
 }

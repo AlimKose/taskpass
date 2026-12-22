@@ -14,6 +14,8 @@ import { oneLine, SAFE_FILE, shQuote } from './text.ts'
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
 const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
 
+// the plan an unbound chat's last handoff line named: not saved there, a press of Auto may take it (knownPlan in check.ts)
+const offered: Atom<{ id: string; file: string } | null> = atom({ plugin: 'taskpass', key: 'offered' } as const, null)
 const lastSeen: Atom<Seen | null> = atom({ plugin: 'taskpass', key: 'lastSeen' } as const, null)
 // the session id already sent the mid-turn note: once a chat, a /clear starts a new id
 const midTold: Atom<string | null> = atom({ plugin: 'taskpass', key: 'midTold' } as const, null)
@@ -316,7 +318,10 @@ export async function saveBlock($: any, block: { file: string; body: string }): 
   // overNewText asked for, which the writer would refuse, so it is made here; any other line of it gets one toast
   const path = `${dir}/${block.file}`
   if (held === null) {
-    if (!(await isOver($)) || (await $.fs.stat(path).catch(() => null)) !== null) {
+    const there = (await $.fs.stat(path).catch(() => null)) !== null
+    if (!(await isOver($)) || there) {
+      const id: string = await $.session.id()
+      if (there) await update($, offered, () => ({ id, file: block.file }))
       await $.ui.toast(`taskpass: handoff not saved: the line names .task/${block.file}, and this chat is not bound to it`)
       return
     }

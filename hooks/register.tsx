@@ -66,8 +66,9 @@ import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
 import { actAuto, focusNote, judgeQueued, overtake, personFirst, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeHandover, untaken } from '../src/auto.ts'
-import { bindNamed, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
+import { bindNamed, bindShell, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
 import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
+import { bindAsked, checkTool, dropCheck, judgeCheck } from '../src/check.ts'
 import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock } from '../src/handoff.ts'
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
 import { boundFile, homeDir, measure, setHome } from '../src/place.ts'
@@ -135,6 +136,7 @@ export const register: Register = (on, options) => {
       try {
         // a /clear is a new session id with no session.start: its values are its own key's, or what the clear carried
         await setHome($, e.cwd, 'clear')
+        await dropCheck($)
         await loadSettings($)
         await takeCarry($, await homeDir($))
         await measure($)
@@ -185,6 +187,7 @@ export const register: Register = (on, options) => {
     if (e.agentId !== undefined || ran?.deny !== undefined) return ran
     // a tool ran after a wait: the person answered it
     if (await read($, ringing)) await update($, ringing, () => false)
+    await checkTool($).catch(() => {})
     const notes = [await planNote($, e), await midNote($)].filter((n): n is string => n !== null)
     return notes.length === 0 ? ran : { ...ran, context: [...(ran?.context ?? []), ...notes] }
   })
@@ -210,6 +213,7 @@ export const register: Register = (on, options) => {
     } catch {}
     // before next(e): the plugin's own Stop hook (hooks.json) beneath reads the block
     try {
+      await bindAsked($, e.last_assistant_message)
       const block = turnBlock(e.last_assistant_message)
       if (block !== null) await saveBlock($, block)
     } catch {}
@@ -283,8 +287,9 @@ export const register: Register = (on, options) => {
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
     if (detaches(e.command ?? '')) await $.store.set(detachedKey(await $.session.id()), true).catch(() => {})
     const written = e.agentId === undefined ? HANDOFF_WRITE.exec(e.command ?? '')?.[1] : undefined
-    return written !== undefined ? handedOver($, e, next, written) : bashTouched($, e, next)
+    return written !== undefined ? handedOver($, e, next, written) : bindShell($, e, e2 => bashTouched($, e2, next))
   })
+  on('tool.call', { tool: 'PowerShell' }, ($, e, next) => bindShell($, e, next))
 
   // a /rename that is not taskpass's, a person's above all (typed, or with no name so the engine makes one): taskpass never
   // writes over it. taskpass's own rename is let through (the test host runs it past this hook)
@@ -338,7 +343,9 @@ export const register: Register = (on, options) => {
     try {
       held = await untaken($)
     } catch {}
-    if (!held && !queued) await actAuto($, r, s, askLines(typeof e.answer === 'string' ? withoutBlock(e.answer) : e.answer).reverse(), since, seen)
+    const lines = askLines(typeof e.answer === 'string' ? withoutBlock(e.answer) : e.answer).reverse()
+    if (!queued) await judgeCheck($, r, lines.length > 0, r.msg !== null && r.msg >= s.threshold).catch(() => {})
+    if (!held && !queued) await actAuto($, r, s, lines, since, seen)
     return next(e)
   })
 

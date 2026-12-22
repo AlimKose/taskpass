@@ -32,7 +32,7 @@ const drawing = async ($: any, alt: RegExp) => {
   await band.unmount()
   return hit === undefined ? null : { alt: hit.props.alt as string, source: hit.props.source as string }
 }
-const auto = ($: any) => drawing($, /^Auto /)
+const auto = ($: any) => drawing($, /^Auto/)
 const edge = async ($: any, key: string) => {
   const band = await mount($, 'vscode')
   const color = ((await band.find({ type: 'Box', key } as any)) as any)?.props.borderColor
@@ -228,7 +228,7 @@ test('with no plan at all the chat is asked for one, and Auto starts by itself o
   await bash($, 'python plan.py')
   await drain()
   expect(bond(w)).toBeNull()
-  await answer($, lineFor('w.md'))
+  await answer($, lineFor('w.md').replace('Next: b', 'Next: 1. first'))
   expect(bond(w)).toBe('w.md')
   expect(isOn(w)).toBe(true)
   expect(w.submitted.filter(t => t.startsWith(CHECK))).toEqual([])
