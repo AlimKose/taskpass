@@ -167,19 +167,22 @@ async function sharedOf($: any, files: string[]): Promise<string[]> {
   try {
     const me = touchedKey(await $.session.id())
     const now: number = await $.clock.now()
-    const top = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: await planRoot($), timeoutMs: 5_000 }).catch(() => null)
+    const folder = await planRoot($)
+    const top = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: folder, timeoutMs: 5_000 }).catch(() => null)
     const root = top !== null && top.exitCode === 0 && top.stdout.trim() !== '' ? normPath(top.stdout.trim()) : null
+    // a path inside the repo
+    const rel = (p: string) => normPath(p, root ?? folder)
     const keys: string[] = (await $.store.keys()).filter((key: string) => key.startsWith('touched:') && key !== me).slice(-MAX_PEERS)
     const theirs = new Set<string>()
     for (const key of keys) {
       const t = saneTouched(await $.store.get(key).catch(() => null))
       if (t.full || now - t.at > SHARED_MS) continue
       for (const p of t.paths) {
-        if (p.startsWith(':(top)')) theirs.add(normPath(p.slice(6)))
+        if (p.startsWith(':(top)')) theirs.add(rel(p.slice(6)))
         else if (root !== null && normPath(p).startsWith(`${root}/`)) theirs.add(normPath(p).slice(root.length + 1))
       }
     }
-    return files.filter(f => theirs.has(normPath(f)))
+    return files.filter(f => theirs.has(rel(f)))
   } catch {
     return []
   }

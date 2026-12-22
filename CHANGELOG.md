@@ -9,6 +9,8 @@ All notable changes to this project are listed here. The format follows
 
 - The plain block after a commit no longer looks at a setting that is not stored any more. A chat set to Off gets the block, as
   the README says: Off hides buttons and notes, and keeps the record.
+- On Linux, two folders whose names differ in letter case only no longer share one lease, Auto switch and settings. A Linux folder
+  with a capital letter in its path starts once with the default settings. Keys on Windows stay as they were.
 
 ## [0.1.0] - 2026-12-22
 

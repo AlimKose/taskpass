@@ -15,7 +15,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { ARCHIVE, DECISION, GOAL, HEAD, NOW, RESUME } from '../src/legacy.mjs';
 import { folderOf, planStat, readGit, readInput, repoRoot, sessionOf, stateDir, stores, taskDir } from './guard.mjs';
-import { SAFE_FILE } from '../src/names.mjs';
+import { normPath, SAFE_FILE } from '../src/names.mjs';
 
 const MAX_BLOCK_CHARS = 6000; // ~1.5k tokens; a block is 1-2 KB, the cap guards against a runaway one
 const MAX_OTHERS = 5;
@@ -40,11 +40,10 @@ const GOAL_LINE = new RegExp(`^(?:${GOAL}):[ \\t]*(?!-\\s*$)\\S`);
 const NOW_LINE = new RegExp(`^(?:${NOW}):[ \\t]*\\S`);
 const DECISION_LINE = new RegExp(`^(?:${DECISION}):[ \\t]*\\S`);
 
-// taskpass's values, in src/: LEASE_TTL_MS, leaseKey (bind.ts), SANE_TITLE (title.ts), bondKey (store.ts), normPath (text.ts)
+// taskpass's values, in src/: LEASE_TTL_MS, leaseKey (bind.ts), SANE_TITLE (title.ts), bondKey (store.ts)
 const LEASE_TTL_MS = 30 * 60_000;
 const MAX_LEASE_SESSION = 200;
 const SANE_TITLE = /^(?:(?:[a-hjkmnp-z2-9]{2}|T[1-9][0-9]{0,5})-)?[a-z0-9]+(?:-[a-z0-9]+)*-[1-9][0-9]{0,3}$/;
-const normPath = (p) => p.split('\\').join('/').replace(/\/+$/, '').toLowerCase();
 
 // the chat that drives cwd's .task/<file> by taskpass's lease, as { name, ageMin }; null when the lease is free, expired,
 // this chat's, malformed, or the store unreadable, and, when bondHides, when this chat is bound to the file (a /clear or

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { normPath } from '../src/names.mjs';
 
 const [hook, workArg] = process.argv.slice(2).map((p) => path.resolve(p));
 const work = path.join(workArg, 'repo');
@@ -17,7 +18,6 @@ git('config', 'user.email', 't@example.invalid');
 git('config', 'user.name', 't');
 git('config', 'commit.gpgsign', 'false');
 git('config', 'core.autocrlf', 'false');
-const normPath = (p) => p.split('\\').join('/').replace(/\/+$/, '').toLowerCase();
 const root = git('rev-parse', '--show-toplevel');
 
 const PLAN = [

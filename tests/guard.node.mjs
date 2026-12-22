@@ -7,6 +7,7 @@ import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { normPath } from '../src/names.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const at = f => join(root, f)
@@ -110,6 +111,22 @@ test('inject reads plain files only: a linked plan stays out, a folder or a dead
   assert.doesNotMatch(line({ workspace: { current_dir: repo } }), /handoff <1m|handoff -/)
   rmSync(join(repo, '.task', 's.md'))
   rmSync(join(repo, '.task', 'dead.md'))
+})
+
+test('two folders that differ in case only are two projects where the disk keeps them apart: a lease on one does not hide the plan of the other', t => {
+  const [upper, lower] = ['Case', 'case'].map(d => join(base, d))
+  mkdirSync(upper)
+  if (existsSync(lower)) return t.skip('this disk ignores case')
+  for (const d of [upper, lower]) {
+    mkdirSync(join(d, '.task'), { recursive: true })
+    assert.equal(spawnSync('git', ['init', '-q'], { cwd: d }).status, 0)
+    writeFileSync(join(d, '.task', 'w.md'), PLAN)
+  }
+  const kept = join(store, 'taskpass_case.json')
+  writeFileSync(kept, JSON.stringify({ [`lease:${normPath(upper)}#w.md`]: { session: 'other', token: 1, at: Date.now() } }))
+  assert.match(inject({ cwd: upper, hook_event_name: 'SessionStart', session_id: 'c1' }) ?? '', /is driven by chat/)
+  assert.match(inject({ cwd: lower, hook_event_name: 'SessionStart', session_id: 'c2' }) ?? '', /Where: marker/)
+  rmSync(kept)
 })
 
 test('hook input that is no object, too long or of the wrong type is no input: exit 0, nothing thrown', () => {

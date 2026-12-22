@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { OLD_BLOCK, OLD_DECISION, OLD_GOAL, OLD_NOW, OLD_RESUME } from '../src/legacy.mjs';
+import { normPath } from '../src/names.mjs';
 
 const [inject, writer, work] = process.argv.slice(2).map((p) => path.resolve(p));
 fs.rmSync(work, { recursive: true, force: true });
@@ -158,7 +159,7 @@ const leaseStore = (values) => {
   fs.writeFileSync(path.join(d, 'taskpass_test-000000000000.json'), JSON.stringify({ settings: { mode: 'over' }, ...values }));
   return d;
 };
-const rootKey = (file) => `lease:${git('rev-parse', '--show-toplevel').trim().split('\\').join('/').replace(/\/+$/, '').toLowerCase()}#${file}`;
+const rootKey = (file) => `lease:${normPath(git('rev-parse', '--show-toplevel').trim())}#${file}`;
 const DRIVER = '6000964a-3ff6-43e9-958b-cc2ac408d4d1';
 const lease = (over = {}) => ({ session: DRIVER, token: 3, at: Date.now() - 60_000, title: 'w7-work-a-52', ...over });
 

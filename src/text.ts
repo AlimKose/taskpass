@@ -1,6 +1,7 @@
 // Shared by every module: the checks on names, paths and numbers, and short display text. Pure.
 import { ARCHIVE } from './legacy.mjs'
-export { SAFE_FILE } from './names.mjs'
+import { normPath } from './names.mjs'
+export { normPath, SAFE_FILE } from './names.mjs'
 
 export const NL = '\n'
 export const ARCHIVE_NAME = new RegExp(ARCHIVE, 'i')
@@ -45,7 +46,6 @@ export function cutWords(s: string, max: number): string {
   return `${(sp >= max / 2 ? head.slice(0, sp) : head).trimEnd()}…`
 }
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
-export const normPath = (p: string) => p.split(String.fromCharCode(92)).join('/').replace(/\/+$/, '').toLowerCase()
 export const samePath = (a: string, b: string) => normPath(a) === normPath(b)
 export const isUint = (v: unknown, max: number) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max
 export const count = (v: unknown, max: number): number | null => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : null)

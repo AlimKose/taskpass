@@ -14,7 +14,7 @@ import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ARCHIVE, FINDINGS, HEAD, TAG } from '../src/legacy.mjs';
-import { SAFE_FILE } from '../src/names.mjs';
+import { normPath, SAFE_FILE } from '../src/names.mjs';
 import { folderOf, planStat, readGit, readInput, repoRoot, sessionOf, stateDir, stores, taskDir } from './guard.mjs';
 
 const ARCHIVE_NAME = new RegExp(ARCHIVE, 'i');
@@ -34,13 +34,12 @@ function runningCount(j) {
   return tasks + crons;
 }
 
-// taskpass's values, in src/: LEASE_TTL_MS, leaseKey (bind.ts), bondKey (store.ts), normPath, SAFE_FILE (text.ts)
+// taskpass's values, in src/: LEASE_TTL_MS, leaseKey (bind.ts), bondKey (store.ts)
 const LEASE_TTL_MS = 30 * 60_000;
 const MAX_LEASE_SESSION = 200;
 const MAX_WHERE_SUBJECT = 200;
 const MAX_NEXT = 300;
 const WRITER_TIMEOUT_MS = 6000; // the hook's own timeout is 8 s
-const normPath = (p) => p.split('\\').join('/').replace(/\/+$/, '').toLowerCase();
 
 // the plan taskpass binds this chat to, or null
 function boundFile(all, sid) {

@@ -213,7 +213,7 @@ export function engine(on: any, w: World) {
     if (e.argv[0] === 'git') {
       const done = (exitCode: number, stdout: string) => ({ value: { exitCode, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } })
       if (w.repo !== undefined && ranIn !== w.repo && !ranIn.startsWith(`${w.repo}/`)) return done(128, '')
-      if (e.argv[1] === 'rev-parse') return done(0, `C:/repo${nl}`)
+      if (e.argv[1] === 'rev-parse') return done(0, `${w.repo ?? 'C:/repo'}${nl}`)
       if (w.gitFails === true) return done(128, '')
       if (w.gitCut !== undefined) return { value: { exitCode: 0, stdout: w.dirty.slice(0, w.gitCut), stderr: '', isStdoutTruncated: true, isStderrTruncated: false } }
       const dash = e.argv.indexOf('--')
