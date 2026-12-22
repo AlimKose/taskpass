@@ -2,9 +2,11 @@
 
 // VS Code's own link blue, a raw color since no theme key names it
 export const HELP_BLUE = '#3794FF'
-// an open ring and the dot leaving it: a chat ends, its work goes on. Drawn as an image, so the colour is fixed, not the theme's
-export const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M11.5 3.5a6 6 0 1 0 0 9" fill="none" stroke="${HELP_BLUE}" stroke-width="2" stroke-linecap="round"/><circle cx="12.5" cy="8" r="2" fill="${HELP_BLUE}"/></svg>`
-export const LOGO_PX = 13
+// TP with a check mark and a ticket, brand/taskpass-mark.svg cropped to its edges. Drawn as an image, so the colour is fixed, not the theme's:
+// 3:1 or more on Dark Modern's #1F1F1F and on white
+export const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.5 4.85 21 14.3"><path d="M1.5 4.851L14.138 4.851L11.432 7.864L8.572 7.864L8.572 11.081L6.887 9.523L5.355 11.055L5.355 7.864L1.5 7.864ZM5.355 13.915L8.572 17.03L8.572 19.149L5.355 19.149ZM15.415 4.851L17.381 4.851A5.119 5.119 0 0 1 17.381 15.089L14.828 15.089L14.828 19.149L11.636 19.149L11.636 14.017L13.398 12.102L18.938 12.102A0.357 0.357 0 0 0 19.296 11.745L19.296 10.877A0.906 0.906 0 0 1 19.296 9.064L19.296 8.221A0.357 0.357 0 0 0 18.938 7.864L13.321 7.864L13.321 9.013L14.215 9.804L8.726 15.804L5.279 12.511L6.887 10.826L8.649 12.46Z" fill="#EF1826"/></svg>`
+export const LOGO_W = 19
+export const LOGO_H = 13
 // the attention ring: a blue ring of 8 stripes hung from a short line, swinging from its top like the gear turns (SMIL in an
 // image: no timer, no redraw). An image takes no press (webview 2.1.352 drops an Svg inside a Button, a Box takes no press), so
 // an × button beside it stops it

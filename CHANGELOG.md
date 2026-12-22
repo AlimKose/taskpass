@@ -28,6 +28,7 @@ All notable changes to this project are listed here. The format follows
 ### Changed
 
 - The mode is **On** or **Off**. A chat or project set to Always or Over before reads as On.
+- A new logo, the letters TP with a check mark: on the row, the plugin icon, the site and the preview image.
 - The row stands in groups: the figures, a box with the mode and the threshold, a box with Auto and all its settings, then the buttons.
   In VS Code the boxes have a frame, and the Auto box is blue while Auto is on.
 - `h` is a plain figure. **Save handoff** takes its place past the threshold when the saved block is older than the last commit.
