@@ -20,6 +20,7 @@ export const AUTO_DEFAULTS: AutoChat = { on: false, max: 5, day: '', used: 0, la
 
 // threshold steps in message tokens; bounds {min 50k, max 400k} = the only values the store accepts
 export const STEPS = [50_000, 100_000, 150_000, 200_000, 250_000, 300_000, 400_000]
+// all and over both read as On; a chat on an older version shares these keys and drops the whole value on a word it does not know
 export const MODES: Mode[] = ['all', 'over', 'off']
 // one bond per chat, nothing else clears them: past the ceiling the oldest go, {400..500} keys
 export const MAX_BONDS = 500

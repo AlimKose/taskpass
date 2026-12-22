@@ -13,7 +13,7 @@ import { notWindows } from './platform.ts'
 import { approve, clearGoal, continueText, fillGoal, newChat } from './send.ts'
 import { setAuto, setSettings } from './settings.ts'
 import { playTone, setSound, SOUND_DEFAULTS, stepVol, TONES, VOL_STEP, volOf } from './sound.ts'
-import { AUTO_DEFAULTS, DEFAULTS, MAX_STEPS, MODES, STEPS } from './store.ts'
+import { AUTO_DEFAULTS, DEFAULTS, MAX_STEPS, STEPS } from './store.ts'
 import { age, cutWords, k, since, utcDay } from './text.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -35,7 +35,10 @@ const boxesGone: Atom<{ file: string; n: number } | null> = atom({ plugin: 'task
 const ctxView: Atom<CtxView | null> = atom({ plugin: 'taskpass', key: 'context' } as const, null)
 
 export const SOUND_PANE = 'sound'
-const MODE_LABEL: Record<Mode, string> = { all: 'Always', over: 'Over', off: 'Off' }
+// one On: a value stored as Always or Over before reads as it. A press stores 'over', the word a chat on an older version reads
+// and draws closest; a new word would be out of bounds there and take the person's threshold and renew choice with it
+const MODE_LABEL: Record<Mode, string> = { all: 'On', over: 'On', off: 'Off' }
+const flipMode = (m: Mode): Mode => (m === 'off' ? 'over' : 'off')
 // not "New chat": that is the label of the button that opens one now
 const RENEWS: Renew[] = ['tab', 'clear']
 const RENEW_LABEL: Record<Renew, string> = { tab: 'New tab', clear: 'Clear' }
@@ -46,13 +49,13 @@ const HELP = [
   { id: 'logo', name: 'Logo', text: "taskpass: hands a chat's work to the next chat." },
   { id: 'ctx', name: 'c', text: 'Tokens the model reads on every turn: the whole context. Click to see what fills it, item by item, and what could be cut; the list is read when you click and is not sent to Claude.' },
   { id: 'msg', name: 'm', text: 'Conversation tokens. A new chat drops these; the colour warns at the threshold.' },
-  { id: 'age', name: 'h', text: 'Age of the newest handoff block of this chat\'s .task file.' },
-  { id: 'mode', name: 'Always / Over / Off', text: "This chat's mode; a click changes no other chat. Click to cycle: Always keeps the h button, Over turns it blue at the threshold; in both each answer past it ends with the hidden handoff line. Off, the default: taskpass says and starts nothing, no notes, no buttons, no Auto; it still keeps the chat's record, its plan file, title and saved handoff. Click again to turn it on." },
+  { id: 'age', name: 'h', text: 'Age of the newest handoff block of this chat\'s .task file. Claude saves one at the end of an answer; past the threshold, with none newer than the last commit, Save handoff stands here.' },
+  { id: 'handoff', name: 'Save handoff', text: 'Click to ask this chat to write its handoff block now. Shows in place of h past the threshold, while the newest block is older than the last commit or there is none.' },
+  { id: 'mode', name: 'On / Off', text: "This chat's mode; a click changes no other chat. On: each answer past the threshold ends with the hidden handoff line, and the buttons are here. Off, the default: taskpass says and starts nothing, no notes, no buttons, no Auto; it still keeps the chat's record, its plan file, title and saved handoff. Click again to turn it on." },
   { id: 'step', name: '250k', text: "This chat's threshold in conversation tokens. Click to change it, 50k to 400k. A new chat in this folder starts from the last value clicked here; a chat Auto or a button hands over to keeps this one." },
-  { id: 'renew', name: 'New tab / Clear', text: "How Auto renews this chat past the threshold. New tab, the default: a new chat goes on with the next step and this one stays open to review. Clear: this chat clears itself and goes on, or opens a new tab when a scheduled or detached job could outlive the clear. Like the threshold, a click sets this chat and the next chats in this folder." },
-  { id: 'handoff', name: 'h, blue', text: 'Click to ask this chat to write its handoff block now.' },
   { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its handoff file. A plan with "- [ ]" steps: after each answer under the threshold the next open step is sent; past it the chat renews as the New tab / Clear button says and goes on with that step; it stops at the last step, once Claude was asked for defects it had not written down, after 3 turns with no step closed or 20 steps with no prompt of yours. Any other file opens a new chat at the threshold. Always only if the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Pressed on, the chat first compares its plan file with what you agreed, then the steps go. Pressed on an idle chat it goes on at once. What holds a run shows here, with one toast. Grey with no count: this chat has no handoff file yet; a press asks it to write its plan.' },
   { id: 'max', name: '+', text: 'Click to change how many Auto chats this handoff file may open per day.' },
+  { id: 'renew', name: 'New tab / Clear', text: "How Auto renews this chat past the threshold. New tab, the default: a new chat goes on with the next step and this one stays open to review. Clear: this chat clears itself and goes on, or opens a new tab when a scheduled or detached job could outlive the clear. Like the threshold, a click sets this chat and the next chats in this folder." },
   { id: 'accept', name: '☐ Accept', text: "Tick to let Auto take Claude's recommendation when every question of an answer is tagged [reversible]: taskpass says so in its next prompt, Claude writes it into the plan as a decision and the run goes on (past the threshold in a fresh chat). Off by default, per plan file. Never on a question tagged prod, outward, money, secret, delete or person, one with no tag, or one that names prod." },
   { id: 'goal', name: 'Goal', text: 'Puts /goal in the prompt box to finish and send; an open task does the same with its text. Blue: a goal runs, click to clear it.' },
   { id: 'tasks', name: 'Tasks d/t · ⚠n', text: 'Opens the checklist of this chat\'s handoff file: done/total plan steps, ⚠ open findings (boxes under ## Findings). "n boxes gone": open boxes left the file in the last turn with no [x], hold or move; Claude is told on the next prompt.' },
@@ -70,6 +73,12 @@ const GAP = '\u2009'
 const NO_FILE_TOAST = 'taskpass: Auto needs a handoff file bound to this chat. Name one in a prompt (continue from .task/<work>.md) or have the chat write its handoff block.'
 // cells between the items of a pane: a quarter, was a half
 const PANE_GAP = 0.25
+// the row: cells between its groups, between two lines of a narrow row, and between a frame and what it holds
+const ROW_GAP = 1
+const ROW_LINE_GAP = 0.25
+const FRAME_PAD = 0.5
+// a frame that is not lit: the edge VS Code gives an input field
+const FRAME = 'promptBorder'
 
 // the step count is the one Auto reads (readSteps, outermost boxes, findings apart), the box count only for a file readSteps
 // does not read; the warning part only while a finding is open; the handoff Next row adds one
@@ -118,7 +127,8 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
   const msgText = r.msg !== null ? `m ${k(r.msg)}` : 'm -'
   const handoffAge = r.blockAt !== null ? `h ${age(r.at - r.blockAt)}` : 'h -'
   const quiet = r.agents === 0
-  const showButton = s.mode === 'all' || (s.mode === 'over' && over && quiet)
+  // the same test that hides [New chat]: a block the next chat could not go on from
+  const saveDue = !off && over && quiet && !fresh(r)
   const rows = await read($, running)
   const busy = Math.max(rows.length, r.agents)
   // the badge's hover row names what runs, with its time, as the pane does; the badge itself takes no press
@@ -145,195 +155,200 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
     autoLastText(await read($, autoLast), r.at),
   ].filter(x => x !== null)
   const autoHelp = HELP.find(item => item.id === 'oto')!.text
+  // on only with a file: the switch belongs to it
+  const autoLit = bound && a.on
+  // what a group holds stays on one line, so a narrow row breaks between two groups. A frame in VS Code alone: a terminal
+  // border takes two more rows
+  const line = { flexWrap: 'nowrap', flexShrink: 0, alignItems: 'center' } as const
+  const framed = (color: string) => (vscode ? { ...line, borderStyle: 'round', borderColor: color, paddingX: FRAME_PAD } : line)
+  const bar = () => <Text dimColor>{`${GAP}│${GAP}`}</Text>
   const autoHint = bound && autoNow.length > 0 ? `${autoNow.join(' · ')}. ${autoHelp}` : autoHelp
   return (
     <Box flexDirection="column">
       {HELP.map(item => (
         <Box key={`hint-${item.id}`} display="none" hover={{ scope: `tip-${item.id}`, display: 'flex' }}>
-          <Text dimColor>{item.id === 'mode' ? `Now ${MODE_LABEL[s.mode]}. ${item.text}` : item.id === 'busy' ? busyHint : item.id === 'oto' ? autoHint : item.text}</Text>
+          <Text dimColor>{item.id === 'mode' ? `Now ${MODE_LABEL[s.mode]}. ${item.text}` : item.id === 'handoff' && r.blockAt !== null ? `Now ${handoffAge}. ${item.text}` : item.id === 'busy' ? busyHint : item.id === 'oto' ? autoHint : item.text}</Text>
         </Box>
       ))}
-      <Box flexWrap="wrap" alignItems="center">
-      {Svg !== null ? tip('logo', <Svg source={LOGO} alt="taskpass" width={LOGO_PX} height={LOGO_PX} />) : null}
-      {Svg !== null ? <Text>{' '}</Text> : null}
-      {tip(
-        'ctx',
-        <Button key="ctx" dimColor onPress={() => void showContext($).catch(() => {})}>
-          {ctxText}
-        </Button>,
-      )}
-      <Text dimColor> · </Text>
-      {tip(
-        'msg',
-        <Text color={hot ? 'error' : over ? 'warning' : 'text'} bold={over}>
-          {msgText}
-        </Text>,
-      )}
-      {off ? null : <Text dimColor> · </Text>}
-      {off ? null : showButton ? (
-        tip(
-          'handoff',
-          <Button key="handoff" variant="primary" onPress={() => void update($, ringing, () => false).then(() => $.prompt.submit({ text: HANDOFF_TEXT, asUser: true }))}>
-            {handoffAge}
-          </Button>,
-        )
-      ) : (
-        tip('age', <Text dimColor>{handoffAge}</Text>)
-      )}
-      <Text>{GAP}</Text>
-      {tip(
-        'mode',
-        <Button
-          key="mode"
-          dimColor
-          onPress={() => setSettings($, x => ({ ...x, mode: MODES[(MODES.indexOf(x.mode) + 1) % MODES.length] ?? DEFAULTS.mode }))}
-        >
-          {MODE_LABEL[s.mode]}
-        </Button>,
-      )}
-      {off ? null : tip(
-        'step',
-        <Button
-          key="step"
-          dimColor
-          onPress={() => setSettings($, x => ({ ...x, threshold: STEPS[(STEPS.indexOf(x.threshold) + 1) % STEPS.length] ?? DEFAULTS.threshold }))}
-        >
-          {k(s.threshold)}
-        </Button>,
-      )}
-      {auto
-        ? tip(
-            'renew',
-            <Button key="renew" dimColor onPress={() => setSettings($, x => ({ ...x, renew: RENEWS[(RENEWS.indexOf(x.renew) + 1) % RENEWS.length] ?? DEFAULTS.renew }))}>
-              {RENEW_LABEL[s.renew]}
+      <Box key="row" flexWrap="wrap" alignItems="center" columnGap={ROW_GAP} rowGap={ROW_LINE_GAP}>
+        <Box key="row-now" {...line}>
+          {Svg !== null ? tip('logo', <Svg source={LOGO} alt="taskpass" width={LOGO_PX} height={LOGO_PX} />) : null}
+          {Svg !== null ? <Text>{' '}</Text> : null}
+          {tip(
+            'ctx',
+            <Button key="ctx" dimColor onPress={() => void showContext($).catch(() => {})}>
+              {ctxText}
             </Button>,
-          )
-        : null}
-      {auto ? <Text>{GAP}</Text> : null}
-      {auto
-        ? tip(
-            'oto',
-            bound ? (
-              <Button key="oto" variant={a.on ? 'primary' : 'secondary'} dimColor={!a.on} onPress={() => void toggleAuto($, !e.props.isWorking).catch(() => {})}>
-                {`Auto ${a.day === utcDay(r.at) ? a.used : 0}/${a.max}`}
-              </Button>
-            ) : (
-              <Button key="oto" variant="secondary" dimColor onPress={() => void askPlan($, !e.props.isWorking).catch(() => false).then(asked => (asked ? undefined : $.ui.toast(NO_FILE_TOAST)))}>
-                Auto
-              </Button>
-            ),
-          )
-        : null}
-      {auto && bound
-        ? tip(
-            'max',
+          )}
+          <Text dimColor> · </Text>
+          {tip(
+            'msg',
+            <Text color={hot ? 'error' : over ? 'warning' : 'text'} bold={over}>
+              {msgText}
+            </Text>,
+          )}
+          {off ? null : <Text dimColor> · </Text>}
+          {off ? null : saveDue ? (
+            tip(
+              'handoff',
+              <Button key="handoff" variant="primary" onPress={() => void update($, ringing, () => false).then(() => $.prompt.submit({ text: HANDOFF_TEXT, asUser: true }))}>
+                Save handoff
+              </Button>,
+            )
+          ) : (
+            tip('age', <Text dimColor>{handoffAge}</Text>)
+          )}
+        </Box>
+        <Box key="row-mode" {...framed(FRAME)}>
+          {tip(
+            'mode',
+            <Button key="mode" dimColor onPress={() => setSettings($, x => ({ ...x, mode: flipMode(x.mode) }))}>
+              {MODE_LABEL[s.mode]}
+            </Button>,
+          )}
+          {off ? null : <Text dimColor> · </Text>}
+          {off ? null : tip(
+            'step',
             <Button
-              key="max"
+              key="step"
               dimColor
-              onPress={() => setAuto($, x => ({ ...x, max: MAX_STEPS[(MAX_STEPS.indexOf(x.max) + 1) % MAX_STEPS.length] ?? AUTO_DEFAULTS.max }))}
+              onPress={() => setSettings($, x => ({ ...x, threshold: STEPS[(STEPS.indexOf(x.threshold) + 1) % STEPS.length] ?? DEFAULTS.threshold }))}
             >
-              +
+              {k(s.threshold)}
             </Button>,
-          )
-        : null}
-      {auto && bound ? <Text>{GAP}</Text> : null}
-      {auto && bound
-        ? tip(
-            'accept',
-            <Button
-              key="accept"
-              dimColor={a.accept !== true}
-              onPress={() =>
-                setAuto($, x => {
-                  const { accept, ...rest } = x
-                  return accept === true ? rest : { ...rest, accept: true }
-                })
-              }
-            >
-              {a.accept === true ? '☑ Accept' : '☐ Accept'}
+          )}
+        </Box>
+        {/* whole while Auto is off: a press of Auto can send at once, so its settings are set first. The limit and Accept
+            belong to the plan file, so a chat with none has neither */}
+        {auto ? (
+          <Box key="row-auto" {...framed(autoLit ? HELP_BLUE : FRAME)}>
+            {tip(
+              'oto',
+              bound ? (
+                <Button key="oto" variant={a.on ? 'primary' : 'secondary'} dimColor={!a.on} onPress={() => void toggleAuto($, !e.props.isWorking).catch(() => {})}>
+                  {`Auto ${a.day === utcDay(r.at) ? a.used : 0}/${a.max}`}
+                </Button>
+              ) : (
+                <Button key="oto" variant="secondary" dimColor onPress={() => void askPlan($, !e.props.isWorking).catch(() => false).then(asked => (asked ? undefined : $.ui.toast(NO_FILE_TOAST)))}>
+                  Auto
+                </Button>
+              ),
+            )}
+            {bound
+              ? tip(
+                  'max',
+                  <Button
+                    key="max"
+                    dimColor
+                    onPress={() => setAuto($, x => ({ ...x, max: MAX_STEPS[(MAX_STEPS.indexOf(x.max) + 1) % MAX_STEPS.length] ?? AUTO_DEFAULTS.max }))}
+                  >
+                    +
+                  </Button>,
+                )
+              : null}
+            {bar()}
+            {tip(
+              'renew',
+              <Button key="renew" dimColor onPress={() => setSettings($, x => ({ ...x, renew: RENEWS[(RENEWS.indexOf(x.renew) + 1) % RENEWS.length] ?? DEFAULTS.renew }))}>
+                {RENEW_LABEL[s.renew]}
+              </Button>,
+            )}
+            {bound ? bar() : null}
+            {bound
+              ? tip(
+                  'accept',
+                  <Button
+                    key="accept"
+                    dimColor={!autoLit || a.accept !== true}
+                    onPress={() =>
+                      setAuto($, x => {
+                        const { accept, ...rest } = x
+                        return accept === true ? rest : { ...rest, accept: true }
+                      })
+                    }
+                  >
+                    {a.accept === true ? '☑ Accept' : '☐ Accept'}
+                  </Button>,
+                )
+              : null}
+          </Box>
+        ) : null}
+        {acts
+          ? tip(
+              'goal',
+              <Button key="goal" variant={goalOn ? 'primary' : 'secondary'} dimColor={!goalOn} onPress={() => void (goalOn ? clearGoal($).catch(() => $.ui.toast('taskpass: could not clear the goal')) : fillGoal($, ''))}>
+                Goal
+              </Button>,
+            )
+          : null}
+        {acts && r.tasks !== null
+          ? tip(
+              'tasks',
+              <Button key="tasks" dimColor onPress={() => void $.ui.open({ id: TASKS_PANE, title: 'Tasks' })}>
+                {tasksBadge(r.tasks, r.steps, gone !== null && gone.file === r.tasks.file ? gone.n : 0)}
+              </Button>,
+            )
+          : null}
+        {acts && fresh(r)
+          ? tip(
+              'newchat',
+              <Button
+                key="newchat"
+                variant="primary"
+                onPress={() => void newChat($, r).then(ok => (ok ? undefined : noTab($, r.blockFile)))}
+              >
+                New chat
+              </Button>,
+            )
+          : null}
+        {ask
+          ? tip(
+              'ok',
+              <Button key="ok" variant="primary" onPress={() => void approve($)}>
+                ✓
+              </Button>,
+            )
+          : null}
+        {answer
+          ? tip(
+              'answer',
+              <Button key="answer" variant="primary" onPress={() => void answerFresh($).catch(() => $.ui.toast('taskpass: could not clear and fill the prompt box'))}>
+                Clear & answer
+              </Button>,
+            )
+          : null}
+        <Box key="row-tools" {...line}>
+          {tip(
+            'sound',
+            <Button key="sound" dimColor={!snd.on} onPress={() => void $.ui.open({ id: SOUND_PANE, title: 'Sound' })}>
+              ♪
             </Button>,
-          )
-        : null}
-      {acts ? <Text>{GAP}</Text> : null}
-      {acts
-        ? tip(
-            'goal',
-            <Button key="goal" variant={goalOn ? 'primary' : 'secondary'} dimColor={!goalOn} onPress={() => void (goalOn ? clearGoal($).catch(() => $.ui.toast('taskpass: could not clear the goal')) : fillGoal($, ''))}>
-              Goal
+          )}
+          {ring && vscode && Svg !== null ? <Text>{GAP}</Text> : null}
+          {ring && vscode && Svg !== null
+            ? tip(
+                'ring',
+                <Box alignItems="center">
+                  <Svg source={RING} alt="turn ended" width={RING_W} height={RING_H} />
+                  <Button key="ring" dimColor onPress={() => void update($, ringing, () => false)}>
+                    ×
+                  </Button>
+                </Box>,
+              )
+            : null}
+          {off ? null : <Text>{GAP}</Text>}
+          {off ? null : tip(
+            'help',
+            <Button key="help" dimColor onPress={() => void $.ui.open({ id: HELP_PANE, title: 'taskpass help' })}>
+              ?
             </Button>,
-          )
-        : null}
-      {acts && r.tasks !== null ? <Text>{GAP}</Text> : null}
-      {acts && r.tasks !== null
-        ? tip(
-            'tasks',
-            <Button key="tasks" dimColor onPress={() => void $.ui.open({ id: TASKS_PANE, title: 'Tasks' })}>
-              {tasksBadge(r.tasks, r.steps, gone !== null && gone.file === r.tasks.file ? gone.n : 0)}
-            </Button>,
-          )
-        : null}
-      {acts && fresh(r) ? <Text>{GAP}</Text> : null}
-      {acts && fresh(r)
-        ? tip(
-            'newchat',
-            <Button
-              key="newchat"
-              variant="primary"
-              onPress={() => void newChat($, r).then(ok => (ok ? undefined : noTab($, r.blockFile)))}
-            >
-              New chat
-            </Button>,
-          )
-        : null}
-      {ask ? <Text>{GAP}</Text> : null}
-      {ask
-        ? tip(
-            'ok',
-            <Button key="ok" variant="primary" onPress={() => void approve($)}>
-              ✓
-            </Button>,
-          )
-        : null}
-      {answer ? <Text>{GAP}</Text> : null}
-      {answer
-        ? tip(
-            'answer',
-            <Button key="answer" variant="primary" onPress={() => void answerFresh($).catch(() => $.ui.toast('taskpass: could not clear and fill the prompt box'))}>
-              Clear & answer
-            </Button>,
-          )
-        : null}
-      <Text>{GAP}</Text>
-      {tip(
-        'sound',
-        <Button key="sound" dimColor={!snd.on} onPress={() => void $.ui.open({ id: SOUND_PANE, title: 'Sound' })}>
-          ♪
-        </Button>,
-      )}
-      {ring && vscode && Svg !== null ? <Text>{GAP}</Text> : null}
-      {ring && vscode && Svg !== null
-        ? tip(
-            'ring',
-            <Box alignItems="center">
-              <Svg source={RING} alt="turn ended" width={RING_W} height={RING_H} />
-              <Button key="ring" dimColor onPress={() => void update($, ringing, () => false)}>
-                ×
-              </Button>
-            </Box>,
-          )
-        : null}
-      {off ? null : <Text>{GAP}</Text>}
-      {off ? null : tip(
-        'help',
-        <Button key="help" dimColor onPress={() => void $.ui.open({ id: HELP_PANE, title: 'taskpass help' })}>
-          ?
-        </Button>,
-      )}
-      {busy > 0 && !vscode ? <Text color="success"> · running {busy}</Text> : null}
-      {busy > 0 && vscode ? <Text>{GAP}</Text> : null}
-      {busy > 0 && vscode && Svg !== null
-        ? tip('busy', <Svg source={badge.source} alt={`running ${busy}`} width={badge.width} height={BADGE_H} />)
-        : null}
+          )}
+          {busy > 0 && !vscode ? <Text color="success"> · running {busy}</Text> : null}
+          {busy > 0 && vscode ? <Text>{GAP}</Text> : null}
+          {busy > 0 && vscode && Svg !== null
+            ? tip('busy', <Svg source={badge.source} alt={`running ${busy}`} width={badge.width} height={BADGE_H} />)
+            : null}
+        </Box>
       </Box>
     </Box>
   )
