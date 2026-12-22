@@ -2,7 +2,8 @@
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoChat, BandSettings, Bond, Carry, Handover, Mark, Mode, Renew, Run } from '../types'
+import type { AutoChat, BandSettings, Bond, Carry, Gone, Handover, Mark, Mode, Renew, Run } from '../types'
+import { MAX_GONE_CHARS } from './gone.ts'
 import { ARCHIVE_NAME, count, isUint, normPath, SAFE_FILE, samePath } from './text.ts'
 
 // renew: a new chat by default, so the old chat stays open to review; Clear is the person's pick
@@ -195,6 +196,15 @@ export function saneRun(v: unknown): Run {
   const bad = r === null || sent === null || same === null || (open === null && r.open !== null)
   const why = r?.why === 'done' || r?.why === 'stuck' || r?.why === 'cap' || r?.why === 'idle' ? r.why : null
   return bad ? { sent: 0, same: 0, open: null, why: null } : { sent, same, open, why }
+}
+// boxes that left a plan, kept until a prompt tells them: items {1..MAX_GONE} of {1..MAX_GONE_CHARS} characters, more {0..100,000}
+export const MAX_GONE = 5
+export const goneKey = (dir: string, file: string) => `gone:${normPath(dir)}#${file}`
+export function saneGone(v: unknown): Gone | null {
+  const g = v !== null && typeof v === 'object' ? (v as Partial<Gone>) : null
+  if (g === null || !isTime(g.at) || !Array.isArray(g.items) || g.items.length < 1 || g.items.length > MAX_GONE || !isUint(g.more, 100_000)) return null
+  if (!g.items.every((x: unknown) => typeof x === 'string' && x !== '' && x.length <= MAX_GONE_CHARS)) return null
+  return { at: g.at, items: g.items, more: g.more as number }
 }
 // a stored folder: a path of 1 to 1024 characters, none of them a control one
 const isFolder = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 1024 && !/[\u0000-\u001f\u007f]/.test(v)

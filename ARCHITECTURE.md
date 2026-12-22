@@ -24,7 +24,7 @@ taskpass has two halves that share files, not memory:
 
 | Group | Files | Job |
 | --- | --- | --- |
-| Pure text | `legacy.mjs`, `names.mjs`, `plan-order.mjs`, `text.ts`, `plan.ts`, `block.ts`, `title.ts` | Read plans, blocks, questions and titles. No engine calls |
+| Pure text | `legacy.mjs`, `names.mjs`, `plan-order.mjs`, `text.ts`, `plan.ts`, `gone.ts`, `block.ts`, `title.ts` | Read plans, blocks, questions and titles. No engine calls |
 | Records | `store.ts`, `place.ts`, `bind.ts`, `handoff.ts` | Stored keys and their bounds, the project's folder, bond and lease, saving a block |
 | Actions | `platform.ts`, `sound.ts`, `settings.ts`, `running.ts`, `own.ts`, `log.ts`, `send.ts`, `auto.ts` | Windows and VS Code parts, running jobs, this chat's own files, Auto |
 | Screen | `context.ts`, `icons.ts`, `ui.tsx` | The row and the panes |

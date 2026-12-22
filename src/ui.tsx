@@ -31,6 +31,7 @@ const asked: Atom<boolean> = atom({ plugin: 'taskpass', key: 'asked' } as const,
 const holding: Atom<Hold | null> = atom({ plugin: 'taskpass', key: 'holding' } as const, null)
 const driver: Atom<string | null> = atom({ plugin: 'taskpass', key: 'driver' } as const, null)
 const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
+const boxesGone: Atom<{ file: string; n: number } | null> = atom({ plugin: 'taskpass', key: 'boxesGone' } as const, null)
 const ctxView: Atom<CtxView | null> = atom({ plugin: 'taskpass', key: 'context' } as const, null)
 
 export const SOUND_PANE = 'sound'
@@ -54,7 +55,7 @@ const HELP = [
   { id: 'max', name: '+', text: 'Click to change how many Auto chats this handoff file may open per day.' },
   { id: 'accept', name: '☐ Accept', text: "Tick to let Auto take Claude's recommendation when every question of an answer is tagged [reversible]: taskpass says so in its next prompt, Claude writes it into the plan as a decision and the run goes on (past the threshold in a fresh chat). Off by default, per plan file. Never on a question tagged prod, outward, money, secret, delete or person, one with no tag, or one that names prod." },
   { id: 'goal', name: 'Goal', text: 'Puts /goal in the prompt box to finish and send; an open task does the same with its text. Blue: a goal runs, click to clear it.' },
-  { id: 'tasks', name: 'Tasks d/t · ⚠n', text: 'Opens the checklist of this chat\'s handoff file: done/total plan steps, ⚠ open findings (boxes under ## Findings).' },
+  { id: 'tasks', name: 'Tasks d/t · ⚠n', text: 'Opens the checklist of this chat\'s handoff file: done/total plan steps, ⚠ open findings (boxes under ## Findings). "n boxes gone": open boxes left the file in the last turn with no [x], hold or move; Claude is told on the next prompt.' },
   { id: 'newchat', name: 'New chat', text: "Opens a new chat that continues from the handoff and this chat's last answer, word for word, with its Next, the files left uncommitted and \"Continue with your recommendations.\" at the end, and sends it; after an answer that ended on a question it waits in the box: Enter takes the recommendations, or write your own answer. This chat stays open." },
   { id: 'busy', name: 'Green badge n', text: 'Commands, subagents and workflows running for this chat. Hover to see them with their time; the Tasks pane lists them too.' },
   { id: 'ok', name: '✓', text: 'Claude asked and gave its recommendation: click to approve it; when every question is tagged [reversible] it is also written into the plan. Hidden on a prod question and on one tagged outward, money, secret, delete or person: those are yours to type or do.' },
@@ -72,11 +73,12 @@ const PANE_GAP = 0.25
 
 // the step count is the one Auto reads (readSteps, outermost boxes, findings apart), the box count only for a file readSteps
 // does not read; the warning part only while a finding is open; the handoff Next row adds one
-function tasksBadge(t: NonNullable<Reading['tasks']>, s: Steps | null): string {
+function tasksBadge(t: NonNullable<Reading['tasks']>, s: Steps | null, gone: number): string {
   const done = s !== null ? s.done : t.done
   const total = (s !== null ? s.done + s.open : t.total) + (t.handoffNext != null ? 1 : 0)
   const warn = s?.findings !== undefined && s.findings.open > 0 ? ` · ⚠${s.findings.open}` : ''
-  return `Tasks ${done}/${total}${warn}`
+  const left = gone > 0 ? ` · ${gone} ${gone === 1 ? 'box' : 'boxes'} gone` : ''
+  return `Tasks ${done}/${total}${warn}${left}`
 }
 
 async function noTab($: any, file: string | null): Promise<void> {
@@ -133,6 +135,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
   const st = r.steps
   const total = st !== null ? st.open + st.done : 0
   const hold = await read($, holding)
+  const gone = await read($, boxesGone)
   const drv = hold === 'driver' ? await read($, driver) : null
   const autoNow = [
     st !== null && total > 0 ? `Step ${Math.min(st.done + 1, total)}/${total}${st.held ? `, ${st.held} on hold` : ''}` : null,
@@ -265,7 +268,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
         ? tip(
             'tasks',
             <Button key="tasks" dimColor onPress={() => void $.ui.open({ id: TASKS_PANE, title: 'Tasks' })}>
-              {tasksBadge(r.tasks, r.steps)}
+              {tasksBadge(r.tasks, r.steps, gone !== null && gone.file === r.tasks.file ? gone.n : 0)}
             </Button>,
           )
         : null}

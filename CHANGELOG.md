@@ -15,6 +15,8 @@ All notable changes to this project are listed here. The format follows
 - Turning Auto on in a chat that has answered first has the chat compare its plan file with the conversation: work agreed and never
   written, order, checks and defects. It changes only that file; the first step goes out after it. In a chat with no plan file the
   press asks it to write one, and Auto stays off until you press again.
+- An open box that leaves the plan file during a turn with no `[x]`, no hold and no move: the row says so and Claude is told its text on
+  the next prompt, also in the chat that renews this one. A reworded, split or merged box is matched by its number or words.
 
 ### Changed
 

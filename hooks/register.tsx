@@ -57,7 +57,7 @@
 // Nothing is asked, toasted or opened while a subagent or a background call of this chat runs. Gap: a process a command starts
 // by itself (&, nohup) is no task.
 //
-// Files. This one only wires events to src/, where each file imports only from the ones before it: text, plan, block, title
+// Files. This one only wires events to src/, where each file imports only from the ones before it: text, plan, gone, block, title
 // (pure); store, place, bind, handoff; platform, sound, settings, running, own, log, send, auto; context, icons, ui. The host
 // follows $ into another file only through a function declaration, so a helper there that takes $ is never a const.
 import { atom, read, update } from 'claude-code'
@@ -67,7 +67,7 @@ import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
 import { actAuto, focusNote, resetRun, takeHandover, untaken } from '../src/auto.ts'
 import { bindNamed, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
 import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
-import { blockSection, isOver, keepSeen, midNote, modeNote, overNote, planNote, saveBlock } from '../src/handoff.ts'
+import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock } from '../src/handoff.ts'
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
 import { boundFile, homeDir, measure, setHome } from '../src/place.ts'
 import { patchFont } from '../src/platform.ts'
@@ -243,7 +243,9 @@ export const register: Register = (on, options) => {
     const focus = person ? await focusNote($, e.prompt) : null
     // a prompt that names a plan gets the focus note, never both
     const mode = person && focus === null ? await modeNote($) : null
-    const notes = [focus ?? mode, await overNote($)].filter((n): n is string => n !== null)
+    const gone = await goneNote($, e.prompt)
+    await planBefore($, e.prompt)
+    const notes = [focus ?? mode, gone, await overNote($)].filter((n): n is string => n !== null)
     const r = notes.length > 0 ? { ...r0, additionalContext: [...(r0.additionalContext ?? []), ...notes] } : r0
     if (e.session_title !== undefined && e.session_title !== '') {
       await keepTitle($, e.session_title).catch(() => {})
@@ -296,6 +298,8 @@ export const register: Register = (on, options) => {
 
   on('turn.complete', async ($, e, next) => {
     const r = await measure($)
+    // a stopped turn too, and before Auto sends the next prompt, which carries the note
+    if (e.agentId === undefined) await planAfter($)
     // the title a bind of this turn made: a turn end holds no turn, so the command may run
     if (e.agentId === undefined) await putTitle($).catch(() => {})
     // the bound chat's lease is renewed at each of its turn ends, or taken when free

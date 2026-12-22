@@ -62,13 +62,19 @@ async function taskDirUp($: any, from: string): Promise<string | null> {
   return null
 }
 
-// the bound file alone, whatever the others hold; null when it is gone, unreadable or too big
-export async function boundBlock($: any, dir: string, file: string): Promise<(Block & { steps: Steps | null; sig: number }) | null> {
+// a plan's text; null when it is gone, a link, unreadable or too big
+export async function planText($: any, dir: string, file: string): Promise<string | null> {
   const p = `${dir}/${file}`
   const st = await $.fs.stat(p).catch(() => null)
   if (st === null || st.kind !== 'file' || st.isLink === true || st.size >= MAX_BYTES) return null
+  return $.fs.read(p).catch(() => null)
+}
+
+// the bound file alone, whatever the others hold; null when it is gone, unreadable or too big
+export async function boundBlock($: any, dir: string, file: string): Promise<(Block & { steps: Steps | null; sig: number }) | null> {
+  const text = await planText($, dir, file)
+  if (text === null) return null
   try {
-    const text = await $.fs.read(p)
     const block = newestBlock(text, file) ?? withItems(text, { ts: null, clear: false, file, goal: null, items: [], done: 0, total: 0, next: null, anyOpen: false })
     return { ...block, steps: readSteps(file, text), sig: sigOf(text) }
   } catch {

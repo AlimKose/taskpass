@@ -73,7 +73,7 @@ const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/
 export const MAX_STEP_CHARS = 300
 // a box line ending in (on hold: <reason>), reason {1..80} characters with no parentheses, inline code left out first so a step
 // that only quotes the marker is not held
-const ON_HOLD = /\(on hold:([^()\r\n]*)\)[ \t]*$/i
+export const ON_HOLD = /\(on hold:([^()\r\n]*)\)[ \t]*$/i
 const MAX_HOLD_CHARS = 80
 export function holdOf(line: string): string | null {
   const reason = ON_HOLD.exec(line.replace(/`[^`]*`/g, ''))?.[1]?.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() ?? ''
@@ -123,7 +123,7 @@ const indentOf = (line: string) => (/^[ \t]*/.exec(line)?.[0] ?? '').replace(/\t
 const LOOSE_MIN = 2
 const STEP_HEAD = new RegExp(`^#{1,6}[ \\t]{1,4}(?:(?:${STEP}|phase|stage|task)[ \\t]{1,4})?\\d{1,3}(?:[.):]|[ \\t]|$)`, 'iu')
 
-type PlanBox = { at: number; indent: number; open: boolean; text: string }
+export type PlanBox = { at: number; indent: number; open: boolean; text: string }
 // the boxes of a plan outside fences, headings and handoff blocks: steps apart from the boxes of a Findings section
 // listed = the lines outside a Findings section that list work, boxes or not
 export function scanPlan(text: string): { lines: string[]; boxes: PlanBox[]; found: PlanBox[]; listed: number } {
@@ -143,7 +143,7 @@ export function scanPlan(text: string): { lines: string[]; boxes: PlanBox[]; fou
   return { lines, boxes, found, listed }
 }
 // a box's text with its wrapped lines, joined by one space
-function wholeOf(lines: string[], b: PlanBox): string {
+export function wholeOf(lines: string[], b: PlanBox): string {
   const parts = [b.text]
   for (let i = b.at + 1; i < lines.length; i++) {
     const line = lines[i] ?? ''
@@ -214,7 +214,9 @@ const STEP_WORD = new RegExp(`^(?:${STEP})[ \\t]+`, 'iu')
 const NUMBER_ID = /^(\d{1,4}(?:\.\d{1,3}){0,3}[a-z]?)([.):]?)(?![\p{L}\p{N}])/u
 const LETTER_ID = /^([A-Z]{1,3}(?:-[A-Z]{1,3})?-?\d{1,4}(?:\.\d{1,3}){0,3}[a-z]?)(?![\p{L}\p{N}]|\.\d)/u
 const MAX_STEP_ID = 12
-function idsOf(text: string): string[] {
+const idsOf = (text: string): string[] => headOf(text).ids
+// the ids a text starts with, and the text after them
+export function headOf(text: string): { ids: string[]; rest: string } {
   let t = text.slice(0, 80).replace(LEAD, '').replace(VERB, '').replace(LEAD, '')
   const named = STEP_WORD.test(t)
   t = t.replace(STEP_WORD, '')
@@ -225,8 +227,11 @@ function idsOf(text: string): string[] {
     t = t.slice(n[0].length).replace(LEAD, '')
   }
   const l = LETTER_ID.exec(t)?.[1]
-  if (l !== undefined) out.push(l)
-  return out.filter(id => id.length <= MAX_STEP_ID)
+  if (l !== undefined) {
+    out.push(l)
+    t = t.slice(l.length)
+  }
+  return { ids: out.filter(id => id.length <= MAX_STEP_ID), rest: t + text.slice(80) }
 }
 // said = the Next of an answer. The id of the open step it starts with, when that step is not the plan's next one nor a step
 // around it: a later or held step, or a finding while steps are left. null = the plan's order holds: said names the next step, work
