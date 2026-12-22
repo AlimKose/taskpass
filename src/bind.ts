@@ -14,7 +14,6 @@ const titled = atom({ plugin: 'taskpass', key: 'titled' } as const, null)
 const titleDue: Atom<TitleDue | null> = atom({ plugin: 'taskpass', key: 'titleDue' } as const, null)
 // the title taskpass itself put on the chat started at `at`: only that one follows the chat's own handoff-write move
 const ownTitle: Atom<TitleDue | null> = atom({ plugin: 'taskpass', key: 'ownTitle' } as const, null)
-const MAX_FILES = 20
 // one `.task/<file>.md` in a text is the chat's file; two or more name no single piece of work. taskpass's own label for a line
 // saved to another file also names the file the old chat stays on: that one is the old chat's, so a pasted label names one
 const TASK_REF = /\.task[\\/]([A-Za-z0-9._-]{1,80}\.md)(?![A-Za-z0-9._-])/g
@@ -274,23 +273,30 @@ export async function inherit($: any, e: any): Promise<any> {
     return e
   }
 }
-// the project's last code index, {0..961}: one store read; only when the store lost it, the 20 newest files of the folder
-// (codes only grow, so the newest-created file holds the top one)
-async function codeTop($: any, dir: string): Promise<number> {
+// the project's last code index, {0..961}: one store read; only when the store has none (the project's first plan, a lost store) the
+// codes of the whole folder, read by a program of its own: 0.3 to 0.7 s for 1,887 entries, where $.fs.list took 7 to 26 s.
+// null = not known now: a guess could give one code to two plans
+const CODES_TIMEOUT_MS = 10_000
+// 961 codes of 5 characters each
+const MAX_CODES_CHARS = 10_000
+async function codeTop($: any, dir: string): Promise<number | null> {
   const held = await $.store.get(`codeSeq:${normPath(dir)}`)
   if (Number.isInteger(held) && held >= 0 && held <= CODE_COUNT) return held
-  const entries = (await $.fs.list(dir))
-    .filter((e: { name: string; kind: string; size: number; isLink?: boolean }) => e.kind === 'file' && e.isLink !== true && SAFE_FILE.test(e.name) && e.size < MAX_BYTES)
-    .sort((a: { mtimeMs: number }, b: { mtimeMs: number }) => b.mtimeMs - a.mtimeMs)
-    .slice(0, MAX_FILES)
-  const texts: string[] = await Promise.all(entries.map((e: { name: string }) => $.fs.read(`${dir}/${e.name}`).catch(() => '')))
-  let top = 0
-  for (const text of texts) {
-    const c = planCode(text)
-    const n = c !== null && 'code' in c ? codeIndex(c.code) : null
-    if (n !== null) top = Math.max(top, n)
+  try {
+    const r = await $.process.run(['node', `${$.plugin.root}/scripts/top-code.mjs`, '--dir', dir], { timeoutMs: CODES_TIMEOUT_MS })
+    if (r.exitCode !== 0 || typeof r.stdout !== 'string' || r.stdout.length > MAX_CODES_CHARS) return null
+    const codes: unknown = JSON.parse(r.stdout)
+    if (!Array.isArray(codes)) return null
+    let top = 0
+    for (const c of codes) {
+      const n = typeof c === 'string' ? codeIndex(c) : null
+      if (n === null) return null
+      top = Math.max(top, n)
+    }
+    return top
+  } catch {
+    return null
   }
-  return top
 }
 // the file's code, its Code: line written once; a line out of its bounds is the person's to fix and names no chat;
 // past the 961st code there is none: the title goes on with the stem alone and the person hears so once a day
@@ -305,7 +311,10 @@ async function fileCode($: any, dir: string, file: string): Promise<{ code: stri
     return null
   }
   if (has !== null) return has
-  const n = (await codeTop($, dir)) + 1
+  const top = await codeTop($, dir)
+  // the title goes on with the stem alone, the next chat of the file asks again
+  if (top === null) return { code: null }
+  const n = top + 1
   const code = codeAt(n)
   if (code === null) {
     const key = `codeOut:${normPath(dir)}`

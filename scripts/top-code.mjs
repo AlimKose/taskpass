@@ -11,10 +11,10 @@ import { fileURLToPath } from 'node:url'
 import { SAFE_FILE, saidCode, SANE_CODE } from '../src/names.mjs'
 import { planStat } from './guard.mjs'
 
-// names {0..10,000}, bytes of one head {1..8,192}, wall time 10 s, under the 15 s the plugin gives the process
+// names {0..10,000}, bytes of one head {1..8,192}, wall time 8 s, under the 10 s the plugin gives the process
 const MAX_NAMES = 10_000
 const HEAD_BYTES = 8_192
-const MAX_MS = 10_000
+const MAX_MS = 8_000
 const MAX_PATH_CHARS = 1_024
 
 function readHead(file, buf) {

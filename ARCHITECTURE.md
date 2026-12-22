@@ -39,6 +39,7 @@ file has them.
 | `handoff-check.mjs` | `Stop` | The plain block; the running count for the status line |
 | `statusline.mjs` | your `statusLine` setting | One line of figures |
 | `open-plans.mjs` | module, on a press | Lists, reads and orders the open plans of one `.task` folder. It loads `plans.ts`, so it needs Node.js 22.18 or newer |
+| `top-code.mjs` | module, at the first plan of a project | The plan codes a `.task` folder holds, when the store has no counter for it |
 | `guard.mjs`, `store-dir.mjs` | the scripts above | Input checks; where the store is |
 
 `docs/` is the project's site, plain HTML with no build. `tests/site.node.mjs` checks its links, titles and sitemap. A new page
