@@ -65,7 +65,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
-import { actAuto, focusNote, overtake, personFirst, resetRun, sayFindings, sendCount, started, stillQueued, takeHandover, untaken } from '../src/auto.ts'
+import { actAuto, focusNote, judgeQueued, overtake, personFirst, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeHandover, untaken } from '../src/auto.ts'
 import { bindNamed, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
 import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock } from '../src/handoff.ts'
@@ -94,6 +94,8 @@ const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' 
 const autoChat: Atom<AutoChat> = atom({ plugin: 'taskpass', key: 'autoChat' } as const, AUTO_DEFAULTS)
 const lastSeen: Atom<Seen | null> = atom({ plugin: 'taskpass', key: 'lastSeen' } as const, null)
 // the text of the prompt a person just sent, taken by its UserPromptSubmit: the focus line rides on a person's prompt alone
+// what the screen says in place of the step
+const QUEUE_BLOCK = 'taskpass: this step waits, the answer above ended on a question'
 const typed: Atom<string | null> = atom({ plugin: 'taskpass', key: 'typed' } as const, null)
 // a prompt a person sent; every other origin (taskpass, a notification, a schedule, a peer, a plugin) leaves the counters
 const PERSON_ORIGINS = new Set(['composer', 'bridge', 'sdk', 'slack-ping'])
@@ -195,6 +197,7 @@ export const register: Register = (on, options) => {
       await update($, asked, () => isAsk(bare))
       const lines = askLines(bare).reverse()
       await update($, asks, () => lines)
+      await judgeQueued($, lines.length > 0)
       const cr = e.session_crons
       if (Array.isArray(cr)) await update($, crons, () => cr.length)
       const tasks = e.background_tasks
@@ -236,6 +239,8 @@ export const register: Register = (on, options) => {
 
   // session_title is set once the chat has a custom title, a person's or an earlier one of ours
   on('classic.UserPromptSubmit', async ($, e, next) => {
+    // Auto's own step, behind a question asked meanwhile: it does not start. The hold on the row says what Auto waits for
+    if ((await read($, typed)) !== e.prompt && (await startQueued($, e.prompt))) return { block: QUEUE_BLOCK }
     const r0 = await next(e)
     // a person's prompt, the one prompt.submit just marked; taskpass's own continue skips that hook and gets no line
     let mark: string | null = null
@@ -244,7 +249,7 @@ export const register: Register = (on, options) => {
       return null
     }).catch(() => {})
     const person = mark !== null && mark === e.prompt
-    await (person ? overtake($) : started($))
+    if (person) await overtake($)
     const focus = person ? await focusNote($, e.prompt) : null
     // a prompt that names a plan gets the focus note, never both
     const mode = person && focus === null ? await modeNote($) : null

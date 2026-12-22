@@ -2,7 +2,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, FullWhy, Handover, Hold, Reading, Run, Seen, Steps } from '../types'
+import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, FullWhy, Handover, Hold, Queued, Reading, Run, Seen, Steps } from '../types'
 import { bind, bindNamed, claimLease, holdsLease, leaseHolder, namedFile, putTitle, releaseLease } from './bind.ts'
 import { askKind, askLines, fresh } from './block.ts'
 import { behindNote, hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
@@ -35,8 +35,10 @@ const checkDue: Atom<{ id: string; file: string } | null> = atom({ plugin: 'task
 const checkDone: Atom<string | null> = atom({ plugin: 'taskpass', key: 'checkDone' } as const, null)
 // the session asked at the plan's end for defects nobody wrote down (endText), with no prompt of the person since
 const endAsked: Atom<string | null> = atom({ plugin: 'taskpass', key: 'endAsked' } as const, null)
-// Auto's last prompt: 'sent' until the next turn end, 'overtaken' once a person's prompt runs before it
-const inQueue: Atom<'sent' | 'overtaken' | null> = atom({ plugin: 'taskpass', key: 'inQueue' } as const, null)
+// Auto's last prompt until the next turn end; overtaken = a person's prompt runs before it
+const inQueue: Atom<Queued | null> = atom({ plugin: 'taskpass', key: 'inQueue' } as const, null)
+// the overtaken prompt that must not start: the person's turn before it ended on a question
+const stale: Atom<string | null> = atom({ plugin: 'taskpass', key: 'stale' } as const, null)
 // a bound chat drifts off its plan: each prompt a person sends names the plan and its first open step. Bounded {1..300}
 // characters, about 80 tokens a prompt
 const MAX_FOCUS_CHARS = 300
@@ -296,7 +298,9 @@ function takeSend(since: number): boolean {
   return true
 }
 async function submitAuto($: any, text: string): Promise<void> {
-  await update($, inQueue, () => 'sent' as const)
+  // the same step sent again is a new send: a block left by one that never started must not meet it
+  await update($, stale, (v: string | null) => (v === text ? null : v))
+  await update($, inQueue, () => ({ text, overtaken: false }))
   void $.prompt.submit({ text }).catch(() => {})
 }
 // a person's prompt sent while a turn end is still at work runs first. Heard of before the send, it takes the boundary; the engine
@@ -305,21 +309,37 @@ export function personFirst(): void {
   sends++
 }
 export async function overtake($: any): Promise<void> {
-  await update($, inQueue, (v: 'sent' | 'overtaken' | null) => (v === 'sent' ? ('overtaken' as const) : v))
+  await update($, inQueue, (v: Queued | null) => (v === null ? null : { ...v, overtaken: true }))
 }
-// Auto's prompt runs now. What the person writes from here on may join this turn and have no end of its own
-export async function started($: any): Promise<void> {
-  await update($, inQueue, () => null)
+// the answer to the person's prompt ended, with a question or without: a question waits for them, so Auto's prompt behind it is
+// not to start. Read at the Stop hook, which is over before the queue goes on; the turn end's own work is not
+export async function judgeQueued($: any, asks: boolean): Promise<void> {
+  const v = await read($, inQueue)
+  if (v?.overtaken === true) await update($, stale, () => (asks ? v.text : null))
+}
+// a prompt that is not the person's starts now: true = it is the one a question holds, the caller blocks it. No prompt can be taken
+// back from the queue (types of 2.1.354). What the person writes from here on may join this turn and have no end of its own
+export async function startQueued($: any, prompt: string): Promise<boolean> {
+  let hit = false
+  await update($, stale, (v: string | null) => {
+    hit = v !== null && prompt.includes(v)
+    return hit ? null : v
+  })
+  // the turn end may still be at work and then sees no prompt ahead; an accept it sent already stays
+  await update($, inQueue, (v: Queued | null) => (hit && v !== null && !prompt.includes(v.text) ? v : null))
+  return hit
 }
 // true = the turn that ended was the person's and Auto's prompt runs next: a second one would do every later step twice. Said for
-// one turn end only, so a prompt dropped from the queue costs one turn and never stops the run
+// one turn end only, so a prompt dropped from the queue costs one turn and never stops the run. A prompt that will be blocked
+// does not count: this turn end holds the run, or accepts the question
 export async function stillQueued($: any): Promise<boolean> {
+  const blocked = (await read($, stale)) !== null
   let was = false
-  await update($, inQueue, (v: 'sent' | 'overtaken' | null) => {
-    was = v === 'overtaken'
+  await update($, inQueue, (v: Queued | null) => {
+    was = v?.overtaken === true
     return null
   })
-  return was
+  return was && !blocked
 }
 
 // The runner: under the threshold, with Auto on for the bound plan, an answered turn gets the next open step. A renewal
