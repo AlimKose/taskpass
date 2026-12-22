@@ -385,6 +385,12 @@ const DETACH_CASES = [
   ['nohup x', true],
   ['(sleep 5; x) &', true],
   ['x & y', true],
+  // a wait with no operands returns once every child of that shell has ended (POSIX wait, bash(1)): nothing outlives the call
+  [['W=apps/web', '( npm --prefix $W run types; echo "types $?" ) &', '( npm --prefix $W test 2>&1 | tail -8 ) &', 'wait'].join(nl), false],
+  ['for f in a.ts b.ts; do ( npx eslint $f >/dev/null 2>&1; echo "$f $?" ) & done; wait', false],
+  [['node a.js & node b.js &', 'wait', 'git status'].join(nl), false],
+  ['(node a.js & node b.js & wait); git status', false],
+  ['node a.js & wait && git status', false],
 ] as const
 DETACH_CASES.forEach(([command, detached], i) => {
   test(`a detached command (${i}) ${detached ? 'sends the renewal to a new tab' : 'is none, an & in quotes, a here-document, && or 2>&1: the chat clears'}`, async ($, on) => {
