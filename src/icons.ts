@@ -48,8 +48,6 @@ export function checkMark(pct: number | null): { source: string; width: number; 
   const line = pct === null ? '' : `<path d="M0 ${BADGE_H - 1}H${width}" stroke="${color}" stroke-opacity="0.25" stroke-width="${CHECK_W}"/><path d="M0 ${BADGE_H - 1}H${(width * pct) / 100}" stroke="${color}" stroke-width="${CHECK_W}"/>`
   return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}">${flashText(alt, 0, GEAR_C - 1, color, flash)}${line}</svg>`, width, alt }
 }
-// a word in green beside its own button: the ticked Accept
-export const greenWord = (text: string) => ({ source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${textWidth(text)} ${BADGE_H}">${flashText(text, 0, GEAR_C, FLASH_GREEN, '', 400)}</svg>`, width: textWidth(text) })
 // the Tasks text where taskpass cannot follow the plan: text and frame in red, one flash each 3 s
 const ALARM_PAD = 6
 export function tasksAlarm(text: string): { source: string; width: number } {

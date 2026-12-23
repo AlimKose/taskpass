@@ -139,6 +139,35 @@ test('font_patch on: the script runs once at the start on VS Code; a failure is 
   expect(w.toasts).toEqual(['taskpass: the font patch did not run: no Claude Code extension found'])
 })
 
+test('font_patch on: the surface is not named yet at the start, so it is asked again until it is', { options: { font_patch: true } } as any, async ($: any, on: any) => {
+  const w = world({ surfaces: [] })
+  engine(on, w)
+  await start($, w)
+  await settle()
+  expect(patches(w)).toEqual([])
+  const again = (w.afters ?? []).find(a => a.ms === 500)
+  expect(again).toBeDefined()
+  w.surfaces = ['vscode']
+  again!.fire()
+  await settle()
+  expect(patches(w).length).toBe(1)
+})
+
+test('font_patch on: a turn end runs it again after 10 min, for an extension update; a failure that stays is told once', { options: { font_patch: true } } as any, async ($: any, on: any) => {
+  const w = world({ fails: 'wrapper class not found' })
+  engine(on, w)
+  await start($, w)
+  await settle()
+  await $.turn.complete(turn)
+  await settle()
+  expect(patches(w).length).toBe(1)
+  w.now += 600_000
+  await $.turn.complete(turn)
+  await settle()
+  expect(patches(w).length).toBe(2)
+  expect(w.toasts.filter((t: string) => t.includes('font patch'))).toEqual(['taskpass: the font patch did not run: wrapper class not found'])
+})
+
 test('font_patch on, no VS Code: nothing runs', { options: { font_patch: true } } as any, async ($: any, on: any) => {
   const w = world({ surfaces: ['terminal'] })
   engine(on, w)

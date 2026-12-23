@@ -311,6 +311,7 @@ export const register: Register = (on, options) => {
   })
 
   on('turn.complete', async ($, e, next) => {
+    if (options?.font_patch === true && e.agentId === undefined) void patchFont($).catch(() => {})
     const since = sendCount()
     // read at a stopped turn too, or the mark would hold back the turn after it
     const queued = e.agentId === undefined && (await stillQueued($))

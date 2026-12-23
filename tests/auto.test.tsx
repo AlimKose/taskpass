@@ -822,7 +822,7 @@ test('[☐ Accept] beside Auto ticks the opt-in for the plan file and unticks it
   expect(await label($, 'accept')).toBe('☐ Accept')
   await press($, 'accept')
   expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: '', used: 0, lastAt: 0, accept: true })
-  expect(await label($, 'accept')).toBe('☑')
+  expect(await label($, 'accept')).toBe('☑ Accept')
   await press($, 'accept')
   expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: '', used: 0, lastAt: 0 })
 })

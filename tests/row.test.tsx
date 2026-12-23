@@ -65,25 +65,22 @@ test('both boxes have a frame in VS Code; the terminal, where a border takes two
 const autoOff = (over = {}) => ({ on: false, max: 5, day: '', used: 0, lastAt: 0, ...over })
 const button = async (band: any, key: string): Promise<El | undefined> => band.find({ type: 'Button', key })
 
-// the picture takes no press, so the tick is the button and the word stands beside it
-test('a ticked Accept is green, on and off; with no tick it is one quiet button', async ($, on) => {
+// one button in both states, as Auto is: ticked it is lit, and the font patch makes its text green by its key
+test('Accept is one button: lit while ticked, Auto on or off; with no tick a quiet one', async ($, on) => {
   const w = runWorld()
   engine(on, w)
-  const word = async (band: any) => ((await band.findAll({ type: 'Svg' })) as any[]).find(x => x.props.alt === 'Accept')
-  for (const isOn of [true, false]) {
-    w.store[AUTO] = { ...autoOff({ accept: true }), on: isOn }
+  const look = async (band: any) => {
+    const b = await button(band, 'accept')
+    return [b?.text, b?.props.variant, b?.props.dimColor]
+  }
+  for (const [accept, isOn] of [[true, true], [true, false], [false, true], [false, false]] as const) {
+    w.store[AUTO] = { ...autoOff(accept ? { accept: true } : {}), on: isOn }
     await start($, w)
     const band = await mount($, 'vscode')
-    expect([isOn, (await button(band, 'accept'))?.text]).toEqual([isOn, '☑'])
-    expect((await word(band))?.props.source).toContain('#2E9E44')
+    expect([accept, isOn, ...(await look(band))]).toEqual([accept, isOn, ...(accept ? ['☑ Accept', 'primary', false] : ['☐ Accept', 'secondary', true])])
+    expect(((await band.findAll({ type: 'Svg' })) as any[]).some(x => x.props.alt === 'Accept')).toBe(false)
     await band.unmount()
   }
-  w.store[AUTO] = autoOff()
-  await start($, w)
-  const band = await mount($, 'vscode')
-  expect((await button(band, 'accept'))?.text).toBe('☐ Accept')
-  expect(await word(band)).toBeUndefined()
-  await band.unmount()
 })
 
 // VS Code's new look gives a framed box 4 px above and below by itself and a button 2: a value of our own takes the place of the 4
@@ -99,7 +96,7 @@ test('a frame stands 3 px off what it holds: 1 px of its own above and below, 3 
   await band.unmount()
 })
 
-test('Auto off: the box is whole and dim, a ticked Accept too', async ($, on) => {
+test('Auto off: the box is whole and dim, but for a ticked Accept', async ($, on) => {
   const w = runWorld()
   w.store[AUTO] = autoOff({ accept: true })
   engine(on, w)
@@ -107,7 +104,7 @@ test('Auto off: the box is whole and dim, a ticked Accept too', async ($, on) =>
   const band = await mount($, 'vscode')
   expect(await items(band, 'row-auto')).toEqual(['oto', 'max', 'renew', 'accept'])
   expect((await box(band, 'row-auto'))?.props.borderColor).toBe('promptBorder')
-  for (const key of ['oto', 'max', 'renew', 'accept']) expect([key, (await button(band, key))?.props.dimColor]).toEqual([key, true])
+  for (const [key, dim] of [['oto', true], ['max', true], ['renew', true], ['accept', false]] as const) expect([key, (await button(band, key))?.props.dimColor]).toEqual([key, dim])
   await band.unmount()
 })
 
@@ -124,7 +121,7 @@ test('Auto off: its settings take a press before it is on, and none of them send
   expect(w.submitted).toEqual([])
 })
 
-test('Auto on: only the Auto button is lit; the frame is the one of the box beside it', async ($, on) => {
+test('Auto on: the Auto button and a ticked Accept are lit; the frame is the one of the box beside it', async ($, on) => {
   const w = runWorld()
   w.store[AUTO] = { ...autoOff({ accept: true }), on: true }
   engine(on, w)
@@ -132,7 +129,7 @@ test('Auto on: only the Auto button is lit; the frame is the one of the box besi
   const band = await mount($, 'vscode')
   for (const key of ['row-mode', 'row-auto']) expect([key, (await box(band, key))?.props.borderColor]).toEqual([key, 'promptBorder'])
   expect((await button(band, 'oto'))?.props.variant).toBe('primary')
-  for (const [key, dim] of [['oto', false], ['accept', true], ['max', true], ['renew', true]] as const) expect([key, (await button(band, key))?.props.dimColor]).toEqual([key, dim])
+  for (const [key, dim] of [['oto', false], ['accept', false], ['max', true], ['renew', true]] as const) expect([key, (await button(band, key))?.props.dimColor]).toEqual([key, dim])
   await band.unmount()
 })
 

@@ -23,11 +23,34 @@ export async function notWindows($: any): Promise<string | null> {
 }
 
 // the font_patch option: it edits the VS Code extension's own files, so it is off until the person turns it on. The script writes
-// nothing when its rules are in place; one node start a session, not awaited
-export async function patchFont($: any): Promise<void> {
-  if (!(await $.session.surfaces().catch(() => [])).includes('vscode')) return
+// nothing when its rules are in place. It runs at a chat's start and at a turn end once each 10 min: an extension update lands
+// beside the old one while VS Code is open, and is patched before the restart that loads it. Never awaited
+const FONT_EVERY_MS = 600_000
+// at session.start the surface is not attached yet (2.1.357: an empty list, vscode within 0.5 s), so an empty list is asked again
+const SURFACE_WAITS_MS = [500, 1_500, 4_000, 10_000]
+const fontRun: Atom<{ at: number; told: string | null }> = atom({ plugin: 'taskpass', key: 'fontRun' } as const, { at: 0, told: null })
+export async function patchFont($: any, tries = 0): Promise<void> {
+  const on: string[] = await $.session.surfaces().catch(() => [])
+  const wait = SURFACE_WAITS_MS[tries]
+  if (on.length === 0 && wait !== undefined) {
+    $.clock.after(wait, () => void patchFont($, tries + 1).catch(() => {}))
+    return
+  }
+  if (!on.includes('vscode')) return
+  const now: number = await $.clock.now()
+  const last = await read($, fontRun)
+  if (now - last.at < FONT_EVERY_MS) return
+  await update($, fontRun, v => ({ ...v, at: now }))
   const r = await $.process.run(['node', `${String($.plugin.root).split('\\').join('/')}/patch-font.mjs`], { timeoutMs: 10_000 }).catch(() => null)
-  if (r === null || r.exitCode !== 0) await $.ui.toast(`taskpass: the font patch did not run: ${r === null ? 'node could not start it' : oneLine(r.stderr)}`)
+  const said =
+    r === null || r.exitCode !== 0
+      ? `taskpass: the font patch did not run: ${r === null ? 'node could not start it' : oneLine(r.stderr)}`
+      : /: patched$/m.test(r.stdout)
+        ? 'taskpass: the font patch is written; Developer: Reload Window shows it'
+        : null
+  // a failure that stays is told once, not each 10 min
+  if (said !== null && said !== last.told) await $.ui.toast(said)
+  await update($, fontRun, v => ({ ...v, told: said }))
 }
 
 const CHAT_URL = 'vscode://anthropic.claude-code/open'

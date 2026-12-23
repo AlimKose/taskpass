@@ -8,7 +8,7 @@ import { askKind, fresh } from './block.ts'
 import { CHECK_PCT, CHECK_TEXT, planFault } from './check.ts'
 import { countUse, num, showContext, USE_DAYS } from './context.ts'
 import { HANDOFF_TEXT } from './handoff.ts'
-import { BADGE_H, checkMark, greenWord, HELP_BLUE, LOGO, LOGO_H, LOGO_W, RING, RING_H, RING_W, runBadge, tasksAlarm } from './icons.ts'
+import { BADGE_H, checkMark, HELP_BLUE, LOGO, LOGO_H, LOGO_W, RING, RING_H, RING_W, runBadge, tasksAlarm } from './icons.ts'
 import { autoLastText, holdText, stopText } from './log.ts'
 import { openPlans } from './plans-pane.tsx'
 import { plansLabel } from './plans.ts'
@@ -173,7 +173,6 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
   const mark = c !== null && Svg !== null ? checkMark(c.step === 'fault' ? null : CHECK_PCT[c.step]) : null
   const moved = bound && (await read($, movedOn))
   const pressAuto = () => void (moved ? Promise.resolve($.ui.toast(MOVED_TOAST)) : bound ? toggleAuto($, !e.props.isWorking) : pressFree($, !e.props.isWorking, c !== null).then(ok => (ok ? undefined : $.ui.toast(NO_FILE_TOAST)))).catch(() => {})
-  const green = Svg !== null ? greenWord('Accept') : null
   // Tasks is there with no press of Auto, and red where taskpass cannot follow the plan: Auto cannot read its steps, open boxes left
   // it in the last turn, or the file itself is gone, a link or too big
   const fault = bound ? planFault(st, c?.step === 'fault') : null
@@ -297,22 +296,20 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
             {bound && !moved
               ? tip(
                   'accept',
-                  <Box alignItems="center">
-                    <Button
-                      key="accept"
-                      dimColor
-                      onPress={() =>
-                        setAuto($, x => {
-                          const { accept, ...rest } = x
-                          return accept === true ? rest : { ...rest, accept: true }
-                        })
-                      }
-                    >
-                      {a.accept !== true ? '☐ Accept' : green === null ? '☑ Accept' : '☑'}
-                    </Button>
-                    {a.accept === true && green !== null ? <Text>{GAP}</Text> : null}
-                    {a.accept === true && green !== null && Svg !== null ? <Svg source={green.source} alt="Accept" width={green.width} height={BADGE_H} /> : null}
-                  </Box>,
+                  // one button, lit while ticked as Auto is while on; patch-font.mjs makes its text green by this key
+                  <Button
+                    key="accept"
+                    variant={a.accept === true ? 'primary' : 'secondary'}
+                    dimColor={a.accept !== true}
+                    onPress={() =>
+                      setAuto($, x => {
+                        const { accept, ...rest } = x
+                        return accept === true ? rest : { ...rest, accept: true }
+                      })
+                    }
+                  >
+                    {a.accept === true ? '☑ Accept' : '☐ Accept'}
+                  </Button>,
                 )
               : null}
           </Box>
