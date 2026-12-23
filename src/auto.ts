@@ -116,6 +116,8 @@ function armRetry($: any, waitMs: number, lines: string[], seen: Seen | null): v
   mine.cancel = () => timer?.cancel?.()
 }
 
+// a renewal the store refused is tried once more by itself: no turn end may come to do it
+const STORE_RETRY_MS = 30_000
 // [oto]: every guard must hold, else nothing happens and the person decides. Past the threshold with Auto on, what held it
 // comes back for the hover row; a running job or a stop that turned Auto off is null, the gear or the toast already says it
 async function handOver($: any, r: Reading, s: BandSettings, lines: string[], since: number, seen: Seen | null = null, retried = false): Promise<Hold | null> {
@@ -191,8 +193,9 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
   const text = [head, ...carried, ...[note, plan ? await behindNote($, r.blockFile) : ''].filter(x => x !== '')].join(NL)
   const goal = plan || r.blockGoal === null ? null : goalArgs(r.blockGoal, r.blockFile)
   // route B: the same chat clears itself only when the person picked Clear for this project, and never when a cron or a
-  // detached process of it could outlive the clear
-  const clear = s.renew === 'clear' && plan && (await read($, crons)) === 0 && (await $.store.get(detachedKey(sid)).catch(() => null)) !== true
+  // detached process of it could outlive the clear, nor over a draft in the prompt box
+  const draft = s.renew === 'clear' && plan && (await $.prompt.read().then((b: { text: string }) => b.text.trim() !== '').catch(() => false))
+  const clear = !draft && s.renew === 'clear' && plan && (await read($, crons)) === 0 && (await $.store.get(detachedKey(sid)).catch(() => null)) !== true
   if (!clear && (await notWindows($)) !== null) return held('platform')
   const win = clear ? null : await thisWindow($)
   // a tab the router could open in another project's window is no renewal: the person reopens this window (a new number)
@@ -208,43 +211,68 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
     ...(own.files.length > 0 ? { own: own.files } : {}),
   }
   if (!takeSend(since)) return null
+  const turn = sendCount()
+  // nothing of a renewal that does not go out stays behind for a chat that starts meanwhile
+  const undo = async () => {
+    await dropHandover($, handover).catch(() => {})
+    await dropCarry($, cwd).catch(() => {})
+  }
   // I4 at the act: the lease is freed for the chat that takes the hand-over, only while this chat still holds its token.
   // A failed open below leaves it free: this chat's next claim takes it back with the same token
-  if (file !== null && lease !== null && !(await releaseLease($, file, lease.token))) return held('driver')
-  await putHandover($, handover)
-  await sendCarry($, cwd, r.at)
+  try {
+    if (file !== null && lease !== null && !(await releaseLease($, file, lease.token))) {
+      if (!(await holdsLease($, file, lease.token))) return held('driver')
+      throw new Error('the lease was not written')
+    }
+    await putHandover($, handover)
+    await sendCarry($, cwd, r.at)
+  } catch {
+    await undo()
+    await log('none', { error: 'store' })
+    if (!retried) armRetry($, STORE_RETRY_MS, lines, seen)
+    else $.ui.toast('taskpass: Auto could not renew this chat, its store refused twice. The chat stays as it is')
+    return null
+  }
+  // the person wrote while the records were written: their prompt runs here, its turn end decides again
+  if (sendCount() !== turn) {
+    await undo()
+    return null
+  }
   await setAuto($, x => ({ ...x, day, used: used + 1, lastAt: r.at }))
-  await $.store.set('autoTotal', { day, used: totalUsed + 1 })
+  await $.store.set('autoTotal', { day, used: totalUsed + 1 }).catch(() => {})
   if (clear) {
     // not awaited: the clear runs once this turn end is over (measured 2.1.333, resolves in 0.5 to 2 s)
     await log('clear')
-    void $.command.run({ command: 'clear' }).catch(() => refused($, sid))
+    watchTaken($, sid, handover)
+    void $.command.run({ command: 'clear' }).catch(() => refused($, sid).catch(() => {}))
     return null
   }
   if (windowId !== null && (await openChat($, null, windowId))) {
     await log('tab')
-    await update($, movedOn, () => true)
-    watchTab($, sid, handover)
+    await update($, movedOn, () => true).catch(() => {})
+    watchTaken($, sid, handover)
     return null
   }
   await log('none', { error: windowId === null ? 'no-window' : 'tab-failed' })
-  await dropHandover($, handover)
-  await dropCarry($, cwd)
+  await undo()
   await setAuto($, x => ({ ...x, on: false }))
   $.ui.toast('taskpass: could not open a new chat, Auto chat is off')
   return null
 }
 
-// a tab that did not take its hand-over sat blank and nothing said so. The chat that opened it looks once when the record's
+// a tab or a cleared chat that did not take its hand-over sat blank and nothing said so. The chat that sent it looks once when the record's
 // time is up: still there, it goes, the person is told what to type and autoLog keeps it. Auto stays on for the plan: the typed
-// line binds the tab and goes on. One timer per opened tab (at most AUTO_TOTAL_MAX a day), lost with a reload of this chat
-function watchTab($: any, sid: string, h: Handover): void {
+// line binds the chat and goes on; a /clear that cleared nothing turns it off, or the next turn end would send another. One timer
+// per renewal (at most AUTO_TOTAL_MAX a day), lost with a reload of this chat
+function watchTaken($: any, sid: string, h: Handover): void {
   try {
     $.clock.after(HANDOVER_TTL_MS + 1_000, () => {
       void (async () => {
         if (!(await dropHandover($, h))) return
-        await backHere($)
-        $.ui.toast(`taskpass: the new tab did not take the hand-over. Type in it: ${continueText(h.file)}`)
+        await backHere($).catch(() => {})
+        const same = h.via === 'clear' && (await $.session.id()) === h.from
+        if (same && h.fill !== true) await autoOff($, h)
+        $.ui.toast(same ? 'taskpass: /clear cleared nothing, this chat stays as it is' : `taskpass: the ${h.via === 'clear' ? 'cleared chat' : 'new tab'} did not take the hand-over. Type in it: ${continueText(h.file)}`)
         await logAuto($, sid, { route: 'none', error: 'untaken', msg: null, threshold: 0 })
       })().catch(() => {})
     })
@@ -275,7 +303,7 @@ async function refused($: any, sid: string): Promise<void> {
   await logAuto($, sid, { route: opened ? 'tab' : 'none', error: 'clear-refused', msg: null, threshold: 0 })
   if (opened) {
     await update($, movedOn, () => true)
-    return watchTab($, sid, tab)
+    return watchTaken($, sid, tab)
   }
   await dropHandover($, tab)
   await autoOff($, h)
@@ -583,7 +611,10 @@ export async function actAuto($: any, r: Reading, s: BandSettings, lines: string
   let hold: Hold | null = null
   try {
     hold = await handOver($, r, s, lines, since, seen, retried)
-  } catch {}
+  } catch {
+    // a read that failed on the way, before anything was written or opened: no turn end may come to try it again
+    if (!retried) armRetry($, STORE_RETRY_MS, lines, seen)
+  }
   // a retry renews or holds, it sends no step: carryOn already ran on this answer's turn end
   if (!retried) {
     try {
@@ -614,9 +645,16 @@ export async function answerFresh($: any): Promise<void> {
   const note = own === null ? UNKNOWN_OWN_NOTE : ownNote(own)
   const text = [continueText(file), 'The previous chat stopped on this question:', ...lines, ...[note, await behindNote($, file)].filter(x => x !== ''), 'My answer: '].join(NL)
   const h: Handover = { cwd, at: await $.clock.now(), text, goal: null, file, via: 'clear', from: sid, fill: true, ...(own !== null && own.files.length > 0 ? { own: own.files } : {}) }
-  await putHandover($, h)
-  await sendCarry($, cwd, h.at)
-  void $.command.run({ command: 'clear' }).catch(() => refused($, sid))
+  try {
+    await putHandover($, h)
+    await sendCarry($, cwd, h.at)
+  } catch {
+    await dropHandover($, h).catch(() => {})
+    await dropCarry($, cwd).catch(() => {})
+    return void $.ui.toast('taskpass: the question could not be written down, nothing was cleared')
+  }
+  watchTaken($, sid, h)
+  void $.command.run({ command: 'clear' }).catch(() => refused($, sid).catch(() => {}))
 }
 
 // a run stops once: Auto off for the file, the reason kept for the hover line, one toast
@@ -683,10 +721,21 @@ export async function resetRun($: any, text: string): Promise<void> {
 }
 
 // the tab [oto] opened: a chat started after the hand-over, in the same folder, presses Enter once
-export async function takeHandover($: any, cwd: string, how: 'start' | 'clear'): Promise<void> {
+// {3 s, 15 s, 60 s} after a start whose store failed, all within the hand-over's time; the record goes to one chat however often it looks
+const LOOK_AGAIN_MS = [3_000, 15_000, 60_000]
+export async function takeOver($: any, cwd: string, how: 'start' | 'clear', tries = 0): Promise<void> {
+  if (await takeHandover($, cwd, how).catch(() => false)) return
+  const ms = LOOK_AGAIN_MS[tries]
+  if (ms === undefined) return
+  try {
+    $.clock.after(ms, () => void takeOver($, cwd, how, tries + 1).catch(() => {}))
+  } catch {}
+}
+// false = a record of this chat may still lie there
+async function takeHandover($: any, cwd: string, how: 'start' | 'clear'): Promise<boolean> {
   // a cleared session takes only what a /clear left, a new tab only what a tab was opened for
   const all = (await slots($, HANDOVER, saneHandover)).filter(x => (x.value.via === 'clear') === (how === 'clear'))
-  if (all.length === 0) return
+  if (all.length === 0) return true
   const now: number = await $.clock.now()
   const young = (x: Slot<Handover>) => now - x.value.at <= HANDOVER_TTL_MS
   for (const x of all) if (!young(x)) await takeSlot($, x)
@@ -709,12 +758,22 @@ export async function takeHandover($: any, cwd: string, how: 'start' | 'clear'):
     if (h.fill === true) {
       const filled = await Promise.resolve($.prompt.fill({ text: h.text, cursor: h.text.length })).catch(() => null)
       if (filled?.isFilled !== true) $.ui.toast(`taskpass: could not fill the prompt box; type ${continueText(h.file)} and your answer`)
-      return
+      return true
     }
-    await update($, botTurn, () => true)
-    await update($, ringing, () => false)
+    await update($, botTurn, () => true).catch(() => {})
+    await update($, ringing, () => false).catch(() => {})
     // setting a goal starts its turn; a prompt sent beside it would wait out the whole loop (measured)
-    const send = () => $.prompt.submit({ text: h.text, asUser: true })
-    void (h.goal !== null ? $.command.run({ command: 'goal', args: h.goal }).catch(send) : send())
+    const text = h.text
+    const name = h.file
+    // the record is spent: a seed that was not sent goes to the box, or this chat would sit blank
+    const send = () =>
+      $.prompt.submit({ text, asUser: true }).catch(async () => {
+        const filled = await Promise.resolve($.prompt.fill({ text, cursor: text.length })).catch(() => null)
+        $.ui.toast(filled?.isFilled === true ? 'taskpass: could not send the hand-over; it is in the prompt box, press Enter' : `taskpass: could not send the hand-over. Type: ${continueText(name)}`)
+        await logAuto($, await $.session.id(), { route: 'none', error: 'untaken', msg: null, threshold: 0 })
+      })
+    void (h.goal !== null ? $.command.run({ command: 'goal', args: h.goal }).catch(send) : send()).catch(() => {})
+    return true
   }
+  return mine.length === 0
 }

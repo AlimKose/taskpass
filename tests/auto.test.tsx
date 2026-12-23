@@ -1139,7 +1139,8 @@ test('past the threshold inside the cooldown the renewal is tried once when the 
   await drain()
   expect(clears(w)).toBe(1)
   expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: commit step 2', LAST, 'Step 2 done.'].join(nl))
-  expect(w.afters?.length).toBe(1)
+  // the second timer looks whether the cleared chat took the hand-over
+  expect(w.afters?.map(t => t.ms)).toEqual([61_000, 301_000])
 })
 
 test('a retry held again arms no second one; a person prompt or the next turn end cancels a pending retry', async ($, on) => {

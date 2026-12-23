@@ -126,7 +126,7 @@ export type Seen = { last: string; next: string | null; asks: string[] }
 export type Busy = { agents: number; waiting: number; calls: number }
 
 /** why Auto stopped or held at a turn end past the threshold, other than a Hold */
-export type AutoError = 'running' | 'daily-limit' | 'total-limit' | 'no-window' | 'tab-failed' | 'clear-refused' | 'untaken'
+export type AutoError = 'running' | 'daily-limit' | 'total-limit' | 'no-window' | 'tab-failed' | 'clear-refused' | 'untaken' | 'store'
 
 /** one Auto decision past the threshold, or a later failure of its renewal, in $.store under autoLog:<sid>; only fixed words and numbers */
 export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold; why?: FullWhy; error?: AutoError; busy?: Busy; msg: number | null; threshold: number }

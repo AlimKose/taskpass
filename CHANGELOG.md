@@ -64,6 +64,11 @@ All notable changes to this project are listed here. The format follows
 - With **Clear** picked, a chat that ran commands side by side and waited for them no longer opens a new tab at its renewal:
   such jobs are over with the command. That holds for a bare `wait`, also under `set -e` when no other command ran in between, and for
   `wait $p` with the pid each job left in `p=$!`. A job nobody waits for, `nohup`, `setsid` and `disown` still open one.
+- A renewal that broke off half way could leave a blank chat that said nothing. Now the fresh chat looks again up to three times when its
+  store failed at the start; a hand-over it could not send waits in its prompt box; a cleared chat that took nothing is reported with the
+  line to type, as a new tab was; when the store refuses the hand-over nothing is cleared and Auto tries once more after 30 s.
+- Auto no longer clears a chat with a draft in the prompt box, it opens a new tab. A prompt you send while Auto writes the hand-over stops
+  that renewal.
 - A chat that wrote its plan file with a shell command or a script was not bound to it: no Tasks, no Auto, and its handoff was not saved.
   Now it is, when its command names the file and only that plan changed.
 - With several subagents at work, each one that reported back played the turn-end sound and raised the ring. Now only the last one does, or

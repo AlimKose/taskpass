@@ -65,7 +65,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
-import { actAuto, backHere, focusNote, judgeQueued, overtake, personFirst, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeHandover, untaken } from '../src/auto.ts'
+import { actAuto, backHere, focusNote, judgeQueued, overtake, personFirst, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeOver, untaken } from '../src/auto.ts'
 import { bindNamed, bindShell, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
 import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { bindAsked, checkTool, dropCheck, judgeCheck } from '../src/check.ts'
@@ -112,10 +112,8 @@ export const register: Register = (on, options) => {
       await takeCarry($, await homeDir($))
       if (options?.font_patch === true) void patchFont($).catch(() => {})
     } catch {}
-    await measure($)
-    try {
-      await takeHandover($, await homeDir($), 'start')
-    } catch {}
+    await measure($).catch(() => {})
+    await takeOver($, await homeDir($).catch(() => e.cwd), 'start').catch(() => {})
     return next(e)
   })
 
@@ -133,16 +131,14 @@ export const register: Register = (on, options) => {
     // a resumed chat that carries a title keeps it
     if (e.session_title !== undefined && e.session_title !== '') await keepTitle($, e.session_title).catch(() => {})
     if (e.source === 'clear') {
-      try {
-        // a /clear is a new session id with no session.start: its values are its own key's, or what the clear carried
-        await setHome($, e.cwd, 'clear')
-        await dropCheck($)
-        await backHere($)
-        await loadSettings($)
-        await takeCarry($, await homeDir($))
-        await measure($)
-        await takeHandover($, await homeDir($), 'clear')
-      } catch {}
+      // a /clear is a new session id with no session.start: its values are its own key's, or what the clear carried. Each step on
+      // its own: one that fails must not keep the seed from the chat
+      for (const step of [() => setHome($, e.cwd, 'clear'), () => dropCheck($), () => backHere($), () => loadSettings($), async () => takeCarry($, await homeDir($)), () => measure($)]) {
+        try {
+          await step()
+        } catch {}
+      }
+      await takeOver($, await homeDir($).catch(() => e.cwd), 'clear').catch(() => {})
     }
     return next(e)
   })

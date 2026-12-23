@@ -87,11 +87,21 @@ export async function dropCarry($: any, cwd: string): Promise<void> {
 // and sender), taken by compare-and-delete, so no record goes to two chats. The bare key of before is still read: a chat that
 // runs older code since its start writes it until it ends
 export type Slot<T> = { key: string; version: unknown; value: T }
+// a read the store rejects is tried again, {1..3} calls in all: a record missed here is a chat that starts with nothing
+async function thrice<T>(call: () => Promise<T>): Promise<T> {
+  for (let i = 0; i < 2; i++) {
+    try {
+      return await call()
+    } catch {}
+  }
+  return call()
+}
 export async function slots<T>($: any, name: string, sane: (v: unknown) => T | null): Promise<Slot<T>[]> {
-  const keys: string[] = (await $.store.keys()).filter((key: string) => key === name || key.startsWith(`${name}:`))
+  const names: string[] = await thrice(() => $.store.keys())
+  const keys = names.filter((key: string) => key === name || key.startsWith(`${name}:`))
   const all = await Promise.all(
     keys.map(async (key): Promise<Slot<T> | null> => {
-      const held = await $.store.get(key, { isVersioned: true }).catch(() => null)
+      const held: any = await thrice(() => $.store.get(key, { isVersioned: true }))
       const value = sane(held?.value)
       return value === null ? null : { key, version: held?.version, value }
     }),

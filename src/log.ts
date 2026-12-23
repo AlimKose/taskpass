@@ -53,7 +53,7 @@ export function leftText(s: Steps | null): string | null {
 // every Auto decision past the threshold, and each later failure of its renewal, lands in autoLog:<sid>, newest last, at most
 // MAX_AUTO_LOG entries: a toast is gone once nobody looked. Only fixed words and two numbers: no prompt text, no path
 const MAX_AUTO_LOG = 20
-const AUTO_ERRORS: readonly AutoError[] = ['running', 'daily-limit', 'total-limit', 'no-window', 'tab-failed', 'clear-refused', 'untaken']
+const AUTO_ERRORS: readonly AutoError[] = ['running', 'daily-limit', 'total-limit', 'no-window', 'tab-failed', 'clear-refused', 'untaken', 'store']
 const AUTO_ROUTES = new Set(['clear', 'tab', 'none'])
 const saneLogEntry = (v: any): AutoLog | null => {
   if (v === null || typeof v !== 'object' || !Number.isFinite(v.at) || !AUTO_ROUTES.has(v.route)) return null
@@ -88,6 +88,7 @@ const AUTO_ERROR_TEXT: Record<AutoError, string> = {
   'tab-failed': 'the new tab did not open',
   'clear-refused': '/clear was refused',
   untaken: 'the next chat did not take the hand-over',
+  store: 'a renewal could not be written down, nothing was cleared or opened',
 }
 function whyText(w: FullWhy): string {
   const what =
