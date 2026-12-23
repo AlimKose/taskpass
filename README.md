@@ -1,4 +1,4 @@
-# taskpass
+# taskpass: finish a long plan across Claude Code chats
 
 **taskpass is a Claude Code plugin that works through a long plan step by step, across as many chats as it takes.**
 
@@ -9,7 +9,7 @@ starts the next one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/row-dark.svg">
-  <img src="docs/row-light.svg" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, a box with mode On and threshold 250k, a box with Auto 2/5, New tab and a green Accept, then Goal, Tasks 4/9, New chat, sound, help and 2 running jobs">
+  <img src="docs/row-light.svg" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, a box with mode On and threshold 300k, a box with Auto 2/20, New tab and a green Accept, then Goal, Tasks 4/9, New chat, sound, help and 2 running jobs">
 </picture>
 
 *The row above the prompt in VS Code. A drawing with example numbers, not a screenshot.*
@@ -89,8 +89,8 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 | `h 12m` | Age of this chat's handoff block. |
 | **Save handoff** | Stands in place of `h` past the threshold when the block is older than the last commit, or there is none: ask for one now. |
 | **On / Off** | This chat's mode, [explained below](#settings). |
-| `250k` | The threshold in conversation tokens, 50k to 400k. |
-| **Auto 2/5**, **+** | Auto, with the chats it opened today and the limit you pick for this plan with **+**, 5 to 50. The limit also counts the steps sent with no prompt from you. After a click it first shows [the plan check](#how-auto-works). |
+| `300k` | The threshold in conversation tokens, 50k to 400k. |
+| **Auto 2/20**, **+** | Auto, with the chats it opened today and the limit you pick for this plan with **+**, 5 to 50. The limit also counts the steps sent with no prompt from you. After a click it first shows [the plan check](#how-auto-works). |
 | **New tab / Clear** | How Auto starts the fresh chat. |
 | **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. Green while it is ticked. |
 | **Goal** | Puts `/goal` in the prompt box; blue while a goal runs. |
@@ -107,6 +107,13 @@ Code only.
 
 **Tasks** shows this chat's plan: a progress bar, the current step, what comes after it and what waits. Done steps and
 findings open with a click.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/tasks-dark.svg">
+  <img src="docs/tasks-light.svg" width="560" alt="The Tasks window: Login page, 4 of 9 steps done with a progress bar, step 5 as the current step, steps 6 to 8 after it, step 9 waiting on hold, and buttons for 4 done steps, 1 open finding and 3 open plans">
+</picture>
+
+*The Tasks window. A drawing of an example plan, not a screenshot.*
 
 **Open plans**, a button in that window, lists the plans of this project that still have an open step or finding. The ones that
 wait for your answer come first. A click puts `continue from .task/<name>.md` in the prompt box and sends nothing. The list

@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 560 314" width="560" height="314" role="img" aria-label="The Tasks window of taskpass" font-family="Segoe UI, system-ui, -apple-system, Helvetica, Arial, sans-serif" font-size="12.5">
+<style>text{dominant-baseline:central}</style>
+<rect x=".5" y=".5" width="559" height="313" rx="8" fill="#1f1f1f" stroke="#454545"/>
+<path d="M.5 35.5h559" stroke="#454545"/>
+<text x="20" y="18.5" fill="#9d9d9d">Tasks</text>
+<text x="20.0" y="60" font-weight="700" fill="#cccccc">Login page</text>
+<text x="20.0" y="82" fill="#9d9d9d">.task/login-page.md</text>
+<text x="20.0" y="104" fill="#9d9d9d">No goal set</text>
+<text x="431.0" y="60" text-anchor="end" fill="#9d9d9d">4/9</text>
+<rect x="441" y="53" width="10" height="13" fill="#3FB950"/>
+<rect x="452" y="53" width="10" height="13" fill="#3FB950"/>
+<rect x="463" y="53" width="10" height="13" fill="#3FB950"/>
+<rect x="474" y="53" width="10" height="13" fill="#3FB950"/>
+<rect x="485" y="53" width="10" height="13" fill="#454545"/>
+<rect x="496" y="53" width="10" height="13" fill="#454545"/>
+<rect x="507" y="53" width="10" height="13" fill="#454545"/>
+<rect x="518" y="53" width="10" height="13" fill="#454545"/>
+<rect x="529" y="53" width="10" height="13" fill="#454545"/>
+<text x="20.0" y="138" font-weight="700" fill="#cccccc">Now</text>
+<circle cx="96" cy="138" r="4" fill="#f14c4c"/>
+<text x="108.0" y="138" font-weight="700" fill="#cccccc">5. Show the error for a wrong password. Check: its test passes</text>
+<text x="20.0" y="172" fill="#9d9d9d">Then</text>
+<text x="108.0" y="172" fill="#9d9d9d">6. Keep the session after a reload. Check: reload stays signed in</text>
+<text x="108.0" y="194" fill="#9d9d9d">7. Add the sign-out button. Check: its test passes</text>
+<text x="108.0" y="216" fill="#9d9d9d">8. Test the whole sign-in. Check: npm test passes</text>
+<text x="20.0" y="250" fill="#9d9d9d">Waiting</text>
+<path d="M94 245.5v9M99 245.5v9" stroke="#9d9d9d" stroke-width="2"/>
+<text x="108.0" y="250" fill="#9d9d9d">9. Deploy the page · on hold: needs a person</text>
+<rect x="20.0" y="275" width="69.3" height="22" rx="4" fill="#2b2b2b" stroke="#454545"/>
+<text x="54.6" y="286" text-anchor="middle" fill="#cccccc">▸ Done 4</text>
+<rect x="97.3" y="275" width="94.1" height="22" rx="4" fill="#2b2b2b" stroke="#454545"/>
+<text x="144.3" y="286" text-anchor="middle" fill="#cca700">▸ Findings ⚠1</text>
+<rect x="199.4" y="275" width="90.9" height="22" rx="4" fill="#2b2b2b" stroke="#454545"/>
+<text x="244.8" y="286" text-anchor="middle" fill="#cccccc">Open plans 3</text>
+</svg>

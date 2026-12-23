@@ -16,24 +16,43 @@
 <meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="taskpass: hand a full Claude Code chat to the next one">
+<meta property="og:image:alt" content="taskpass: finish a long plan across Claude Code chats">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
+  "@graph": [
     {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "taskpass",
-      "item": "https://alimkose.github.io/taskpass/"
+      "@type": "TechArticle",
+      "headline": "Claude Code context window full: what to do",
+      "description": "What fills the Claude Code context window, what auto-compaction keeps and loses, and when to use /compact, /clear or a new chat.",
+      "url": "https://alimkose.github.io/taskpass/context-window-full.html",
+      "image": "https://alimkose.github.io/taskpass/social.png",
+      "datePublished": "2026-12-22",
+      "dateModified": "2026-12-23",
+      "inLanguage": "en",
+      "author": {
+        "@type": "Person",
+        "name": "AlimKose",
+        "url": "https://github.com/AlimKose"
+      }
     },
     {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Context window full",
-      "item": "https://alimkose.github.io/taskpass/context-window-full.html"
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "taskpass",
+          "item": "https://alimkose.github.io/taskpass/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Context window full",
+          "item": "https://alimkose.github.io/taskpass/context-window-full.html"
+        }
+      ]
     }
   ]
 }
@@ -51,32 +70,42 @@
 <p class="crumbs"><a href="./">taskpass</a> / Context window full</p>
 <h1>Claude Code context window full: what to do</h1>
 <p class="lead">If the work is the same, run <code>/compact</code> with a line on what to keep. If the work is new, run <code>/clear</code>. If the task is long and the details matter, write down where you are and start a new chat from that note.</p>
+<p class="note">Updated <time datetime="2026-12-23">23 December 2026</time>, checked against the Claude Code documentation of that day.</p>
 
 <h2>See what fills it</h2>
 <p>Run <code>/context</code>. It draws the current use as a grid and suggests what to trim. Two parts matter:</p>
 <ul>
-<li><b>The fixed part:</b> system prompt, tools, <code>CLAUDE.md</code>, skills. Every new chat pays for it again, so clearing does not shrink it. Shorter instruction files and fewer unused servers do.</li>
+<li><b>The fixed part:</b> system prompt, tools, <code>CLAUDE.md</code>, skills. Every new chat pays for it again, so clearing does not shrink it. Shorter instruction files do. MCP tools count for little here: by default their definitions load only when Claude needs them.</li>
 <li><b>The conversation:</b> your prompts, the answers and every file and command output Claude read. This is what <code>/compact</code> and <code>/clear</code> reduce.</li>
 </ul>
 
 <h2>What happens if you do nothing</h2>
 <p>Claude Code compacts by itself as you come near its limit: it replaces the conversation with a summary. The <a href="https://code.claude.com/docs/en/how-claude-code-works">documentation</a> says the summary keeps your requests and key code snippets, but detailed instructions from early in the conversation may be lost.</p>
-<p>The project's root <code>CLAUDE.md</code> is read from disk again afterwards, so a rule that must always hold belongs there and not in the chat. The docs list <a href="https://code.claude.com/docs/en/context-window">what survives compaction</a>.</p>
+<p>When that happens depends on the model. Current models with a window of 1 million tokens compact near 400k by default. <code>/autocompact 500k</code> moves that point and <code>/autocompact auto</code> puts it back; the <a href="https://code.claude.com/docs/en/model-config#default-auto-compact-thresholds">model page</a> lists the defaults.</p>
+<p>The project's root <code>CLAUDE.md</code> and auto memory are read from disk again afterwards, so a rule that must always hold belongs there and not in the chat. A <code>CLAUDE.md</code> in a subfolder comes back only when Claude needs it. The docs list <a href="https://code.claude.com/docs/en/context-window">what survives compaction</a>.</p>
 
 <h2>Pick a way out</h2>
 <ul>
 <li><b>Same task, a bit more to do:</b> <code>/compact keep the failing test names and the API decision</code>. The text after the command tells Claude what to focus on.</li>
+<li><b>Only the early part is in the way:</b> <code>/rewind</code>, pick a message, then <b>Summarize up to here</b>. What came after it <a href="https://code.claude.com/docs/en/checkpointing#rewind-and-summarize">stays word for word</a>.</li>
 <li><b>Another task:</b> <code>/clear</code>. The old conversation is saved, and <code>/resume</code> opens it again.</li>
 <li><b>A long task with decisions you cannot afford to lose:</b> put the state in a file and <a href="handoff-to-new-session.html">hand it to a new session</a>. You can check a file. A summary you mostly have to trust.</li>
 </ul>
 <p>It is easier to do any of these at the end of a step than in the middle of one.</p>
 
+<h2>Fill it more slowly</h2>
+<ul>
+<li>Have a subagent do the wide reading. It reads in <a href="https://code.claude.com/docs/en/context-window">a context window of its own</a>, and only its answer lands in yours.</li>
+<li>Ask side questions with <code>/btw</code>. They stay out of the conversation history.</li>
+<li>Run <code>/clear</code> between tasks that have nothing to do with each other.</li>
+</ul>
+
 <h2>Where taskpass fits</h2>
-<p>It shows both numbers above the prompt, so you see the limit coming. Past the limit you choose, 300k conversation tokens by default, it offers a new chat that starts from the handoff in your plan file. <a href="./#install">Install it</a>, or keep reading:</p>
+<p>It shows the total and the conversation tokens above the prompt, so you see the limit coming. Past the limit you choose, 300k conversation tokens by default, it offers a new chat that starts from the handoff in your plan file. <a href="./#install">Install it</a>, or keep reading:</p>
 <ul class="guides">
-<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, side by side.</span></li>
-<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff file you can write by hand today, and what to put in it.</span></li>
-<li><a href="long-running-tasks.html">Work through a long task list</a><span>Plan files, /goal and Auto, and where each one stops.</span></li>
+<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, /rewind and --resume included, in one table.</span></li>
+<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff prompt to copy today, and what belongs in it.</span></li>
+<li><a href="long-running-tasks.html">Work through a long task list</a><span>By hand, /goal, /loop or Auto: what starts the next turn and what stops it.</span></li>
 </ul>
 </main>
 <footer>

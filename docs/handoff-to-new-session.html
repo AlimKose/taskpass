@@ -16,24 +16,43 @@
 <meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="taskpass: hand a full Claude Code chat to the next one">
+<meta property="og:image:alt" content="taskpass: finish a long plan across Claude Code chats">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
+  "@graph": [
     {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "taskpass",
-      "item": "https://alimkose.github.io/taskpass/"
+      "@type": "TechArticle",
+      "headline": "Claude Code handoff to a new session: how to do it",
+      "description": "Keep context between Claude Code sessions with a short handoff file. A template to copy, what to write in it, and how to automate it.",
+      "url": "https://alimkose.github.io/taskpass/handoff-to-new-session.html",
+      "image": "https://alimkose.github.io/taskpass/social.png",
+      "datePublished": "2026-12-22",
+      "dateModified": "2026-12-23",
+      "inLanguage": "en",
+      "author": {
+        "@type": "Person",
+        "name": "AlimKose",
+        "url": "https://github.com/AlimKose"
+      }
     },
     {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "Handoff to a new session",
-      "item": "https://alimkose.github.io/taskpass/handoff-to-new-session.html"
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "taskpass",
+          "item": "https://alimkose.github.io/taskpass/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "Handoff to a new session",
+          "item": "https://alimkose.github.io/taskpass/handoff-to-new-session.html"
+        }
+      ]
     }
   ]
 }
@@ -51,6 +70,7 @@
 <p class="crumbs"><a href="./">taskpass</a> / Handoff to a new session</p>
 <h1>Hand off a Claude Code task to a new session</h1>
 <p class="lead">A new Claude Code session can read your repository and your <code>CLAUDE.md</code>. It does not know what you decided an hour ago. A few lines in a file close that gap.</p>
+<p class="note">Updated <time datetime="2026-12-23">23 December 2026</time>, checked against the Claude Code documentation of that day.</p>
 
 <h2>Do it by hand</h2>
 <p>Before you leave the full chat, send this:</p>
@@ -93,9 +113,9 @@ Open question: -</code></pre>
 
 <h2>More guides</h2>
 <ul class="guides">
-<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, what auto-compaction keeps, and the choices you have.</span></li>
-<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, side by side.</span></li>
-<li><a href="long-running-tasks.html">Work through a long task list</a><span>Plan files, /goal and Auto, and where each one stops.</span></li>
+<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, when auto-compaction runs and what it keeps, and four ways out.</span></li>
+<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, /rewind and --resume included, in one table.</span></li>
+<li><a href="long-running-tasks.html">Work through a long task list</a><span>By hand, /goal, /loop or Auto: what starts the next turn and what stops it.</span></li>
 </ul>
 </main>
 <footer>

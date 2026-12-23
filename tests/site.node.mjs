@@ -58,8 +58,14 @@ test('the structured data parses, names the shipped version and claims no rating
   for (const p of pages) {
     const data = JSON.parse(one(p, '<script type="application/ld\\+json">([^]*?)</script>'))
     if (p.file !== 'index.html') {
-      assert.equal(data['@type'], 'BreadcrumbList')
-      assert.equal(data.itemListElement.at(-1).item, p.url)
+      const [article, crumbs] = data['@graph']
+      assert.equal(article['@type'], 'TechArticle')
+      assert.equal(article.url, p.url)
+      assert.equal(article.headline, one(p, '<title>([^<]+)</title>'))
+      // the date a reader sees is the one a search engine reads
+      assert.equal(article.dateModified, one(p, '<time datetime="([^"]+)">'))
+      assert.equal(crumbs['@type'], 'BreadcrumbList')
+      assert.equal(crumbs.itemListElement.at(-1).item, p.url)
       continue
     }
     assert.equal(data['@type'], 'SoftwareApplication')
@@ -73,7 +79,25 @@ test('the site loads no script and nothing from another host, and stays small', 
     assert.doesNotMatch(p.html, /<script(?! type="application\/ld\+json")/)
     assert.doesNotMatch(p.html, /<(?:img|source|link rel="(?:icon|stylesheet)")[^>]*https?:/)
     // the page with its style, icon and drawing {0..40 KB}; the preview image is for other sites only
-    assert.ok(['style.css', 'icon.svg', 'row-light.svg', p.file].reduce((n, f) => n + statSync(at(`docs/${f}`)).size, 0) < 40_000)
+    assert.ok(['style.css', 'icon.svg', 'row-light.svg', 'tasks-light.svg', p.file].reduce((n, f) => n + statSync(at(`docs/${f}`)).size, 0) < 40_000)
   }
   assert.doesNotMatch(read('docs/style.css'), /@import|url\(/)
+})
+
+test('the page names the shipped version, and the drawings and their texts show the default numbers', () => {
+  const { version } = JSON.parse(read('.claude-plugin/plugin.json'))
+  assert.ok(read('docs/index.html').includes(`Version ${version},`))
+  const store = read('src/store.ts')
+  const threshold = `${Number(/DEFAULTS: BandSettings = .*threshold: ([\d_]+)/.exec(store)[1].replaceAll('_', '')) / 1000}k`
+  const auto = `/${/AUTO_DEFAULTS: AutoChat = .*max: (\d+)/.exec(store)[1]}`
+  for (const t of ['light', 'dark']) {
+    const row = read(`docs/row-${t}.svg`)
+    assert.ok(row.includes(`>${threshold}<`), `row-${t}: ${threshold}`)
+    assert.match(row, new RegExp(`>Auto \\d+${auto}<`))
+  }
+  for (const f of ['README.md', 'docs/index.html']) assert.match(read(f), new RegExp(`threshold ${threshold}, a box with Auto \\d+${auto}[^\\d]`), f)
+})
+
+test('every preview image text is the same on all pages', () => {
+  assert.equal(new Set(pages.map(p => one(p, '<meta property="og:image:alt" content="([^"]+)">'))).size, 1)
 })

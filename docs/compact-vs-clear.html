@@ -16,24 +16,43 @@
 <meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="640">
-<meta property="og:image:alt" content="taskpass: hand a full Claude Code chat to the next one">
+<meta property="og:image:alt" content="taskpass: finish a long plan across Claude Code chats">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
   "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
+  "@graph": [
     {
-      "@type": "ListItem",
-      "position": 1,
-      "name": "taskpass",
-      "item": "https://alimkose.github.io/taskpass/"
+      "@type": "TechArticle",
+      "headline": "Claude Code /compact vs /clear vs new session",
+      "description": "What /compact, /clear, --resume and a handoff file keep and drop in Claude Code, side by side, and which one to use when.",
+      "url": "https://alimkose.github.io/taskpass/compact-vs-clear.html",
+      "image": "https://alimkose.github.io/taskpass/social.png",
+      "datePublished": "2026-12-22",
+      "dateModified": "2026-12-23",
+      "inLanguage": "en",
+      "author": {
+        "@type": "Person",
+        "name": "AlimKose",
+        "url": "https://github.com/AlimKose"
+      }
     },
     {
-      "@type": "ListItem",
-      "position": 2,
-      "name": "/compact vs /clear",
-      "item": "https://alimkose.github.io/taskpass/compact-vs-clear.html"
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        {
+          "@type": "ListItem",
+          "position": 1,
+          "name": "taskpass",
+          "item": "https://alimkose.github.io/taskpass/"
+        },
+        {
+          "@type": "ListItem",
+          "position": 2,
+          "name": "/compact vs /clear",
+          "item": "https://alimkose.github.io/taskpass/compact-vs-clear.html"
+        }
+      ]
     }
   ]
 }
@@ -51,6 +70,7 @@
 <p class="crumbs"><a href="./">taskpass</a> / /compact vs /clear</p>
 <h1>/compact vs /clear vs a new session</h1>
 <p class="lead"><code>/compact</code> goes on with a summary of the conversation. <code>/clear</code> starts a new, empty conversation. They answer different questions: is this still the same work, or not?</p>
+<p class="note">Updated <time datetime="2026-12-23">23 December 2026</time>, checked against the Claude Code documentation of that day.</p>
 
 <h2>Side by side</h2>
 <div class="table" tabindex="0" role="region" aria-label="Comparison of the ways to free context">
@@ -58,6 +78,7 @@
 <thead><tr><th scope="col">Way</th><th scope="col">What the model still sees</th><th scope="col">What is gone from context</th><th scope="col">Use it when</th></tr></thead>
 <tbody>
 <tr><th scope="row"><code>/compact</code></th><td>A summary of the conversation, and your <code>CLAUDE.md</code></td><td>The exact wording and most details from before</td><td>You are in the middle of one task</td></tr>
+<tr><th scope="row"><code>/rewind</code>, then Summarize up to here</th><td>A summary of the early part, and every later message as it was</td><td>The exact wording of the early part</td><td>The start was long and the recent work matters</td></tr>
 <tr><th scope="row"><code>/clear</code></th><td>Only what every chat starts with</td><td>The whole conversation</td><td>You switch to unrelated work</td></tr>
 <tr><th scope="row">New chat plus a handoff file</th><td>What every chat starts with, and the note you wrote</td><td>Everything you did not write down</td><td>One task is longer than one chat</td></tr>
 <tr><th scope="row"><code>claude --resume</code></th><td>The old conversation</td><td>Nothing, so it frees nothing</td><td>You closed the chat and want it back</td></tr>
@@ -72,7 +93,10 @@
 <p>No. Sessions are saved as you work, and you can go back with <code>/resume</code>. <code>/clear login work</code> gives the old one a name you will find in that list. The <a href="https://code.claude.com/docs/en/sessions">sessions page</a> explains it.</p>
 
 <h2>Can I tell /compact what to keep?</h2>
-<p>Yes, write it after the command: <code>/compact focus on the auth bug fix</code>. <code>/clear</code> takes a name, not instructions.</p>
+<p>Yes, write it after the command: <code>/compact focus on the auth bug fix</code>. <code>/clear</code> takes a name, not instructions. For every compaction in a project, the automatic ones too, write a <a href="https://code.claude.com/docs/en/costs">Compact instructions</a> section in <code>CLAUDE.md</code>.</p>
+
+<h2>What does each one cost?</h2>
+<p><code>/compact</code> reads the whole conversation to summarise it, so on a long chat it is <a href="https://code.claude.com/docs/en/best-practices">a large request itself</a>. <code>/clear</code> sends nothing. A handoff written at the end of an answer adds a few lines to that answer.</p>
 
 <h2>Compact or hand off?</h2>
 <p>Compacting is one command and needs no preparation. The model decides what stays, inside the chat. A handoff costs you a few lines of text, and in return you can read exactly what the next chat will know, fix it, and share it with someone else. They combine well: compact within a step, hand off between steps.</p>
@@ -80,9 +104,9 @@
 
 <h2>More guides</h2>
 <ul class="guides">
-<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, what auto-compaction keeps, and the choices you have.</span></li>
-<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff file you can write by hand today, and what to put in it.</span></li>
-<li><a href="long-running-tasks.html">Work through a long task list</a><span>Plan files, /goal and Auto, and where each one stops.</span></li>
+<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, when auto-compaction runs and what it keeps, and four ways out.</span></li>
+<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff prompt to copy today, and what belongs in it.</span></li>
+<li><a href="long-running-tasks.html">Work through a long task list</a><span>By hand, /goal, /loop or Auto: what starts the next turn and what stops it.</span></li>
 </ul>
 </main>
 <footer>
