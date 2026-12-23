@@ -50,6 +50,8 @@ test('the check asks for more than the form: the plan itself is checked against 
     'Look at a closed box again only where an open step builds on it',
     'one after another, perhaps with nobody there to ask',
     'Change only .task/w.md and start no step',
+    // two of two live chats asked about steps they had put on hold, and a question stops the run before its free steps
+    'A question stops Auto: ask one only when no step can go before its answer',
   ])
     expect(text).toContain(part)
 })
