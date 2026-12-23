@@ -106,6 +106,8 @@ export function autoLastText(e: AutoLog | null, now: number): string | null {
   const what =
     e.error === 'clear-refused'
       ? `${AUTO_ERROR_TEXT['clear-refused']}, ${e.route === 'tab' ? 'a new tab took it' : 'no new tab'}`
+      : e.error === 'untaken' && e.route === 'tab'
+        ? 'the new tab did not take the hand-over, it was opened once more'
       : e.error !== undefined
         ? AUTO_ERROR_TEXT[e.error] + (e.busy !== undefined ? ` (${e.busy.agents} subagents, ${e.busy.waiting} of them waiting; ${e.busy.calls} calls)` : '')
         : e.hold !== undefined

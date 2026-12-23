@@ -3,7 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, FullWhy, Handover, Hold, Queued, Reading, Run, Seen, Steps } from '../types'
-import { bind, bindNamed, claimLease, holdsLease, leaseHolder, namedFile, putTitle, releaseLease } from './bind.ts'
+import { bind, bindNamed, claimLease, drivenByOther, holdsLease, leaseHolder, namedFile, putTitle, releaseLease } from './bind.ts'
 import { askKind, askLines, fresh } from './block.ts'
 import { dropCheck, knownPlan, showCheck } from './check.ts'
 import { behindNote, hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
@@ -263,13 +263,15 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
 
 // a tab or a cleared chat that did not take its hand-over sat blank and nothing said so. The chat that sent it looks once when the record's
 // time is up: still there, it goes, the person is told what to type and autoLog keeps it. Auto stays on for the plan: the typed
-// line binds the chat and goes on; a /clear that cleared nothing turns it off, or the next turn end would send another. One timer
-// per renewal (at most AUTO_TOTAL_MAX a day), lost with a reload of this chat
-function watchTaken($: any, sid: string, h: Handover): void {
+// line binds the chat and goes on; a /clear that cleared nothing turns it off, or the next turn end would send another. A new tab is
+// opened once more first, or a run at night stands still. One timer per tab or clear (at most twice AUTO_TOTAL_MAX a day), lost
+// with a reload of this chat
+function watchTaken($: any, sid: string, h: Handover, again = false): void {
   try {
     $.clock.after(HANDOVER_TTL_MS + 1_000, () => {
       void (async () => {
         if (!(await dropHandover($, h))) return
+        if (!again && h.via !== 'clear' && (await openAgain($, sid, h).catch(() => false))) return
         await backHere($).catch(() => {})
         const same = h.via === 'clear' && (await $.session.id()) === h.from
         if (same && h.fill !== true) await autoOff($, h)
@@ -278,6 +280,29 @@ function watchTaken($: any, sid: string, h: Handover): void {
       })().catch(() => {})
     })
   } catch {}
+}
+
+// the second and last tab of one renewal: the same hand-over under a new time, so a first tab that wakes up late started before it
+// and takes nothing. Only while the run still waits for a tab: Auto on, no prompt in this chat since, no other chat on the plan.
+// It stands in for the tab that took nothing, so the day's count stays
+async function openAgain($: any, sid: string, h: Handover): Promise<boolean> {
+  if (h.file === null || !(await read($, movedOn)) || (await drivenByOther($, h.file))) return false
+  if (saneAuto(await $.store.get(autoKey(h.cwd, h.file)))?.on !== true) return false
+  const win = await thisWindow($)
+  if (win === null || win.clash !== null) return false
+  const next: Handover = { ...h, at: await $.clock.now() }
+  try {
+    await putHandover($, next)
+    await sendCarry($, h.cwd, next.at)
+    if (await openChat($, null, win.id)) {
+      watchTaken($, sid, next, true)
+      await logAuto($, sid, { route: 'tab', error: 'untaken', msg: null, threshold: 0 }).catch(() => {})
+      return true
+    }
+  } catch {}
+  await dropHandover($, next).catch(() => {})
+  await dropCarry($, h.cwd).catch(() => {})
+  return false
 }
 
 // a tab's hand-over whose sender is gone (closed, or VS Code reloaded) has no timer left: any chat that ends a turn or starts tells

@@ -1,6 +1,6 @@
 // A renewal and [New chat]: the /clear, the new tab, the hand-over and what the next chat starts with.
 import { expect, test } from 'claude-code/testing'
-import { asChat, ASK, AUTO, block, CHAT, cleared, clears, DAY, drain, engine, hasButton, label, LAST_SEED, logOf, mount, nl, NOW, OK, PLAN, planWorld, press, PROJECT, RUN, runWorld, said, SEED, sent, settle, slot, start, stop, turn, typedPrompt, utcDay, world } from './world.ts'
+import { asChat, ASK, AUTO, block, CHAT, cleared, clears, DAY, drain, engine, hasButton, label, LAST_SEED, logOf, mount, nl, NOW, OK, PLAN, planWorld, press, PROJECT, RUN, runWorld, said, SEED, sent, settle, slot, start, stop, turn, typedPrompt, utcDay, world, LEASE } from './world.ts'
 import { detaches } from '../src/running.ts'
 import type { World } from './world.ts'
 
@@ -859,6 +859,13 @@ const tabWorld = (over: Partial<World> = {}): World => {
   Object.assign(w.store, { [PROJECT]: s, 'project:c:/other': { ...s, threshold: 100_000 } })
   return Object.assign(w, { msg: 120_000 }, over)
 }
+// the five minutes of the tab opened last are over
+const tabTime = async (w: World) => {
+  w.now += 5 * 60_000 + 1_000
+  for (const t of (w.afters ?? []).splice(0)) t.fire()
+  await drain()
+}
+const UNTAKEN_TAB = 'taskpass: the new tab did not take the hand-over. Type in it: continue from .task/w.md'
 const seedWith = (answer: string) => [SEED, LAST_SEED, answer].join(nl)
 
 test('two projects renew 18 s apart; each new tab gets its own project\'s seed and values', async ($, on) => {
@@ -934,11 +941,10 @@ test('a new tab that never takes its hand-over is told to the person and logged 
   await drain()
   expect(logOf(w)).toEqual([['tab', '-']])
   expect(w.toasts).toEqual([])
-  w.now += 5 * 60_000 + 1_000
-  for (const t of w.afters ?? []) t.fire()
-  await drain()
-  expect(w.toasts).toEqual(['taskpass: the new tab did not take the hand-over. Type in it: continue from .task/w.md'])
-  expect(logOf(w)).toEqual([['tab', '-'], ['none', 'untaken']])
+  await tabTime(w)
+  await tabTime(w)
+  expect(w.toasts).toEqual([UNTAKEN_TAB])
+  expect(logOf(w)).toEqual([['tab', '-'], ['tab', 'untaken'], ['none', 'untaken']])
   expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
   // gone: a chat opened later gets nothing
   asChat(w, 's2', w.now + 1_000)
@@ -970,17 +976,66 @@ test('the tab a renewal left says the plan went on in the next chat, and its but
   await band.unmount()
 })
 
-test('a new tab that took no hand-over gives the old tab its Auto button back', async ($, on) => {
+test('a new tab that took no hand-over is opened once more by itself; the second one takes the step', async ($, on) => {
   const w = tabWorld()
   engine(on, w)
   await start($, w)
   await $.turn.complete(turn)
   await drain()
+  expect(w.opened.length).toBe(1)
+  const first = slot(w, 'handover') as { at: number }
+  await tabTime(w)
+  expect(w.opened).toEqual([w.opened[0], w.opened[0]])
+  expect(slot(w, 'handover')).toEqual({ ...first, at: w.now })
   expect(await label($, 'oto')).toBe('Auto: next chat')
-  w.now += 5 * 60_000 + 1_000
-  for (const t of w.afters ?? []) t.fire()
+  expect(w.toasts).toEqual([])
+  expect(logOf(w)).toEqual([['tab', '-'], ['tab', 'untaken']])
+  asChat(w, 's2', w.now + 1_000)
+  w.now += 5_000
+  await start($, w)
   await drain()
+  expect(w.submitted).toEqual([OK(SEED)])
+  expect(slot(w, 'handover')).toBeNull()
+})
+
+test('the second tab took nothing either: no third one, the person is told and the old tab gets its Auto button back', async ($, on) => {
+  const w = tabWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  await tabTime(w)
+  await tabTime(w)
+  expect(w.opened.length).toBe(2)
+  expect(w.toasts).toEqual([UNTAKEN_TAB])
+  expect(slot(w, 'handover')).toBeNull()
   expect(await label($, 'oto')).toMatch(/^Auto \d+\/\d+$/)
+  await tabTime(w)
+  expect(w.opened.length).toBe(2)
+})
+
+test('no second tab when Auto went off, the person came back to the old chat, another chat drives the plan, or no tab opens', async ($, on) => {
+  const w = tabWorld()
+  engine(on, w)
+  await start($, w)
+  for (const [why, act] of [
+    ['off', async () => void (w.store[AUTO] = { ...(w.store[AUTO] as object), on: false })],
+    ['back', async () => void (await typedPrompt($, 'wait'))],
+    ['driven', async () => void (w.store[LEASE] = { session: 's9', token: 9, at: w.now + 5 * 60_000 })],
+    ['fails', async () => void (w.openFails = true)],
+  ] as const) {
+    const stay = { now: w.now }
+    Object.assign(w, tabWorld(), stay, { opened: [], toasts: [], afters: [], openFails: false })
+    await $.turn.complete(turn)
+    await drain()
+    expect([why, w.opened.length]).toEqual([why, 1])
+    await act()
+    await drain()
+    await tabTime(w)
+    expect([why, w.opened.length]).toEqual([why, why === 'fails' ? 2 : 1])
+    expect([why, w.toasts]).toEqual([why, [UNTAKEN_TAB]])
+    expect([why, slot(w, 'handover'), slot(w, 'carry')]).toEqual([why, null, why === 'fails' ? null : slot(w, 'carry')])
+  }
 })
 
 // the chat that sent it is gone: its timer went with it

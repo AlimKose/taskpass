@@ -588,6 +588,7 @@ test('the stored log keeps the last 20 sane entries; the hover text of each kind
   expect(at({ route: 'tab' })).toBe('last renewal 3m ago: opened a new tab')
   expect(at({ error: 'clear-refused' })).toBe('last renewal 3m ago: /clear was refused, no new tab')
   expect(at({ route: 'tab', error: 'clear-refused' })).toBe('last renewal 3m ago: /clear was refused, a new tab took it')
+  expect(at({ route: 'tab', error: 'untaken' })).toBe('last renewal 3m ago: the new tab did not take the hand-over, it was opened once more')
   expect(at({ error: 'no-window' })).toBe('last renewal 3m ago: no new tab, the VS Code window was not found')
   expect(at({ hold: 'question' })).toBe('last renewal 3m ago: waiting for you: a question')
   expect(autoLastText(null, 0)).toBeNull()

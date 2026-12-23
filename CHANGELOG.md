@@ -12,6 +12,8 @@ All notable changes to this project are listed here. The format follows
 - A ticked Accept is one button again, not a tick with the word beside it. With `font_patch` its text is green.
 - `font_patch` runs again at a turn end, at most once each 10 minutes: an extension update is patched before the restart that loads it.
   A toast says when to reload the window.
+- A new tab that did not take its hand-over within five minutes is opened once more by the chat that sent it; only if the second one
+  takes nothing either are you told.
 - The site and the README show VS Code itself in place of drawings; the start page and the four guides are written anew.
 
 ### Fixed

@@ -234,7 +234,8 @@ Reports from other platforms are welcome: [open an issue](https://github.com/Ali
   same shell waits for (`wait`, or `a & p=$!; wait $p`) are over with the command and do not count as detached. A draft in the prompt
   box also means a new tab instead of a clear.
 - A clear empties the chat on the screen. Its record stays on disk: `/resume` opens it again. When the fresh chat did not take the
-  hand-over within 5 minutes, a message names the line to type; the work then waits for you.
+  hand-over within 5 minutes, a message names the line to type; the work then waits for you. A new tab is opened once more before
+  that.
 - A handoff is as good as the line Claude writes. Read it before you rely on it.
 - A plan file is at most 2 MB. Names use letters, digits, `.`, `_` and `-`.
 
