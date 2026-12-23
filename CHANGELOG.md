@@ -29,6 +29,8 @@ All notable changes to this project are listed here. The format follows
   taskpass sent showed Claude Code's own words around it.
 - A new tab that never took its hand-over went unnoticed when the chat that sent it was closed or VS Code was reloaded in those five
   minutes. The next chat that ends a turn or starts now says so, with the line to type.
+- Files a chat changes with the PowerShell tool are its own now, as those of a Bash call are: a renewal names them to the next chat.
+  A `Start-Process` nobody waits for counts as a detached process there, so Auto opens a new tab instead of clearing.
 - Chats that start at the same time could read an extension file while another was writing it. Files are now swapped in whole.
 
 ## [0.2.0] - 2026-12-23

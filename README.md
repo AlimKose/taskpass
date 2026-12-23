@@ -232,7 +232,7 @@ Reports from other platforms are welcome: [open an issue](https://github.com/Ali
   so it can be cached.
 - A new chat gets at most 9,000 characters of handoff and plan text from the hook.
 - Whether taskpass saves tokens overall has not been measured, so this page makes no such claim.
-- A process a command detaches (`&`, `nohup`) is not counted as running. After one, Auto opens a new tab instead of clearing. Jobs the
+- A process a command detaches (`&`, `nohup`, in PowerShell `Start-Process` without `-Wait`) is not counted as running. After one, Auto opens a new tab instead of clearing. Jobs the
   same shell waits for (`wait`, or `a & p=$!; wait $p`) are over with the command and do not count as detached. A draft in the prompt
   box, a `/loop` or a file with no steps also means a new tab instead of a clear. A message and the
   hover row of **Auto** say which.

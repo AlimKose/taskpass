@@ -113,7 +113,7 @@ function whyText(w: FullWhy): string {
         : w.cause === 'exit'
           ? `git status exited ${w.exit ?? '?'}`
           : `git status failed after ${w.ms ?? '?'} ms`
-  return `${what}, ${w.where === 'bash' ? 'around a Bash call' : 'at the turn end'}`
+  return `${what}, ${w.where === 'bash' ? 'around a Bash or PowerShell call' : 'at the turn end'}`
 }
 export function autoLastText(e: AutoLog | null, now: number): string | null {
   if (e === null) return null

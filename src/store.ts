@@ -38,6 +38,9 @@ export const RUN_MAX_SAME = 3
 // file set to 50 can reach it
 export const AUTO_TOTAL_MAX = 50
 export const detachedKey = (session: string) => `detached:${session}`
+export async function markDetached($: any): Promise<void> {
+  await $.store.set(detachedKey(await $.session.id()), { at: await $.clock.now().catch(() => 0) }).catch(() => {})
+}
 // a command of this chat may have left a process running: at = when the last one ran, null on the bare true an older version
 // stored. Any other value still counts as a mark: a clear is the act that cannot be taken back
 export async function detachedMark($: any, session: string): Promise<{ at: number | null } | null> {

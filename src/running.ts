@@ -208,6 +208,57 @@ export function detaches(command: string): boolean {
   }
   return shells.some(x => x.jobs.length > 0)
 }
+// PowerShell reads other words: a backtick escapes, & calls, a here-string is @' to '@. Its text with comments and strings blanked
+// to a space each, the lines a backtick or a | carries on joined; linear, one pass, cut at the same length
+function psLevel(command: string): string {
+  const s = command.slice(0, MAX_SHELL_CHARS)
+  const n = s.length
+  // the index after the next end mark, n when there is none
+  const past = (mark: string, from: number): number => {
+    const at = s.indexOf(mark, from)
+    return at === -1 ? n : at + mark.length
+  }
+  let out = ''
+  let i = 0
+  while (i < n) {
+    const c = s[i]
+    const next = s[i + 1]
+    if (c === '`') {
+      out += ' '
+      i += next === '\r' && s[i + 2] === '\n' ? 3 : 2
+    } else if (c === '<' && next === '#') {
+      out += ' '
+      i = past('#>', i + 2)
+    } else if (c === '#' && (i === 0 || /[\s;|(){}&]/.test(s[i - 1] ?? ''))) {
+      while (i < n && s[i] !== '\n') i++
+    } else if (c === '@' && (next === "'" || next === '"') && /^[ \t\r]*\n/.test(s.slice(i + 2, i + 100))) {
+      out += ' '
+      i = past(`\n${next}@`, i + 2)
+    } else if (c === "'" || c === '"') {
+      // a doubled quote ends one string and starts the next: the same text is blanked
+      let j = i + 1
+      while (j < n && s[j] !== c) j += c === '"' && s[j] === '`' ? 2 : 1
+      out += ' '
+      i = Math.min(j + 1, n)
+    } else if (c === '|') {
+      out += c
+      i++
+      while (i < n && /\s/.test(s[i] ?? '')) i++
+    } else {
+      out += c
+      i++
+    }
+  }
+  return out
+}
+// measured on Windows PowerShell 5.1: a Start-Process outlives its call; with -Wait or piped to Wait-Process the call ends after it,
+// and a Start-Job dies with the call. Its short names count only where a command starts. A wait in a later statement
+// ($p.WaitForExit()) is not read, that errs to a new tab
+const PS_START = /(?<![\w-])start-process(?![\w-])|(?:^|[|(=&])\s*(?:saps|start)(?![\w-])|\bcmd(?:\.exe)?\s+\/c\s+start(?![\w-])/i
+const PS_WAITED = /\s-wait(?![\w:-])|\|\s*wait-process(?![\w-])/i
+export function detachesPs(command: string): boolean {
+  return psLevel(command).split(/[;\n{}]|&&|\|\|/).some(x => PS_START.test(x) && !PS_WAITED.test(x))
+}
 // the tools that run long; a Read or an Edit would only flicker in the list
 const RUN_TOOLS = new Set(['Agent', 'Bash', 'Monitor', 'PowerShell', 'Workflow'])
 // rows at once {1..20}, a label {1..80} characters: both only ever draw in the pane

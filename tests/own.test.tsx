@@ -29,8 +29,24 @@ test("the files a Bash call of this chat added go on, named in the seed as the n
     text: `continue from .task/w.md${nl}Uncommitted from the previous chat, yours: made.ts. Check git diff and commit them as your own.`,
     goal: null,
     file: 'w.md',
+    from: 's1',
     own: ['made.ts'],
   })
+})
+
+test('the files a PowerShell call of this chat added are its own as those of a Bash call are', async ($, on) => {
+  const w = world()
+  engine(on, w)
+  await start($, w)
+  w.dirty = ' M other.ts'
+  w.tool = () => {
+    w.dirty = ' M other.ts\0?? made.ts'
+    return { result: {} }
+  }
+  await $.tool.call({ tool: 'PowerShell', command: 'Set-Content made.ts $text' } as any)
+  await $.turn.complete(turn)
+  expect((w.store['touched:s1'] as { paths: string[] }).paths).toEqual([':(top)made.ts'])
+  expect((slot(w, 'handover') as { own?: string[] }).own).toEqual(['made.ts'])
 })
 
 test('a git status cut around a Bash call and still cut at the turn end holds with its cause; the next good one frees the chat', async ($, on) => {
@@ -50,7 +66,7 @@ test('a git status cut around a Bash call and still cut at the turn end holds wi
   // one failed read does not lock the chat for good
   v.gitCut = undefined
   await $.turn.complete(turn)
-  expect(lastLog(v)).toEqual({ at: NOW, route: 'tab', msg: v.msg, threshold: 150_000 })
+  expect(lastLog(v)).toEqual({ at: NOW, route: 'tab', noClear: { why: 'noplan' }, msg: v.msg, threshold: 150_000 })
 })
 
 test('a failed git status before a Bash call is logged with its exit code', async ($, on) => {

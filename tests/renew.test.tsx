@@ -1,7 +1,7 @@
 // A renewal and [New chat]: the /clear, the new tab, the hand-over and what the next chat starts with.
 import { expect, test } from 'claude-code/testing'
 import { asChat, ASK, AUTO, autoHint, block, CHAT, cleared, clears, DAY, drain, engine, hasButton, label, LAST_SEED, logOf, mount, nl, NOW, OK, PLAN, planWorld, press, PROJECT, RUN, runWorld, said, SEED, sent, settle, slot, start, stop, turn, typedPrompt, utcDay, world, LEASE } from './world.ts'
-import { detaches } from '../src/running.ts'
+import { detaches, detachesPs } from '../src/running.ts'
 import type { World } from './world.ts'
 
 test('[New chat] with a live Goal line opens a bare tab and hands the goal over; a failed open leaves nothing', async ($, on) => {
@@ -551,6 +551,68 @@ test('New tab picked, or a clear that goes out, says nothing of a reason', async
     await drain()
     expect([renew, w.toasts]).toEqual([renew, []])
     expect([renew, (w.store['autoLog:s1'] as object[]).some(e => 'noClear' in e)]).toEqual([renew, false])
+  }
+})
+
+// measured on Windows PowerShell 5.1: a Start-Process outlives its call, one that is waited for does not, a Start-Job dies with the call
+const lf = String.fromCharCode(10)
+test('in PowerShell a Start-Process nobody waits for is a detached one', () => {
+  for (const command of [
+    'Start-Process node -ArgumentList server.js',
+    'start-process node server.js -WindowStyle Hidden',
+    'saps node server.js',
+    'start node server.js',
+    '$p = Start-Process node server.js -PassThru',
+    '$p = start node server.js -PassThru',
+    'Get-Date; Start-Process node server.js; Wait-Process -Id 4',
+    ['Start-Process a -Wait', 'Start-Process b'].join(lf),
+    'if ($x) { Start-Process a } else { Start-Process b -Wait }',
+    'Start-Process node server.js -Wait:$false',
+    'Start-Process node -ArgumentList "-Wait"',
+    'Start-Process node server.js # -Wait',
+    'cmd /c start node server.js',
+    ['$t = @"', "it's", '"@', 'Start-Process node'].join(lf),
+  ]) expect([command, detachesPs(command)]).toEqual([command, true])
+})
+test('in PowerShell a Start-Process that is waited for, a job, a call operator and words that are data leave nothing behind', () => {
+  for (const command of [
+    'Start-Process node server.js -Wait',
+    ['Start-Process node `', '  -ArgumentList build.js `', '  -Wait -NoNewWindow'].join(lf),
+    'Start-Process node build.js -PassThru | Wait-Process',
+    ['Start-Process node build.js -PassThru |', '  Wait-Process'].join(lf),
+    'Start-Job { node build.js } | Wait-Job | Receive-Job',
+    '& "C:/tools/x.exe" a',
+    "& node build.js; if ($?) { 'ok' }",
+    "Select-String 'Start-Process' src/*.ps1",
+    'git commit -m "it`"s; Start-Process x"',
+    "git commit -m 'it''s; Start-Process x'",
+    '# Start-Process node',
+    '<# Start-Process node #> Get-Date',
+    ["Set-Content a.ps1 @'", 'Start-Process node', "'@"].join(lf),
+    'npm start',
+    'npm run start; git log --start',
+    'Restart-Service x',
+  ]) expect([command, detachesPs(command)]).toEqual([command, false])
+})
+test('a long PowerShell command made to be slow is read in linear time', () => {
+  for (const part of ['"', "'", '@"' + lf, '<#', 'Start-Process a |', '| ' + lf, '`']) {
+    const t0 = Date.now()
+    detachesPs(part.repeat(200_000 / part.length))
+    expect([part, Date.now() - t0 < 1_000]).toEqual([part, true])
+  }
+})
+test('a Start-Process in PowerShell sends the renewal to a new tab and is named; a waited one clears', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  for (const [command, cleared] of [['Start-Process node server.js', 0], ['Start-Process node build.js -Wait', 1]] as const) {
+    Object.assign(w, planWorld())
+    await start($, w)
+    await $.tool.call({ tool: 'PowerShell', command } as any)
+    await drain()
+    await $.turn.complete(turn)
+    await drain()
+    expect([command, clears(w), w.opened.length]).toEqual([command, cleared, 1 - cleared])
+    expect(w.toasts).toEqual(cleared === 1 ? [] : ['taskpass: a new tab instead of a clear: a command run <1m ago may have left a process running'])
   }
 })
 

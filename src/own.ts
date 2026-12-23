@@ -36,7 +36,7 @@ export async function handedOver($: any, e: any, next: any, file: string): Promi
 }
 
 // the paths this chat changed, for Auto's clean-tree check: parallel chats keep the tree dirty, so the whole tree almost never
-// is clean. Edit and Write name theirs; a Bash call's are the status entries it added, read only while Auto is on, two git
+// is clean. Edit and Write name theirs; a Bash or PowerShell call's are the status entries it added, read only while Auto is on, two git
 // calls a command. Gaps: a file already dirty that a command changes again, and a background command's later writes. Past the
 // cap, or when a diff cannot be read, the whole tree is checked as before. In $.store for the same reason as the bond.
 export const MAX_TOUCHED = 200

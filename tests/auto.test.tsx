@@ -595,13 +595,13 @@ test('the stored log keeps the last 20 sane entries; the hover text of each kind
   expect(saneAutoLog([{ ...ok, route: 'clear', noClear: { why: 'cron' } }])).toEqual([{ ...ok, route: 'clear' }])
   // an unknown hold names why the chat's changes cannot be told apart
   expect(at({ hold: 'unknown', why: { cause: 'truncated', where: 'bash', chars: 65_536, ms: 40 } })).toBe(
-    "last renewal 3m ago: held: uncommitted files it cannot tell from other chats' (git status came back cut at 65536 characters, around a Bash call)",
+    "last renewal 3m ago: held: uncommitted files it cannot tell from other chats' (git status came back cut at 65536 characters, around a Bash or PowerShell call)",
   )
   expect(at({ hold: 'unknown', why: { cause: 'error', where: 'hold', ms: 5_012 } })).toBe(
     "last renewal 3m ago: held: uncommitted files it cannot tell from other chats' (git status failed after 5012 ms, at the turn end)",
   )
-  expect(at({ hold: 'unknown', why: { cause: 'exit', where: 'bash', exit: 128, ms: 3 } })).toContain('(git status exited 128, around a Bash call)')
-  expect(at({ hold: 'unknown', why: { cause: 'cap', where: 'bash', n: 201 } })).toContain('(more than 200 changed paths, around a Bash call)')
+  expect(at({ hold: 'unknown', why: { cause: 'exit', where: 'bash', exit: 128, ms: 3 } })).toContain('(git status exited 128, around a Bash or PowerShell call)')
+  expect(at({ hold: 'unknown', why: { cause: 'cap', where: 'bash', n: 201 } })).toContain('(more than 200 changed paths, around a Bash or PowerShell call)')
   // a why is kept only on an unknown hold and only with fixed words and bounded whole numbers
   const why = { cause: 'truncated', where: 'bash', chars: 10, ms: 1 }
   expect(saneAutoLog([{ ...ok, hold: 'unknown', why }])).toEqual([{ ...ok, hold: 'unknown', why }])

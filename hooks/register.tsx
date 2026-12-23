@@ -73,10 +73,10 @@ import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, 
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
 import { boundFile, homeDir, measure, setHome } from '../src/place.ts'
 import { patchFont } from '../src/platform.ts'
-import { detaches, NOTE_ID, MAX_RUNNING, setRunning, taskRow, trackRun } from '../src/running.ts'
+import { detaches, detachesPs, NOTE_ID, MAX_RUNNING, setRunning, taskRow, trackRun } from '../src/running.ts'
 import { loadSettings } from '../src/settings.ts'
 import { owe, turnSound } from '../src/sound.ts'
-import { AUTO_DEFAULTS, DEFAULTS, detachedKey, MAX_GOAL_ARGS, takeCarry } from '../src/store.ts'
+import { AUTO_DEFAULTS, DEFAULTS, markDetached, MAX_GOAL_ARGS, takeCarry } from '../src/store.ts'
 import { drawPlans } from '../src/plans-pane.tsx'
 import { drawContext, drawHelp, drawRow, drawSound, drawTasks } from '../src/ui.tsx'
 
@@ -284,11 +284,14 @@ export const register: Register = (on, options) => {
   // the block this chat writes is its own: a handoff-write call binds to that file. While Auto is on, the status entries the
   // command added are this chat's paths
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    if (detaches(e.command ?? '')) await $.store.set(detachedKey(await $.session.id()), { at: await $.clock.now().catch(() => 0) }).catch(() => {})
+    if (detaches(e.command ?? '')) await markDetached($)
     const written = e.agentId === undefined ? HANDOFF_WRITE.exec(e.command ?? '')?.[1] : undefined
     return written !== undefined ? handedOver($, e, next, written) : bindShell($, e, e2 => bashTouched($, e2, next))
   })
-  on('tool.call', { tool: 'PowerShell' }, ($, e, next) => bindShell($, e, next))
+  on('tool.call', { tool: 'PowerShell' }, async ($, e, next) => {
+    if (detachesPs(e.command ?? '')) await markDetached($)
+    return bindShell($, e, e2 => bashTouched($, e2, next))
+  })
 
   // a /rename that is not taskpass's, a person's above all (typed, or with no name so the engine makes one): taskpass never
   // writes over it. taskpass's own rename is let through (the test host runs it past this hook)
