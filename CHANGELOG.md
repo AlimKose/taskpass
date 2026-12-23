@@ -61,8 +61,9 @@ All notable changes to this project are listed here. The format follows
   is given twice there. The folder is read by a program of its own that is stopped after 10 s; without an answer the chat's title
   carries the file name alone and the next chat asks again.
 - After a press of Auto while a turn was ending, the row could show Auto off while it was on, and the next press then turned it off.
-- With **Clear** picked, a chat that ran commands side by side and joined them with a bare `wait` no longer opens a new tab at its renewal:
-  such jobs are over with the command. `wait` with operands, `nohup`, `setsid` and `disown` still open one.
+- With **Clear** picked, a chat that ran commands side by side and waited for them no longer opens a new tab at its renewal:
+  such jobs are over with the command. That holds for a bare `wait`, also under `set -e` when no other command ran in between, and for
+  `wait $p` with the pid each job left in `p=$!`. A job nobody waits for, `nohup`, `setsid` and `disown` still open one.
 - A chat that wrote its plan file with a shell command or a script was not bound to it: no Tasks, no Auto, and its handoff was not saved.
   Now it is, when its command names the file and only that plan changed.
 - With several subagents at work, each one that reported back played the turn-end sound and raised the ring. Now only the last one does, or

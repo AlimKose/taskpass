@@ -211,8 +211,8 @@ Reports from other platforms are welcome: [open an issue](https://github.com/Ali
   so it can be cached.
 - A new chat gets at most 9,000 characters of handoff and plan text from the hook.
 - Whether taskpass saves tokens overall has not been measured, so this page makes no such claim.
-- A process a command detaches (`&`, `nohup`) is not counted as running. After one, Auto opens a new tab instead of clearing. Jobs a
-  bare `wait` joins in the same shell are over with the command and do not count as detached.
+- A process a command detaches (`&`, `nohup`) is not counted as running. After one, Auto opens a new tab instead of clearing. Jobs the
+  same shell waits for (`wait`, or `a & p=$!; wait $p`) are over with the command and do not count as detached.
 - A handoff is as good as the line Claude writes. Read it before you rely on it.
 - A plan file is at most 2 MB. Names use letters, digits, `.`, `_` and `-`.
 

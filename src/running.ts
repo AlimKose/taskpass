@@ -15,15 +15,16 @@ const crons: Atom<number> = atom({ plugin: 'taskpass', key: 'crons' } as const, 
 // command ended by a lone & runs in the background; && and the redirections >& &> <& |& are not that. "Here Documents": the
 // body up to the delimiter line is input.
 const DETACHED = /\b(?:nohup|setsid|disown|start-process)\b/i
-// what decides whether an & job outlives its command: the operators, a bare wait, the end of a compound (piped on, it ran in a
-// subshell of its own), and a word that can end the shell before the wait. wait and exit count only where a command starts:
-// after && or || a wait may not run. A wait with operands (a pid, -n) is not taken for a join
+// what decides whether an & job outlives its command: the operators, a wait, the end of a compound (piped on, it ran in a
+// subshell of its own), the start of a loop body, and a word that can end the shell before the wait. wait and exit count only
+// where a command starts: after && or || a wait may not run
 const JOB = new RegExp(
   [
     /&&|\|\|?|[();\n]/,
     /(?<![&<>|])&(?![&>])/,
-    /\bwait\b(?<=(?:^|[;\n(]|(?<!&)&|\s\{)\s*wait)(?=[ \t\r]*(?:$|[;\n)]|&&|\|\|))/,
+    /\bwait\b(?<=(?:^|[;\n(]|(?<!&)&|\s\{)\s*wait)/,
     /\b(?:done|fi|esac)\b|(?<=\s)\}/,
+    /\bdo\b(?<=[;\n]\s*do)/,
     /\b(?:exit|exec|return)\b(?<=(?:^|[;&|\n({]|\b(?:then|do|else))\s*\w+)/,
     /\bset[ \t]+-[a-z]*e/,
   ]
@@ -31,6 +32,12 @@ const JOB = new RegExp(
     .join('|'),
   'g',
 )
+// after wait: nothing, or pids kept in variables, then only redirections; anything else (-n, %1, a number) is not taken for a join
+const WAITED = /((?:[ \t]+\$(?:\w+|\{\w+\}|!))*)(?:[ \t]+\d?>(?:&\d|[ \t]*[^\s;&|()<>]+))*[ \t\r]*(?=$|[;\n)]|&&|\|\|)/y
+// "job & name=$!": the pid of the job just started
+const NAMED = /\s*(\w+)=\$!(?!\w)/y
+// where a word of shell grammar stands, and not an argument: "echo done"
+const AT_COMMAND = /(?:^|[;&|\n({}]|\b(?:do|then|else|done|fi|esac))\s*$/
 // {0..MAX_SHELL_CHARS} characters are scanned, a longer command is cut there: taskpass only asks clear or tab, never runs it
 const MAX_SHELL_CHARS = 200_000
 // the command as bash parses its words, with every part that is data blanked to one space; linear, one pass
@@ -70,8 +77,11 @@ export function shellLevel(command: string): string {
       out += ' '
       i += 2
     } else if (c === "'" || c === '"' || c === '`') {
-      out += ' '
-      i = quoted(i)
+      // "$pid" alone in its quotes is the variable: wait "$p" waits for one job, not for all
+      const end = quoted(i)
+      const name = c === '"' && end - i <= 100 ? /^"(\$(?:\w+|\{\w+\}|!))"$/.exec(s.slice(i, end))?.[1] : undefined
+      out += name ?? ' '
+      i = end
     } else if (c === '$' && s[i + 1] === '(') {
       out += ' '
       i = sub(i + 1)
@@ -119,32 +129,84 @@ export function shellLevel(command: string): string {
   return out
 }
 // true when the command leaves a process behind. bash(1) and POSIX "wait": with no operands it returns once every child of that
-// shell has ended, so "( a ) & ( b ) & wait" leaves nothing. Each ( ) is a shell of its own: a wait joins only its own shell's jobs
+// shell has ended, with a pid once that child has, so "( a ) & ( b ) & wait" and "a & p=$!; wait $p" leave nothing. Each ( ) is a
+// shell of its own: a wait joins only its own shell's jobs
+type Job = { name: string | null }
+type Shell = { jobs: Job[]; latest: Job | null; loops: number[]; risk: boolean; part: boolean }
 export function detaches(command: string): boolean {
   const s = shellLevel(command)
   if (DETACHED.test(s)) return true
-  // one entry per open subshell: does it have a job no wait has joined yet
-  const jobs = [false]
+  // one entry per open subshell: the jobs no wait has joined yet, and where the open loops started among them. risk = a command
+  // that can fail ran beside an open job; part = the list being read has such a command, an & at its end sends it all back
+  const shell = (): Shell => ({ jobs: [], latest: null, loops: [], risk: false, part: false })
+  const shells = [shell()]
   let compound = false
   // under set -e a failed command ends the shell before its wait
   let errexit = false
-  for (const [t] of s.matchAll(JOB)) {
-    const last = jobs.length - 1
-    if (t === 'done' || t === 'fi' || t === 'esac' || t === '}') compound = true
-    else if (t === '|') {
-      if (compound && jobs[last]) return true
+  let from = 0
+  // the token before was the end of a ( ) or of a compound: a command with no word of its own left
+  let closed = false
+  JOB.lastIndex = 0
+  for (let m = JOB.exec(s); m !== null; m = JOB.exec(s)) {
+    const t = m[0]
+    const me = shells[shells.length - 1]!
+    const text = s.slice(from, m.index).trim()
+    if (closed || (text !== '' && !/^\w+=\$!$/.test(text))) me.part = true
+    from = JOB.lastIndex
+    closed = false
+    if (t === 'do') {
+      me.loops.push(me.jobs.length)
+      me.part = true
+    } else if (t === 'done' || t === 'fi' || t === 'esac' || t === '}') {
+      compound = true
+      closed = true
+      // the jobs of a loop body share one name: a pid joins only the last
+      if (t === 'done' && AT_COMMAND.test(s.slice(Math.max(0, m.index - 20), m.index))) for (const job of me.jobs.slice(me.loops.pop() ?? me.jobs.length)) job.name = null
+    } else if (t === '|') {
+      if (compound && me.jobs.length > 0) return true
     } else {
       compound = false
-      if (t === '(') jobs.push(false)
-      else if (t === '&') jobs[last] = true
-      else if (t === 'wait') jobs[last] = jobs[last] === true && errexit
-      else if (t.startsWith('set')) errexit = true
-      else if (t === '&&' || t === '||' || t === ';' || t === '\n') continue
-      else if (jobs[last]) return true
-      else if (t === ')' && last > 0) jobs.pop()
+      if (t === '(') {
+        // what stands before the ( belongs to the list outside
+        shells.push(shell())
+      } else if (t === '&') {
+        NAMED.lastIndex = from
+        const name = NAMED.exec(s)
+        // a name used again is the new job's
+        if (name !== null) for (const job of me.jobs) if (job.name === name[1]) job.name = null
+        me.latest = { name: name?.[1] ?? '!' }
+        me.jobs.push(me.latest)
+        me.part = false
+      } else if (t === 'wait') {
+        WAITED.lastIndex = from
+        const w = WAITED.exec(s)
+        if (w === null || (errexit && me.risk)) {
+          me.part = true
+          continue
+        }
+        from = JOB.lastIndex = WAITED.lastIndex
+        const pids = (w[1] ?? '').match(/\w+|!/g)
+        if (pids === null) me.jobs = []
+        else {
+          const joined = (job: Job) => job.name !== null && (job === me.latest && pids.includes('!') || (job.name !== '!' && pids.includes(job.name)))
+          me.jobs = me.jobs.filter(job => !joined(job))
+          // it returns that job's own status
+          me.part = true
+        }
+        if (me.jobs.length === 0) me.risk = false
+      } else if (t.startsWith('set')) errexit = true
+      else if (t === '&&' || t === '||') continue
+      else if (t === ';' || t === '\n') {
+        if (me.part && me.jobs.length > 0) me.risk = true
+        me.part = false
+      } else if (me.jobs.length > 0) return true
+      else if (t === ')' && shells.length > 1) {
+        shells.pop()
+        closed = true
+      }
     }
   }
-  return jobs.includes(true)
+  return shells.some(x => x.jobs.length > 0)
 }
 // the tools that run long; a Read or an Edit would only flicker in the list
 const RUN_TOOLS = new Set(['Agent', 'Bash', 'Monitor', 'PowerShell', 'Workflow'])

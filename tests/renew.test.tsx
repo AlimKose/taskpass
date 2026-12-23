@@ -432,6 +432,8 @@ test('a job that no bare wait of its own shell surely joins is still a detached 
     'node a.js & p=$!; node server.js & p=$!; wait $p',
     'for f in a b; do node $f & p=$!; done; wait $p',
     'node server.js & wait $p',
+    'node server.js & p=$!; node b.js & q=$!; wait $q; wait $!',
+    'for f in a b; do node $f & done; wait $!',
     'node a.js & p=$!; node server.js & wait "$p"',
     'node a.js & p=$!; wait $p | cat',
     'node a.js & p=$!; test -f x && wait $p',
