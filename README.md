@@ -118,7 +118,9 @@ Auto works through the `- [ ]` steps of the bound plan, in the order of the file
 `## Findings`. It is off until you click it, for each plan file.
 
 When you turn it on in a chat that has already answered, Claude first compares the plan file with what you agreed in the
-chat and corrects the file. The first step goes out after that.
+chat. It also checks the plan itself: whether each open step still fits the code, stands in the right order and has a check that
+can fail, and whether a step that needs you is on hold. It corrects the file, tells you what it changed and asks what only you can
+decide. The first step goes out after that.
 
 In a chat bound to no plan file, the click takes the plan Claude's last handoff line named, or the one its last answer names if that
 file changed during this chat. When there is none, it asks Claude to write one. **Auto then starts by itself** once Claude's turn ended

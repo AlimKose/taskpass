@@ -44,6 +44,8 @@ All notable changes to this project are listed here. The format follows
 - A `➡️ Next step:` line is read like `➡️ Next:`.
 - The number on the Auto button limits both the new chats of a day and the steps sent with no prompt of yours. The steps had a limit of 20
   of their own that no button showed. The number is 20 by default, 5 before; one you picked stays. The hover row counts the steps.
+- The plan check after a press of Auto also looks at the plan itself: does each open step still fit the code, stand in the right order
+  and have a check that can fail, and is a step that needs you on hold. Before, it only compared the file with the chat.
 - After a renewal with **New tab**, the Auto button of the chat left behind says **Auto: next chat**. It kept showing the switch as it was
   when the next chat opened, also after that chat had turned Auto off.
 
