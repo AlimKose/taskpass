@@ -34,6 +34,26 @@ test('a press of Auto in a chat that has answered sends the check once and no st
   expect(sent(w)).toEqual(['continue from .task/w.md: 1b. left out of the file'])
 })
 
+test('the check asks for more than the form: the plan itself is checked against the code, and the chat is told a long run follows', async ($, on) => {
+  const w = talked()
+  engine(on, w)
+  await start($, w)
+  await answer($)
+  await press($, 'oto')
+  const text = checks(w)[0] ?? ''
+  for (const part of [
+    'Then check the plan itself, by reading only',
+    'still fits the code and git as they are now',
+    'needs no step below it',
+    'a check that can fail',
+    'the person, an approval or a secret',
+    'Look at a closed box again only where an open step builds on it',
+    'one after another, perhaps with nobody there to ask',
+    'Change only .task/w.md and start no step',
+  ])
+    expect(text).toContain(part)
+})
+
 test('a check that changes nothing does not stop the run as idle or stuck; an empty step after it still does', async ($, on) => {
   const w = talked()
   engine(on, w)
