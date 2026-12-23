@@ -640,19 +640,21 @@ test('[New chat] hands over a step that only reads such a document', async ($, o
   await ui.unmount()
 })
 
-test('a dropped clear of another file still ends this turn: nothing is sent beside the drop', async ($, on) => {
+test('a clear of another plan nobody took is told by name and does not hold this chat\'s own run', async ($, on) => {
   const w = runWorld()
-  w.store.handover = { cwd: 'C:/repo', at: w.now - 6 * 60_000, text: 'x', goal: null, file: 'x.md', via: 'clear', from: 'gone' }
+  const other = { on: true, max: 20, day: '', used: 0, lastAt: 0 }
+  w.store['autoChat:d:/shop#x.md'] = other
+  w.store.handover = { cwd: 'D:/shop', at: w.now - 6 * 60_000, text: 'x', goal: null, file: 'x.md', via: 'clear', from: 'gone' }
   engine(on, w)
   await start($, w)
   await $.turn.complete(turn)
   await drain()
   expect(slot(w, 'handover')).toBeNull()
-  expect(w.toasts).toEqual(['taskpass: the cleared chat did not take the hand-over, Auto chat is off'])
-  expect(sent(w)).toEqual([])
-  await $.turn.complete(turn)
-  await drain()
+  expect(w.toasts).toEqual(['taskpass: a cleared chat in shop did not take the hand-over. Type in it: continue from .task/x.md'])
   expect(sent(w)).toEqual([SEED])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(w.store['autoChat:d:/shop#x.md']).toEqual(other)
+  expect((w.store['autoLog:gone'] as { error?: string }[]).map(x => x.error)).toEqual(['untaken'])
 })
 
 // VS Code 1.150.0 URLHandlerRouter matches new RegExp('window:' + id) unanchored: windowId=1 also opens in window 16
