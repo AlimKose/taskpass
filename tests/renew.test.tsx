@@ -393,6 +393,23 @@ const DETACH_CASES = [
   ['(node a.js & node b.js & wait); git status', false],
   ['node a.js & wait && git status', false],
 ] as const
+test('a job its own shell waits for, by its pid or under set -e with nothing between, is over with the command', () => {
+  for (const command of [
+    // the two shapes seen live 2026-12-23: Clear was picked and a new tab opened
+    ['( cd $W && time npx tsc --noEmit ) >"$L/tsc1" 2>&1 & a=$!', '( cd $W && npx tsc -p t.json ) >"$L/tsc2" 2>&1 & b=$!', 'pnpm exec eslint "app/(protected)/billing" >"$L/lint" 2>&1 & c=$!', 'pnpm exec vitest run >"$L/test" 2>&1', 'wait $a; echo tsc1 $?; wait $b; echo tsc2 $?; wait $c; echo lint $?'].join(nl),
+    ['set -e', 'W=apps/web', '(pnpm -C $W exec vitest run 2>&1 | grep -E "FAIL|Tests " > /tmp/t1.txt || true) &', '(pnpm -C $W exec tsc --noEmit 2>&1 | grep error > /tmp/t3.txt || true) &', 'wait; cat /tmp/t1.txt /tmp/t3.txt'].join(nl),
+    'node a.js & p=$!; node b.js & q=$!; wait $p $q',
+    'node a.js & p=$!; wait "$p"',
+    'node a.js & p=$!; wait ${p} 2>/dev/null || echo failed',
+    'node a.js & wait $!',
+    ['node a.js &', 'P=$!', 'for i in 1 2; do sleep 1; done', 'wait $P', 'echo done'].join(nl),
+    '(node a.js & p=$!; wait $p); git status',
+    'for f in a b; do node $f & p=$!; wait $p; done',
+    'set -e; node a.js & p=$!; node b.js & q=$!; wait $p $q',
+    'set -euo pipefail; node a.js | tail -3 & node b.js && node c.js & wait 2>/dev/null',
+    'set -e; node a.js & wait; npm test',
+  ]) expect([command, detaches(command)]).toEqual([command, false])
+})
 test('a job that no bare wait of its own shell surely joins is still a detached one', () => {
   for (const command of [
     'node a.js & wait; node server.js &',
@@ -411,6 +428,22 @@ test('a job that no bare wait of its own shell surely joins is still a detached 
     'nohup node server.js & wait',
     'setsid node server.js & wait',
     'set -e; node server.js & false; wait',
+    // a pid names one job, the last one started under that name; a loop starts many under one name
+    'node a.js & p=$!; node server.js & p=$!; wait $p',
+    'for f in a b; do node $f & p=$!; done; wait $p',
+    'node server.js & wait $p',
+    'node a.js & p=$!; node server.js & wait "$p"',
+    'node a.js & p=$!; wait $p | cat',
+    'node a.js & p=$!; test -f x && wait $p',
+    'node a.js & p=$!; kill $p',
+    'node a.js & p=$!; wait -n $p',
+    '(node a.js & p=$!); wait $p',
+    // under set -e a failed command ends the shell before the wait, and so does a failed wait
+    'set -e; node a.js & p=$!; node server.js & q=$!; wait $p; wait $q',
+    'set -e; node server.js & npm test; wait',
+    'set -e; node server.js & (npm test); wait',
+    'set -e; node server.js & x=$(false); wait',
+    'set -e; node server.js & test -f x | cat; wait',
   ]) expect([command, detaches(command)]).toEqual([command, true])
 })
 DETACH_CASES.forEach(([command, detached], i) => {
