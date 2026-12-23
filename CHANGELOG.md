@@ -30,7 +30,8 @@ All notable changes to this project are listed here. The format follows
 - A new tab that never took its hand-over went unnoticed when the chat that sent it was closed or VS Code was reloaded in those five
   minutes. The next chat that ends a turn or starts now says so, with the line to type.
 - Auto stood still when the answer's Next named its step with no comma or colon after the number and carried prod only in a name, as in
-  "14b through the prod-ops agent". The step goes out in the words of the plan's box. A bare prod or a deploy still waits.
+  "14b through the prod-ops agent". The same for a step with no number, known by its title or a code name. The step goes
+  out in the words of the plan's box. A bare prod or a deploy still waits.
 - Files a chat changes with the PowerShell tool are its own now, as those of a Bash call are: a renewal names them to the next chat.
   A `Start-Process` nobody waits for counts as a detached process there, so Auto opens a new tab instead of clearing.
 - taskpass's store kept three records of every chat for good, and each read of the store takes longer with its size. Those of a chat that

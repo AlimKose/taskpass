@@ -1063,6 +1063,24 @@ test('prod only in the name of a folder or a role: the same step goes in the wor
   ])
     expect([next, await go(next)]).toEqual([next, []])
   expect(await go('14a: node tools/prod-pending/index.mjs --status', '14a. Ship it to prod')).toEqual([])
+  // a box with no number is the same step by its title or by a code name both carry
+  const po = 'Order list: `readCurrencyRows` reads every line of the account per open. Newest currency per order in SQL.'
+  for (const next of [
+    'finding order list, newest currency per order in SQL: grep -n "readCurrencyRows" lib/orders.ts ; needs a migration (skill db, ~/docs/parallel-migrations.md, a prod-pending item in the same commit)',
+    'order list, then node tools/prod-pending/index.mjs --check',
+    'newest currency in SQL, grep -n readCurrencyRows lib/orders.ts, note it in tools/prod-pending/list.json',
+  ])
+    expect([next, await go(next, po)]).toEqual([next, [`continue from .task/w.md: ${po}`]])
+  for (const next of [
+    'the images, node tools/prod-pending/index.mjs --status',
+    'order lists of prod-db',
+    'order list: run the migration on prod-db',
+    'order list: needs a migration on prod-db',
+    'order list: restart prod-db',
+    'order list: run docs/deploy-steps.md with tools/prod-pending/index.mjs',
+    'order list on prod, readCurrencyRows',
+  ])
+    expect([next, await go(next, po)]).toEqual([next, []])
 })
 
 test('a prod word outside the document name, a script, a remote path or a document to carry out still waits', async ($, on) => {

@@ -11,7 +11,7 @@ import { boundFile, homeDir, inOrder } from './place.ts'
 import { headOf } from './plan.ts'
 import { openChat } from './platform.ts'
 import { dropCarry, dropHandover, putHandover, sendCarry } from './store.ts'
-import { NL, SAFE_FILE } from './text.ts'
+import { NL, plain, SAFE_FILE } from './text.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
 const ringing: Atom<boolean> = atom({ plugin: 'taskpass', key: 'ringing' } as const, false)
@@ -54,8 +54,22 @@ export const namesProd = (step: string, file: string | null): boolean => {
 const IN_NAME = /(?<![\w-])prod(?:uction)?(?=[-_][a-z])/gi
 // with one of these in the Next the name may well be the target
 const ACTS = /\b(?:deploy|ship|releas|launch|publish|migrat|roll|cut|restart|reload|stop|start|push|apply|restore|drop|delet|truncat|updat|insert|ssh|scp|rsync|psql|docker|kubectl|systemctl|curl)|--?(?:env|environment|target|host|stage|context|profile|project)\b/i
+// a migration that is to be written is no act; one that runs on something is
+const TO_WRITE = /\b(?:needs?|write|add|draft)\s+(?:a|the)\s+(?:new\s+)?migration\b(?!\s+(?:on|to|in|against|for)\b)/gi
 // what follows a step's number when it is a longer number or a span: "14ab", "14a.2", "14a-14c", "14a/14b"
 const OTHER_ID = /^(?:[\p{L}\p{N}_/-]|\.\d)/u
+// a box with no number is the step a Next names by the box's title (what stands before its colon, {2..} words) at its start, or by
+// a code name both carry: `readRows`, `read_rows`, {8..} characters. A path says little: many steps run one tool
+const CODE_NAME = /`([A-Za-z_$][\w$]{7,})`/g
+const NEXT_LEAD = /^(?:the\s+)?(?:(?:open|next|first)\s+)?(?:finding|step)?[\s:,]*/i
+function sameWork(next: string, box: string): boolean {
+  const title = /^([^:]{8,80}):\s/.exec(plain(box))?.[1]?.toLowerCase().trim()
+  const said = plain(next).toLowerCase()
+  if (title !== undefined && title.includes(' '))
+    for (const t of [said, said.replace(NEXT_LEAD, '')]) if (t.startsWith(title) && !/^[\p{L}\p{N}_-]/u.test(t.slice(title.length))) return true
+  const words = new Set(next.match(/[\w$]+/g) ?? [])
+  return [...box.matchAll(CODE_NAME)].some(m => /[a-z][A-Z]|[a-z]_[a-z]/.test(m[1]!) && words.has(m[1]!))
+}
 // the step that goes out: the answer's own Next (said) in the plan's order, else the plan's. A Next that is held for prod in a name alone goes in
 // the words of the plan's box, when that is the same step and names no prod: the run stood still on a local tool in
 // tools/prod-pending (2026-12-23). A bare prod, an act or another step still waits
@@ -63,8 +77,8 @@ export async function stepOut($: any, file: string | null, said: string | null, 
   const next = await inOrder($, file, said, box)
   if (next === null || box === null || next === box || !namesProd(next, file) || namesProd(box, file)) return next
   const id = headOf(box).ids[0]
-  const same = id !== undefined && next.startsWith(id) && !OTHER_ID.test(next.slice(id.length))
-  return same && !ACTS.test(next) && !namesProd(next.replace(IN_NAME, ' '), file) ? box : next
+  const same = id !== undefined ? next.startsWith(id) && !OTHER_ID.test(next.slice(id.length)) : sameWork(next, box)
+  return same && !ACTS.test(next.replace(TO_WRITE, ' ').replace(DOC, (doc: string) => (RUN_PROD.test(doc) ? doc : ' '))) && !namesProd(next.replace(IN_NAME, ' '), file) ? box : next
 }
 // every goal taskpass sets ends by itself: https://code.claude.com/docs/en/goal
 const GOAL_TURNS = 20
