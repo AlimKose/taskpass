@@ -9,7 +9,7 @@ import { CHECK_PCT, CHECK_TEXT, planFault } from './check.ts'
 import { countUse, num, showContext, USE_DAYS } from './context.ts'
 import { HANDOFF_TEXT } from './handoff.ts'
 import { BADGE_H, checkMark, HELP_BLUE, LOGO, LOGO_H, LOGO_W, RING, RING_H, RING_W, runBadge, tasksAlarm } from './icons.ts'
-import { autoLastText, holdText, RUN_WHY } from './log.ts'
+import { autoLastText, holdText, stopText } from './log.ts'
 import { openPlans } from './plans-pane.tsx'
 import { plansLabel } from './plans.ts'
 import { notWindows } from './platform.ts'
@@ -32,6 +32,7 @@ const ticked: Atom<number> = atom({ plugin: 'taskpass', key: 'ticked' } as const
 const asks: Atom<string[]> = atom({ plugin: 'taskpass', key: 'asks' } as const, [])
 const asked: Atom<boolean> = atom({ plugin: 'taskpass', key: 'asked' } as const, false)
 const holding: Atom<Hold | null> = atom({ plugin: 'taskpass', key: 'holding' } as const, null)
+const movedOn: Atom<boolean> = atom({ plugin: 'taskpass', key: 'movedOn' } as const, false)
 const check: Atom<Check | null> = atom({ plugin: 'taskpass', key: 'check' } as const, null)
 const driver: Atom<string | null> = atom({ plugin: 'taskpass', key: 'driver' } as const, null)
 const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
@@ -40,6 +41,7 @@ const plans: Atom<PlansView | null> = atom({ plugin: 'taskpass', key: 'plans' } 
 const folds: Atom<Folds | null> = atom({ plugin: 'taskpass', key: 'folds' } as const, null)
 const ctxView: Atom<CtxView | null> = atom({ plugin: 'taskpass', key: 'context' } as const, null)
 
+const MOVED_TOAST = 'taskpass: this plan went on in the next chat, switch Auto there. A prompt sent here brings this button back.'
 export const SOUND_PANE = 'sound'
 // one On: a value stored as Always or Over before reads as it. A press stores 'over', the word a chat on an older version reads
 // and draws closest; a new word would be out of bounds there and take the person's threshold and renew choice with it
@@ -59,8 +61,8 @@ const HELP = [
   { id: 'handoff', name: 'Save handoff', text: 'Click to ask this chat to write its handoff block now. Shows in place of h past the threshold, while the newest block is older than the last commit or there is none.' },
   { id: 'mode', name: 'On / Off', text: "This chat's mode; a click changes no other chat. Off, the default after an install: taskpass says and starts nothing, no plan rule, no notes, no buttons, no Auto; it still keeps the chat's record, its plan file, title and saved handoff. On, the first thing to press: Claude writes work of more than one step as a plan file, and the buttons are here." },
   { id: 'step', name: '300k', text: "This chat's threshold in conversation tokens. Click to change it, 50k to 400k. A new chat in this folder starts from the last value clicked here; a chat Auto or a button hands over to keeps this one." },
-  { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its plan file. After each answer under the threshold the next open "- [ ]" step is sent, in the order of the file, then the open findings; past it the chat renews as the New tab / Clear button says and goes on with that step; it stops at the last step, once Claude was asked for defects it had not written down, after 3 turns with no step closed or 20 steps with no prompt of yours. A file with no boxes only opens a new chat at the threshold. It renews only when the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Pressed on, the chat first compares its plan file with what you agreed, and the text shows it: red, yellow while Claude works on the plan, three green flashes once taskpass reads it as a plan, then the steps go. What holds a run shows here, with one toast. Grey with no count: this chat is bound to no plan file; a press takes the plan its last handoff line named, or asks for one, and starts once it is ready.' },
-  { id: 'max', name: '+', text: 'Click to change how many Auto chats this plan file may open per day.' },
+  { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its plan file. After each answer under the threshold the next open "- [ ]" step is sent, in the order of the file, then the open findings; past it the chat renews as the New tab / Clear button says and goes on with that step; it stops at the last step, once Claude was asked for defects it had not written down, after 3 turns with no step closed, or at the number you picked: that many steps with no prompt of yours, or that many new chats in a day. A file with no boxes only opens a new chat at the threshold. It renews only when the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Pressed on, the chat first compares its plan file with what you agreed, and the text shows it: red, yellow while Claude works on the plan, three green flashes once taskpass reads it as a plan, then the steps go. What holds a run shows here, with one toast. Grey with no count: this chat is bound to no plan file; a press takes the plan its last handoff line named, or asks for one, and starts once it is ready.' },
+  { id: 'max', name: '+', text: 'Click to pick the limit of this plan, 5 to 50. It counts two things: the steps Auto sends with no prompt of yours between them, and the new chats it opens in a day. The button shows the chats of today; a prompt of yours starts the steps over.' },
   { id: 'renew', name: 'New tab / Clear', text: "How Auto renews this chat past the threshold. New tab, the default: a new chat goes on with the next step and this one stays open to review. Clear: this chat clears itself and goes on, or opens a new tab when a scheduled or detached job could outlive the clear. Like the threshold, a click sets this chat and the next chats in this folder." },
   { id: 'accept', name: '☐ Accept', text: "Tick to let Auto take Claude's suggestion when every question of an answer is tagged [reversible]: taskpass says so in its next prompt, Claude writes it into the plan as a decision and the run goes on (past the threshold in a fresh chat). Off by default, per plan file. Never on a question under the sign for you alone (❓), one tagged prod, outward, money, secret, delete or person, one with no tag, or one that names prod." },
   { id: 'goal', name: 'Goal', text: 'Puts /goal in the prompt box to finish and send; an open task does the same with its text. Blue: a goal runs, click to clear it.' },
@@ -156,9 +158,10 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
   const drv = hold === 'driver' ? await read($, driver) : null
   const autoNow = [
     st !== null && total > 0 ? `Step ${Math.min(st.done + 1, total)}/${total}${st.held ? `, ${st.held} on hold` : ''}` : null,
-    total > 0 && r.run?.why ? `stopped: ${RUN_WHY[r.run.why]}` : null,
+    total > 0 && r.run?.why ? `stopped: ${stopText(r.run, r.run.why)}` : null,
     a.on && hold !== null ? (hold === 'driver' && drv !== null ? `${holdText(hold, st)} (driver: ${drv})` : holdText(hold, st)) : null,
     a.on && busy > 0 ? `waiting: ${busy} running` : null,
+    a.on && r.run !== null && !r.run.why && r.run.sent > 0 ? `${r.run.sent} of ${a.max} steps sent with no prompt of yours` : null,
     autoLastText(await read($, autoLast), r.at),
   ].filter(x => x !== null)
   const autoHelp = HELP.find(item => item.id === 'oto')!.text
@@ -166,8 +169,9 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
   const c: Check | null = auto ? await read($, check) : null
   const mark = c !== null && Svg !== null ? checkMark(c.step === 'fault' ? null : CHECK_PCT[c.step]) : null
   // on only with a file: the switch belongs to it. While the plan is checked no step goes, so the box is not lit yet
-  const autoLit = bound && a.on && (c === null || c.step === 'done')
-  const pressAuto = () => void (bound ? toggleAuto($, !e.props.isWorking) : pressFree($, !e.props.isWorking, c !== null).then(ok => (ok ? undefined : $.ui.toast(NO_FILE_TOAST)))).catch(() => {})
+  const moved = bound && (await read($, movedOn))
+  const autoLit = bound && !moved && a.on && (c === null || c.step === 'done')
+  const pressAuto = () => void (moved ? Promise.resolve($.ui.toast(MOVED_TOAST)) : bound ? toggleAuto($, !e.props.isWorking) : pressFree($, !e.props.isWorking, c !== null).then(ok => (ok ? undefined : $.ui.toast(NO_FILE_TOAST)))).catch(() => {})
   // Tasks is there with no press of Auto, and red where Auto cannot read the plan
   const fault = bound ? planFault(st, c?.step === 'fault') : null
   const tasksText = tasksBadge(r.tasks, bound ? st : null, gone !== null && r.tasks !== null && gone.file === r.tasks.file ? gone.n : 0)
@@ -178,7 +182,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
   const framed = (color: string) => (vscode ? { ...line, borderStyle: 'round', borderColor: color, paddingX: FRAME_PAD } : line)
   const bar = () => <Text dimColor>{`${GAP}│${GAP}`}</Text>
   const tasksHint = fault !== null ? `Red: ${holdText(fault, st)}. Press Auto and Claude puts the plan in order. ` : ''
-  const autoHint = c !== null ? `Plan check: ${CHECK_TEXT[c.step]}. × turns Auto off. ${autoHelp}` : bound && autoNow.length > 0 ? `${autoNow.join(' · ')}. ${autoHelp}` : autoHelp
+  const autoHint = moved ? `This plan went on in the next chat; its switch is there. ${autoHelp}` : c !== null ? `Plan check: ${CHECK_TEXT[c.step]}. × turns Auto off. ${autoHelp}` : bound && autoNow.length > 0 ? `${autoNow.join(' · ')}. ${autoHelp}` : autoHelp
   return (
     <Box flexDirection="column">
       {HELP.map(item => (
@@ -248,6 +252,10 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
                     ×
                   </Button>
                 </Box>
+              ) : moved ? (
+                <Button key="oto" variant="secondary" dimColor onPress={pressAuto}>
+                  Auto: next chat
+                </Button>
               ) : bound ? (
                 <Button key="oto" variant={a.on ? 'primary' : 'secondary'} dimColor={!a.on} onPress={pressAuto}>
                   {`Auto ${a.day === utcDay(r.at) ? a.used : 0}/${a.max}`}
@@ -258,7 +266,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
                 </Button>
               ),
             )}
-            {bound
+            {bound && !moved
               ? tip(
                   'max',
                   <Button
@@ -277,8 +285,8 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
                 {RENEW_LABEL[s.renew]}
               </Button>,
             )}
-            {bound ? bar() : null}
-            {bound
+            {bound && !moved ? bar() : null}
+            {bound && !moved
               ? tip(
                   'accept',
                   <Button

@@ -76,9 +76,9 @@ Goal: people can sign in with e-mail and password.
 <ul>
 <li>every step is closed, after it asked once for defects nobody wrote down (when the steps left are all on hold it asks too, and stays on),</li>
 <li>no step was closed in 3 turns,</li>
-<li>it sent 20 steps with no prompt from you,</li>
+<li>it sent as many steps with no prompt from you as the limit you picked, 20 by default and 50 at most,</li>
 <li>the last step it sent changed nothing,</li>
-<li>the plan reached its daily limit of new chats, 5 by default.</li>
+<li>the plan opened that many new chats in a day.</li>
 </ul>
 <p>It waits when Claude asks you something, when the next step mentions production or a deploy, or when something still runs. The <a href="https://github.com/AlimKose/taskpass#how-auto-works">README has the full list</a>.</p>
 <p>It has no feature for usage limits: it does not wait for a reset and continue.</p>

@@ -321,7 +321,7 @@ test('a held step between open ones is skipped; the hover row counts it', async 
   await drain()
   await $.turn.complete(turn)
   await drain()
-  expect(await heldHint($)).toContain('Step 2/2, 1 on hold · on hold: G1.3. ')
+  expect(await heldHint($)).toContain('Step 2/2, 1 on hold · on hold: G1.3 · 1 of 5 steps sent with no prompt of yours. ')
 })
 const heldHint = async ($: any) => {
   const band = await mount($, 'vscode')

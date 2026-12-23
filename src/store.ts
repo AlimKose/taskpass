@@ -16,7 +16,7 @@ const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' 
 export const chatKey = (session: string) => `chatSettings:${session}`
 // a chat's values passed to the chat a hand-over, a /clear or [New chat] starts, so a run keeps its threshold
 const CARRY = 'carry'
-export const AUTO_DEFAULTS: AutoChat = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+export const AUTO_DEFAULTS: AutoChat = { on: false, max: 20, day: '', used: 0, lastAt: 0 }
 
 // threshold steps in message tokens; bounds {min 50k, max 400k} = the only values the store accepts
 export const STEPS = [50_000, 100_000, 150_000, 200_000, 250_000, 300_000, 400_000]
@@ -25,13 +25,14 @@ export const MODES: Mode[] = ['all', 'over', 'off']
 // one bond per chat, nothing else clears them: past the ceiling the oldest go, {400..500} keys
 export const MAX_BONDS = 500
 export const KEEP_BONDS = 400
-// Auto chats one handoff file may open per UTC day; [+] steps through these (min 5, then 10 to 50)
+// the number on the Auto button, two limits of one plan file: chats it may open per UTC day, and steps sent in a row with no
+// person's prompt; [+] steps through these (min 5, then 10 to 50)
 export const MAX_STEPS = [5, 10, 20, 30, 40, 50]
 // a SessionStart hook holds session.start back (measured 93 s, security-guidance, its timeout 180 s): the TTL must outlast that
 export const HANDOVER_TTL_MS = 5 * 60_000
-// the runner's caps: continues with no person's prompt between {1..50}, turn ends in a row with the open count unchanged
-// {1..10}; fixed until a control sets them
-export const RUN_MAX_SENT = 20
+// the stored count of steps sent in a row {0..50}: its ceiling is the highest number a person can pick. The limit itself is the
+// plan's own number (AutoChat.max). Turn ends in a row with the open count unchanged: 3, fixed
+export const RUN_MAX_SENT = MAX_STEPS[MAX_STEPS.length - 1]!
 export const RUN_MAX_SAME = 3
 export const detachedKey = (session: string) => `detached:${session}`
 // the files a seed names {0..20}, a name {1..200} characters; another chat's change counts as shared for 2 h; at most 500

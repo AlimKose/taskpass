@@ -65,7 +65,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
-import { actAuto, focusNote, judgeQueued, overtake, personFirst, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeHandover, untaken } from '../src/auto.ts'
+import { actAuto, backHere, focusNote, judgeQueued, overtake, personFirst, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeHandover, untaken } from '../src/auto.ts'
 import { bindNamed, bindShell, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
 import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { bindAsked, checkTool, dropCheck, judgeCheck } from '../src/check.ts'
@@ -137,6 +137,7 @@ export const register: Register = (on, options) => {
         // a /clear is a new session id with no session.start: its values are its own key's, or what the clear carried
         await setHome($, e.cwd, 'clear')
         await dropCheck($)
+        await backHere($)
         await loadSettings($)
         await takeCarry($, await homeDir($))
         await measure($)
@@ -174,6 +175,7 @@ export const register: Register = (on, options) => {
       if (e.command === undefined) personFirst()
     }
     void (person ? resetRun($, e.text) : bindNamed($, e.text, false)).catch(() => {})
+    if (e.command === undefined) void backHere($).catch(() => {})
     // set before next: next runs the UserPromptSubmit hooks. A slash command is no prompt to the model
     const mark = person && e.command === undefined ? e.text : null
     return update($, typed, () => mark)

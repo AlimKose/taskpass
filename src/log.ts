@@ -2,16 +2,19 @@
 import { atom, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoError, AutoLog, FullWhy, Hold, Steps } from '../types'
+import type { AutoError, AutoLog, FullWhy, Hold, Run, Steps } from '../types'
 import { MAX_TOUCHED, saneWhy } from './own.ts'
 import { saneBusy } from './running.ts'
-import { autoLogKey, RUN_MAX_SAME, RUN_MAX_SENT } from './store.ts'
+import { autoLogKey, RUN_MAX_SAME } from './store.ts'
 import { age } from './text.ts'
 
 // the last Auto decision of this chat, for the hover row; the whole record is in autoLog:<sid>
 const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
 export const OTO_COOLDOWN_MS = 10 * 60_000
-export const RUN_WHY = { done: 'the plan has no open step left', stuck: `no step closed in ${RUN_MAX_SAME} turns`, cap: `${RUN_MAX_SENT} steps sent with no prompt of yours`, idle: 'the step sent last changed nothing' } as const
+const RUN_WHY = { done: 'the plan has no open step left', stuck: `no step closed in ${RUN_MAX_SAME} turns`, idle: 'the step sent last changed nothing' } as const
+export type RunStop = keyof typeof RUN_WHY | 'cap'
+// the cap is the number the person picked, so the text names what was sent
+export const stopText = (run: Run, why: RunStop): string => (why === 'cap' ? `${run.sent} steps sent with no prompt of yours` : RUN_WHY[why])
 // a run with a step left that nothing moves is never silent: the hover row names the hold and one toast says it when it changes
 const HOLD: Record<Hold, string> = {
   question: 'waiting for you: a question',

@@ -7,14 +7,15 @@ import { bind, bindNamed, claimLease, holdsLease, leaseHolder, namedFile, putTit
 import { askKind, askLines, fresh } from './block.ts'
 import { dropCheck, knownPlan, showCheck } from './check.ts'
 import { behindNote, hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
-import { holdText, leftText, logAuto, OTO_COOLDOWN_MS, RUN_WHY } from './log.ts'
+import { holdText, leftText, logAuto, OTO_COOLDOWN_MS, stopText } from './log.ts'
+import type { RunStop } from './log.ts'
 import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NOTE } from './own.ts'
 import { boundBlock, boundFile, findTaskDir, homeDir, inOrder, measure } from './place.ts'
 import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
 import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
-import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, RUN_MAX_SENT, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, touchedKey } from './store.ts'
+import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
 import { count, NL, SAFE_FILE, samePath, utcDay } from './text.ts'
 
@@ -28,6 +29,9 @@ const asks: Atom<string[]> = atom({ plugin: 'taskpass', key: 'asks' } as const, 
 
 // what held the run at the last turn end, and the question lines the last answer ended on, in order; a person's prompt clears both
 const holding: Atom<Hold | null> = atom({ plugin: 'taskpass', key: 'holding' } as const, null)
+// this chat opened a tab that goes on with the plan: its own reading of the switch goes old there, so the row shows none. A prompt
+// sent here, a clear or a tab that took nothing ends it; a reload too, and then the row reads the switch once
+const movedOn: Atom<boolean> = atom({ plugin: 'taskpass', key: 'movedOn' } as const, false)
 // the chat that drives the bound plan, named when the hold is 'driver'
 const driver: Atom<string | null> = atom({ plugin: 'taskpass', key: 'driver' } as const, null)
 // the check a press of Auto asks for (checkText): due = the session and file that still owe it, done = the session that had it with
@@ -219,6 +223,7 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
   }
   if (windowId !== null && (await openChat($, null, windowId))) {
     await log('tab')
+    await update($, movedOn, () => true)
     watchTab($, sid, handover)
     return null
   }
@@ -238,11 +243,19 @@ function watchTab($: any, sid: string, h: Handover): void {
     $.clock.after(HANDOVER_TTL_MS + 1_000, () => {
       void (async () => {
         if (!(await dropHandover($, h))) return
+        await backHere($)
         $.ui.toast(`taskpass: the new tab did not take the hand-over. Type in it: ${continueText(h.file)}`)
         await logAuto($, sid, { route: 'none', error: 'untaken', msg: null, threshold: 0 })
       })().catch(() => {})
     })
   } catch {}
+}
+
+// the switch is this chat's to show again, read from the store: the next chat may have turned it
+export async function backHere($: any): Promise<void> {
+  if (!(await read($, movedOn))) return
+  await update($, movedOn, () => false)
+  await measure($)
 }
 
 // a refused /clear: in VS Code a new tab takes the same hand-over (route A), else Auto goes off. Never a second /clear.
@@ -260,7 +273,10 @@ async function refused($: any, sid: string): Promise<void> {
   const win = await thisWindow($).catch(() => null)
   const opened = win !== null && win.clash === null && (await openChat($, null, win.id))
   await logAuto($, sid, { route: opened ? 'tab' : 'none', error: 'clear-refused', msg: null, threshold: 0 })
-  if (opened) return watchTab($, sid, tab)
+  if (opened) {
+    await update($, movedOn, () => true)
+    return watchTab($, sid, tab)
+  }
   await dropHandover($, tab)
   await autoOff($, h)
   $.ui.toast('taskpass: /clear was refused and no new chat opened, Auto chat is off')
@@ -409,7 +425,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sin
     await stopRun($, key, { ...run, same: RUN_MAX_SAME, open: left }, 'stuck')
     return null
   }
-  if (run.sent >= RUN_MAX_SENT) {
+  if (run.sent >= a.max) {
     await stopRun($, key, { ...run, same, open: left }, 'cap')
     return null
   }
@@ -604,10 +620,10 @@ export async function answerFresh($: any): Promise<void> {
 }
 
 // a run stops once: Auto off for the file, the reason kept for the hover line, one toast
-async function stopRun($: any, key: string, run: Run, why: keyof typeof RUN_WHY): Promise<void> {
+async function stopRun($: any, key: string, run: Run, why: RunStop): Promise<void> {
   await $.store.set(key, { ...run, why })
   await setAuto($, x => ({ ...x, on: false }))
-  $.ui.toast(`taskpass: Auto chat is off, ${RUN_WHY[why]}`)
+  $.ui.toast(`taskpass: Auto chat is off, ${stopText(run, why)}`)
 }
 
 // a person's press of Auto: on starts the run over. On an idle chat no turn end would come, so the press acts as one; while a

@@ -42,6 +42,10 @@ All notable changes to this project are listed here. The format follows
 - The descriptions of the plugin lead with what it is for: working through a long plan, across as many chats as it takes.
 - `question_mark` is `❗` by default. `Question:` is still read as a question, whatever the options say.
 - A `➡️ Next step:` line is read like `➡️ Next:`.
+- The number on the Auto button limits both the new chats of a day and the steps sent with no prompt of yours. The steps had a limit of 20
+  of their own that no button showed. The number is 20 by default, 5 before; one you picked stays. The hover row counts the steps.
+- After a renewal with **New tab**, the Auto button of the chat left behind says **Auto: next chat**. It kept showing the switch as it was
+  when the next chat opened, also after that chat had turned Auto off.
 
 ### Fixed
 

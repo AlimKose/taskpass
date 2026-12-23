@@ -20,7 +20,7 @@ test('taskpass is minimal: c, m, h, no Limit word, no Handoff word, the mode and
 })
 
 test('the box flips oto and the ceiling steps through its bounds', async ($, on) => {
-  const w = world()
+  const w = world({ msg: 40_000 })
   w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
   engine(on, w)
   await start($, w)

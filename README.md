@@ -90,7 +90,7 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 | **Save handoff** | Stands in place of `h` past the threshold when the block is older than the last commit, or there is none: ask for one now. |
 | **On / Off** | This chat's mode, [explained below](#settings). |
 | `250k` | The threshold in conversation tokens, 50k to 400k. |
-| **Auto 2/5**, **+** | Auto, with the chats it opened today and the daily limit for this plan. The box around it is blue while Auto is on. After a click it first shows [the plan check](#how-auto-works). |
+| **Auto 2/5**, **+** | Auto, with the chats it opened today and the limit you pick for this plan with **+**, 5 to 50. The limit also counts the steps sent with no prompt from you. The box around it is blue while Auto is on. After a click it first shows [the plan check](#how-auto-works). |
 | **New tab / Clear** | How Auto starts the fresh chat. |
 | **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. |
 | **Goal** | Puts `/goal` in the prompt box; blue while a goal runs. |
@@ -133,16 +133,16 @@ After each answer it does one thing:
 - **Under the threshold** it sends the next step: the `Next` of Claude's handoff line, or the first open box when `Next` is missing or
   jumps ahead in the plan.
 - **Past the threshold** it starts a fresh chat that goes on with that step. **New tab** opens a new chat and leaves this one
-  open for you to read. **Clear** clears this chat.
+  open for you to read; its button then says **Auto: next chat**. **Clear** clears this chat.
 
 It **stops** and turns itself off when:
 
 - every step is closed; before that it asks Claude once for defects it met and never wrote down, and works what is added (it asks
   the same, and stays on, when every step left is on hold),
 - no step was closed in 3 turns,
-- it sent 20 steps with no prompt from you,
+- it sent as many steps with no prompt from you as the limit you picked with **+** (20 by default, 50 at most),
 - the last step it sent changed nothing,
-- the plan reached its daily limit of new chats (5 by default, 50 at most, and 50 a day over all projects).
+- the plan opened that many new chats in a day (and never more than 50 a day over all projects).
 
 It **waits** and says why on the row when:
 
