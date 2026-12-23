@@ -76,7 +76,7 @@ import { patchFont } from '../src/platform.ts'
 import { detaches, detachesPs, NOTE_ID, MAX_RUNNING, setRunning, taskRow, trackRun } from '../src/running.ts'
 import { loadSettings } from '../src/settings.ts'
 import { owe, turnSound } from '../src/sound.ts'
-import { AUTO_DEFAULTS, DEFAULTS, markDetached, MAX_GOAL_ARGS, takeCarry } from '../src/store.ts'
+import { AUTO_DEFAULTS, DEFAULTS, markDetached, MAX_GOAL_ARGS, sweepChats, takeCarry } from '../src/store.ts'
 import { drawPlans } from '../src/plans-pane.tsx'
 import { drawContext, drawHelp, drawRow, drawSound, drawTasks } from '../src/ui.tsx'
 
@@ -114,6 +114,7 @@ export const register: Register = (on, options) => {
     } catch {}
     await measure($).catch(() => {})
     await takeOver($, await homeDir($).catch(() => e.cwd), 'start').catch(() => {})
+    void sweepChats($).catch(() => {})
     return next(e)
   })
 

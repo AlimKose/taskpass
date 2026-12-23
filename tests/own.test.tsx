@@ -1,6 +1,7 @@
 // The files a chat changed, told apart from other chats' changes.
 import { expect, test } from 'claude-code/testing'
 import { bash, cleared, clears, drain, engine, LAST_SEED, lastLog, NEW_TAB, nl, NOW, planWorld, PROJECT, SEED, slot, start, TAB, turn, world } from './world.ts'
+import type { World } from './world.ts'
 
 test("Auto opens past another chat's dirty files when this chat changed nothing", async ($, on) => {
   const w = world()
@@ -196,4 +197,111 @@ test('one git status that fails after a command costs that command alone: the ne
   await $.turn.complete(turn)
   expect(w.opened).toEqual([NEW_TAB])
   expect((slot(w, 'handover') as { own?: string[] }).own).toEqual(['mine.ts'])
+})
+
+// the records of chats that are gone: a few chats at a start, the oldest first, never one that left a sign in the last 14 days
+const DAYS = 86_400_000
+const chatsOf = (w: World, prefix = '') => Object.keys(w.store).filter(k => /^(?:touched|detached|autoLog):/.test(k) && k.includes(`:${prefix}`))
+const many = (w: World, n: number, days: number, prefix: string) => {
+  for (let i = 0; i < n; i++) w.store[`touched:${prefix}${i}`] = { paths: ['C:/repo/a.ts'], full: false, at: w.now - days * DAYS }
+}
+test('a start removes the records of the oldest chats that are gone, 40 chats at most, and looks again an hour later', async ($, on) => {
+  const w = world()
+  many(w, 60, 15, 'old')
+  w.store['autoLog:old0'] = [{ at: w.now - 20 * DAYS, route: 'tab', msg: 1, threshold: 2 }]
+  w.store['detached:old0'] = { at: w.now - 20 * DAYS }
+  w.store['detached:old1'] = true
+  engine(on, w)
+  await start($, w)
+  await drain()
+  // old1's bare mark has no time: it counts from the first sweep, and it keeps the chat's other records with it
+  expect(chatsOf(w, 'old').length).toBe(22)
+  expect(chatsOf(w, 'old0')).toEqual([])
+  expect(chatsOf(w, 'old1').slice(0, 2).sort()).toEqual(['detached:old1', 'touched:old1'])
+  w.now += 59 * 60_000
+  await start($, w)
+  await drain()
+  expect(chatsOf(w, 'old').length).toBe(22)
+  many(w, 60, 1, 'new')
+  w.now += 2 * 60_000
+  await start($, w)
+  await drain()
+  expect(chatsOf(w, 'old').sort()).toEqual(['detached:old1', 'touched:old1'])
+  expect(chatsOf(w, 'new').length).toBe(60)
+  // 14 days on, with chats enough that the store is not a small one: one round over all of them takes the bare mark too
+  w.now += 14 * DAYS
+  many(w, 60, 0, 'more')
+  for (let i = 0; i < 4; i++) {
+    await start($, w)
+    await drain()
+    w.now += 61 * 60_000
+  }
+  expect([chatsOf(w, 'old').length, chatsOf(w, 'more').length]).toEqual([0, 60])
+})
+
+test('a chat with any sign of the last 14 days keeps all its records; so does this chat, and a small store is left alone', async ($, on) => {
+  const w = world()
+  engine(on, w)
+  const old = { at: w.now - 15 * DAYS }
+  const now = { at: w.now - 13 * DAYS }
+  const signs: [string, unknown][] = [
+    ['touched', { paths: [], full: false, ...now }],
+    ['autoLog', [{ route: 'tab', msg: 1, threshold: 2, ...old }, { route: 'tab', msg: 1, threshold: 2, ...now }]],
+    ['bond', { file: 'x.md', ...now }],
+    ['chatSettings', { mode: 'over', threshold: 150_000, renew: 'clear', ...now }],
+    ['seen', { last: 'x', next: null, asks: [], ...now }],
+  ]
+  signs.forEach(([name, value], i) => {
+    w.store[`detached:c${i}`] = old
+    w.store[`${name}:c${i}`] = value
+  })
+  w.store['detached:s1'] = old
+  await start($, w)
+  await drain()
+  expect(Object.keys(w.store).filter(k => k.startsWith('detached:')).length).toBe(6)
+  expect(w.store.sweep).toBeUndefined()
+  many(w, 60, 15, 'old')
+  await start($, w)
+  await drain()
+  expect(Object.keys(w.store).filter(k => k.startsWith('detached:')).length).toBe(6)
+  // the five chats with a sign take their place among the 40
+  expect(chatsOf(w, 'old').length).toBe(25)
+})
+
+test('chats that stay do not hold the sweep up: the next one goes on behind them, and starts over at the end', async ($, on) => {
+  const w = world()
+  many(w, 45, 1, 'new')
+  many(w, 45, 15, 'old')
+  engine(on, w)
+  const left: number[] = []
+  for (let i = 0; i < 3; i++) {
+    await start($, w)
+    await drain()
+    left.push(chatsOf(w, 'old').length)
+    w.now += 61 * 60_000
+  }
+  // 40 new, then 5 new and 35 old, then the last 10
+  expect(left).toEqual([45, 10, 0])
+  expect(chatsOf(w, 'new').length).toBe(45)
+  expect((w.store.sweep as { skip: number }).skip).toBe(0)
+})
+
+test('a record a chat writes while the sweep reads stays, and a store that rejects a call does not break the start', async ($, on) => {
+  const w = world()
+  engine(on, w)
+  many(w, 60, 15, 'old')
+  let go = () => {}
+  w.storeGate = { op: 'get', key: 'touched:old3', until: new Promise<void>(r => (go = r)) }
+  await start($, w)
+  await drain()
+  w.store['touched:old3'] = { paths: ['C:/repo/b.ts'], full: false, at: w.now }
+  go()
+  await drain()
+  expect(w.store['touched:old3']).toEqual({ paths: ['C:/repo/b.ts'], full: false, at: w.now })
+  w.now += 61 * 60_000
+  w.breaks = { 'store.keys': 100 }
+  await start($, w)
+  await drain()
+  w.breaks = {}
+  expect(chatsOf(w, 'old').length).toBe(21)
 })

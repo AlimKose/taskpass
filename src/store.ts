@@ -256,6 +256,64 @@ export const atOf = (v: unknown): number => {
   return typeof at === 'number' && Number.isFinite(at) ? at : 0
 }
 
+// touched:, detached: and autoLog: of a chat that is gone. No count can say which may go: a chat still open needs its detached mark,
+// or a clear would drop its process. So a chat goes whole, once none of its records has a time of the last CHAT_KEPT_MS. Measured on
+// 2.1.357 with 2,069 records (1.3 MB): a read 5 ms, a delete 30 ms, so never all at once: at a chat's start, at most each
+// SWEEP_EVERY_MS on this machine, the next SWEEP_CHATS chats in the store's order, about the oldest first; about 2 s. Fewer than
+// SWEEP_FROM chats are left alone. sweep = { at, since, skip }: since = the first sweep, the time of a detached mark that has none
+// (an older version's); skip = the chats looked at and kept, {0..100,000}, so those that stay hold nothing up; 0 again at the end
+const CHAT_KEPT_MS = 14 * 24 * 60 * 60_000
+const SWEEP_EVERY_MS = 60 * 60_000
+const SWEEP_CHATS = 40
+const SWEEP_FROM = 50
+const SWEPT = ['touched', 'detached', 'autoLog']
+const SIGNS = [...SWEPT, 'bond', 'chatSettings', 'seen']
+export async function sweepChats($: any): Promise<void> {
+  const names: string[] = await $.store.keys()
+  const chats = new Set<string>()
+  for (const key of names) {
+    const cut = key.indexOf(':')
+    if (cut > 0 && SWEPT.includes(key.slice(0, cut))) chats.add(key.slice(cut + 1))
+  }
+  chats.delete(await $.session.id())
+  if (chats.size < SWEEP_FROM) return
+  const now: number = await $.clock.now()
+  const held: any = await $.store.get('sweep', { isVersioned: true })
+  const last = held?.value as { at?: unknown; since?: unknown; skip?: unknown } | null | undefined
+  const due = !isTime(last?.at) || now - last.at >= SWEEP_EVERY_MS || last.at > now
+  if (!due) return
+  const since = isTime(last?.since) && last.since <= now ? last.since : now
+  const seen = count(last?.skip, 100_000) ?? 0
+  const skip = seen < chats.size ? seen : 0
+  // of chats that start together one sweeps
+  if ((await $.store.set('sweep', { at: now, since, skip }, { ifVersion: held?.version }))?.isSet !== true) return
+  const there = new Set(names)
+  const look = [...chats].slice(skip, skip + SWEEP_CHATS)
+  let kept = 0
+  for (const chat of look) {
+    kept++
+    try {
+      const found: { key: string; version: unknown; value: unknown }[] = []
+      let sign = 0
+      for (const name of SIGNS) {
+        const key = `${name}:${chat}`
+        if (!there.has(key)) continue
+        const r: any = await $.store.get(key, { isVersioned: true })
+        const value: unknown = r?.value
+        sign = Math.max(sign, name === 'detached' && atOf(value) === 0 ? since : atOf(Array.isArray(value) ? value.at(-1) : value))
+        if (SWEPT.includes(name)) found.push({ key, version: r?.version, value })
+      }
+      // one written since it was read stays
+      if (now - sign < CHAT_KEPT_MS) continue
+      let gone = true
+      for (const x of found) gone = (await takeSlot($, x)) && gone
+      if (gone) kept--
+    } catch {}
+  }
+  const end = skip + look.length >= chats.size
+  await $.store.set('sweep', { at: now, since, skip: end ? 0 : Math.min(skip + kept, 100_000) })
+}
+
 // a stored counter, 0 when unset or out of its bounds
 export function saneCount(v: unknown, max: number): number {
   return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : 0

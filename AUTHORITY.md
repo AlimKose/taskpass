@@ -44,6 +44,7 @@ to act. A path that breaks the rule is a bug.
 | Put `continue from .task/<name>.md` in the prompt box | `fillPlan`, plans-pane.tsx | the person's press of a plan in the Open plans window, with an empty prompt box; the name passes the plan file check | P | ok: nothing is sent |
 | `/goal clear` | `clearGoal`, send.ts | the person's press of the blue [Goal] | P | ok |
 | `/clear` for [Clear & answer] | `answerFresh`, auto.ts | the person's press, idle, no cron, empty prompt box | P + H | ok |
+| Delete the stored records of a chat that is gone | `sweepChats` (session start), store.ts | no record of that chat has a time of the last 14 days, never this chat's; each delete only if the record is as it was read; 40 chats an hour at most | H | ok: taskpass's own store, no file of the project |
 
 Open points:
 - `carryOn` treats "no question line" as "no question": a model that asks without the question sign lets Auto go on (fail-open on M).
