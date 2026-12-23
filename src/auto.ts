@@ -15,7 +15,7 @@ import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
 import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, checkToast, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT, stepOut } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
-import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedMark, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, thrice, touchedKey } from './store.ts'
+import { AUTO_DEFAULTS, AUTO_TOTAL_MAX, autoKey, DEFAULTS, detachedMark, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, thrice, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
 import { count, NL, SAFE_FILE, samePath, utcDay } from './text.ts'
 
@@ -69,10 +69,6 @@ export function focusText(file: string, step: string | null, auto = false, drift
   const cut = one.length > room ? `${one.slice(0, room - 1)}…` : one
   return `${head}${cut}.${tail}`
 }
-// opens per UTC day over all projects: each project's own limit adds up, this one does not; equal to the top step so a
-// file set to 50 can reach it
-const AUTO_TOTAL_MAX = 50
-
 // the file named by the bond, or by the prompt that is binding the chat now (its bind may not have landed yet)
 export async function focusNote($: any, prompt: string): Promise<string | null> {
   try {
@@ -114,6 +110,33 @@ function armRetry($: any, waitMs: number, lines: string[], seen: Seen | null): v
     })().catch(() => {})
   })
   mine.cancel = () => timer?.cancel?.()
+}
+
+// a chat held by the limit over all projects waits for the new UTC day in place of a retry: it looks at the clock {1 s..30 min}
+// apart, 48 looks a day at most, since one long timer would be off after a sleep of the machine. Cancelled and lost as a retry
+// is. headAt = the last commit as the hold saw it: one that another chat makes meanwhile does not make this chat's block old
+const DAY_LOOK_MS = 30 * 60_000
+const DAY_MS = 24 * 60 * 60_000
+function waitNewDay($: any, r: Reading, lines: string[], seen: Seen | null): void {
+  cancelRetry()
+  const mine = { cancel: () => {} }
+  retry = mine
+  const day = utcDay(r.at)
+  const look = (now: number) => {
+    const timer = $.clock.after(Math.min(DAY_MS - (now % DAY_MS), DAY_LOOK_MS) + 1_000, () => {
+      void (async () => {
+        const at: number = await $.clock.now()
+        if (retry !== mine) return
+        if (utcDay(at) === day) return look(at)
+        retry = null
+        const since = sendCount()
+        const next = { ...(await measure($)), headAt: r.headAt }
+        await actAuto($, next, await read($, settings), lines, since, seen, true)
+      })().catch(() => {})
+    })
+    mine.cancel = () => timer?.cancel?.()
+  }
+  look(r.at)
 }
 
 // a renewal the store refused is tried once more by itself: no turn end may come to do it
@@ -173,10 +196,9 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
   // a count of today that is out of its bounds stops at the limit: it must not start over
   const totalUsed = total?.day === day ? (count(total.used, AUTO_TOTAL_MAX) ?? AUTO_TOTAL_MAX) : 0
   if (totalUsed >= AUTO_TOTAL_MAX) {
-    await setAuto($, x => ({ ...x, on: false }))
-    $.ui.toast(`taskpass: Auto chat stopped at the limit of ${AUTO_TOTAL_MAX} a day over all projects`)
-    await log('none', { error: 'total-limit' })
-    return null
+    // the other projects spent it, not this plan: Auto stays on, or a run at night ends here
+    waitNewDay($, r, lines, seen)
+    return held('daylimit')
   }
   // the files this chat left go on, named, as the next chat's own; another chat's dirty files are that chat's
   const own = await ownDirtyWhy($)

@@ -7,6 +7,8 @@ import { autoLastText, saneAutoLog } from '../src/log.ts'
 import { ASK, AUTO, autoHint, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world } from './world.ts'
 import type { World } from './world.ts'
 
+const DAY_TOAST = 'taskpass: Auto held: 50 new chats were opened today over all projects; it goes on by itself when the UTC day changes'
+
 test('Auto holds while a background call of this chat runs', async ($, on) => {
   const w = autoWorld()
   engine(on, w)
@@ -75,7 +77,7 @@ test('Auto belongs to its project: another folder stays off and leaves the count
   expect(w.store['autoChat:c:/other#w.md']).toBeUndefined()
 })
 
-test('the ceiling over all projects stops Auto and every open counts toward it', async ($, on) => {
+test('the ceiling over all projects holds Auto, leaves it on, and every open counts toward it', async ($, on) => {
   const w = world()
   w.store.autoTotal = { day: DAY, used: 49 }
   engine(on, w)
@@ -88,8 +90,8 @@ test('the ceiling over all projects stops Auto and every open counts toward it',
   w.now = NOW + 11 * 60_000
   await $.turn.complete(turn)
   expect(w.opened.length).toBe(1)
-  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
-  expect(w.toasts.some(t => t.includes('all projects'))).toBe(true)
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(w.toasts.filter(t => t.includes('all projects'))).toEqual([DAY_TOAST])
 })
 
 test('under the threshold taskpass sends the first open step once a turn, framed as its own', async ($, on) => {
@@ -1199,6 +1201,86 @@ test('a retry held again arms no second one; a person prompt or the next turn en
   w.afters?.[1]?.fire()
   await drain()
   expect(clears(w)).toBe(0)
+})
+
+// the limit over all projects: the chat waits for the new UTC day and renews then, with the same answer
+const HOUR = 3_600_000
+const limited = () => {
+  const w = planWorld()
+  w.now = Date.parse(`${utcDay(w.now)}T22:50:00Z`)
+  w.file = w.file.replace(/^## HANDOFF \S+/m, `## HANDOFF ${utcDay(w.now)}T22:50Z`)
+  w.store.autoTotal = { day: utcDay(w.now), used: 50 }
+  return w
+}
+// the newest timer comes due
+const due = async (w: World) => {
+  const t = w.afters!.at(-1)!
+  w.now += t.ms
+  t.fire()
+  await drain()
+}
+test('at the limit over all projects Auto waits for the new UTC day, says so once and then renews by itself', async ($, on) => {
+  const w = limited()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: closing })
+  await drain()
+  expect([clears(w), logOf(w), w.toasts]).toEqual([0, [['none', 'daylimit']], [DAY_TOAST]])
+  expect(await autoHint($)).toContain('goes on by itself when the UTC day changes')
+  // a look at the clock at most each 30 minutes, no log and no word while the day is the same
+  const waits: number[] = []
+  const today = utcDay(w.now)
+  while (utcDay(w.now) === today && waits.length < 10) {
+    waits.push(w.afters!.at(-1)!.ms)
+    await due(w)
+  }
+  expect(waits.every(ms => ms >= 1_000 && ms <= 1_801_000)).toBe(true)
+  expect(waits.reduce((a, b) => a + b, 0)).toBeLessThan(1.25 * HOUR)
+  expect(clears(w)).toBe(1)
+  expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: commit step 2', LAST, 'Step 2 done.'].join(nl))
+  expect([logOf(w), w.toasts]).toEqual([[['none', 'daylimit'], ['clear', '-']], [DAY_TOAST]])
+  expect(w.store.autoTotal).toEqual({ day: utcDay(w.now), used: 1 })
+})
+
+test('a commit another chat makes during that wait does not leave the renewal held on an old block', async ($, on) => {
+  const w = limited()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: closing })
+  await drain()
+  w.headAt = w.now + 0.5 * HOUR
+  for (let i = 0; i < 6 && clears(w) === 0; i++) await due(w)
+  expect([clears(w), logOf(w)]).toEqual([1, [['none', 'daylimit'], ['clear', '-']]])
+})
+
+test('a prompt of the person, or Auto turned off, ends the wait for the new day; a new day already full waits again', async ($, on) => {
+  const w = limited()
+  engine(on, w)
+  await start($, w)
+  const wait = async () => {
+    Object.assign(w, limited(), { afters: [] })
+    await $.turn.complete({ ...turn, answer: closing })
+    await drain()
+    expect(w.afters!.length).toBe(1)
+  }
+  await wait()
+  await typedPrompt($, 'stop, look at this')
+  w.now += 2 * HOUR
+  w.afters![0]!.fire()
+  await drain()
+  expect([clears(w), w.afters!.length]).toEqual([0, 1])
+  await wait()
+  await press($, 'oto')
+  w.now += 2 * HOUR
+  w.afters![0]!.fire()
+  await drain()
+  expect([clears(w), (w.store[AUTO] as { on: boolean }).on]).toEqual([0, false])
+  await wait()
+  w.now += 2 * HOUR
+  w.store.autoTotal = { day: utcDay(w.now), used: 50 }
+  w.afters![0]!.fire()
+  await drain()
+  expect([clears(w), w.afters!.length, (w.store[AUTO] as { on: boolean }).on]).toEqual([0, 2, true])
 })
 
 test('Auto sends an open finding once every step is closed, and a closed finding counts as progress', async ($, on) => {

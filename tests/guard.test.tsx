@@ -7,7 +7,7 @@ import { chatUrl } from '../src/platform.ts'
 import { saneAuto, saneBond, saneHandover } from '../src/store.ts'
 import { SAFE_FILE } from '../src/text.ts'
 import { planCode } from '../src/title.ts'
-import { AUTO, block, DAY, drain, engine, LINE, lineFor, logOf, nl, planWorld, prompt, renames, saves, start, stop, turn, unbound, world } from './world.ts'
+import { AUTO, block, clears, DAY, drain, engine, LINE, lineFor, logOf, nl, planWorld, prompt, renames, saves, start, stop, turn, unbound, world } from './world.ts'
 
 // each took seconds to minutes at these sizes before; the limit is wide so a loaded machine passes
 const quick = (f: () => unknown) => {
@@ -82,8 +82,8 @@ test('a total of today that is no count holds Auto at the limit, it does not sta
   await start($, w)
   await $.turn.complete(turn)
   await drain()
-  expect(logOf(w)).toEqual([['none', 'total-limit']])
-  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
+  expect([clears(w), logOf(w)]).toEqual([0, [['none', 'daylimit']]])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
 })
 
 test('only the chat URL reaches cmd, whatever a caller hands over', () => {

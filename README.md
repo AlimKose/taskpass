@@ -161,7 +161,7 @@ It **stops** and turns itself off when:
 - no step was closed in 3 turns,
 - it sent as many steps with no prompt from you as the limit you picked with **+** (20 by default, 50 at most),
 - the last step it sent changed nothing,
-- the plan opened that many new chats in a day (and never more than 50 a day over all projects).
+- the plan opened that many new chats in a day.
 
 It **waits** and says why on the row when:
 
@@ -174,7 +174,9 @@ It **waits** and says why on the row when:
 - there are uncommitted files it cannot tell apart from another chat's,
 - every open step and finding ends in `(on hold: <reason>)`,
 - the plan file lists its work with no `- [ ]` box; Claude is told the form once, right after it writes such a file,
-- the last fresh chat started less than 10 minutes ago.
+- the last fresh chat started less than 10 minutes ago,
+- 50 new chats were opened in a day over all projects. It goes on by itself when the UTC day changes, as long as VS Code stays open and
+  you send nothing in that chat meanwhile.
 
 These checks lower the risk; they do not replace your permission settings. The tags come from the model, which can tag a
 question wrongly. Auto runs with whatever permissions your chat has, so set those as you would for work you are not

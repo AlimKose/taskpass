@@ -75,7 +75,7 @@ export type Touched = { paths: string[]; full: boolean; at: number; why?: FullWh
 export type FullWhy = { cause: 'error' | 'exit' | 'truncated' | 'cap'; where: 'bash' | 'hold'; chars?: number; exit?: number; ms?: number; n?: number }
 
 /** what holds an Auto run that has a next step, at the last turn end or press of Auto; a running job is not one, the gear shows it */
-export type Hold = 'question' | 'person' | 'prod' | 'block' | 'cooldown' | 'surface' | 'platform' | 'unknown' | 'cron' | 'onhold' | 'order' | 'noplan' | 'window' | 'driver'
+export type Hold = 'question' | 'person' | 'prod' | 'block' | 'cooldown' | 'surface' | 'platform' | 'unknown' | 'cron' | 'onhold' | 'order' | 'noplan' | 'window' | 'driver' | 'daylimit'
 
 /** [oto]: at the threshold open a fresh chat and submit by itself. One per handoff file, in $.store under autoChat:<folder>#<file>. max = opens per UTC day under that key, and steps sent in a row with no person's prompt; used = today's, lastAt = the last open; accept = the person ticked [Accept]: a question answer tagged reversible throughout is accepted by taskpass */
 export type AutoChat = { on: boolean; max: number; day: string; used: number; lastAt: number; accept?: true }

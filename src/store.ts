@@ -34,6 +34,9 @@ export const HANDOVER_TTL_MS = 5 * 60_000
 // plan's own number (AutoChat.max). Turn ends in a row with the open count unchanged: 3, fixed
 export const RUN_MAX_SENT = MAX_STEPS[MAX_STEPS.length - 1]!
 export const RUN_MAX_SAME = 3
+// opens per UTC day over all projects: each project's own limit adds up, this one does not; equal to the top step so a
+// file set to 50 can reach it
+export const AUTO_TOTAL_MAX = 50
 export const detachedKey = (session: string) => `detached:${session}`
 // a command of this chat may have left a process running: at = when the last one ran, null on the bare true an older version
 // stored. Any other value still counts as a mark: a clear is the act that cannot be taken back

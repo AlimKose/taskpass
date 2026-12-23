@@ -18,6 +18,8 @@ All notable changes to this project are listed here. The format follows
   left a process running and how long ago it ran, a `/loop` or wake-up, a draft in the prompt box, or a file with no steps.
 - When a press of Auto sends the plan check, a message says that Claude compares the plan first and that Auto then works its open steps
   and findings, those the check adds too.
+- At the limit of 50 new chats a day over all projects Auto stays on and waits: the chat renews by itself when the UTC day changes. Before,
+  Auto went off in each chat that met the limit. A plan's own limit still turns it off.
 - The site and the README show VS Code itself in place of drawings; the start page and the four guides are written anew.
 
 ### Fixed
