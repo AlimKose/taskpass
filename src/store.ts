@@ -185,7 +185,8 @@ export function saneHandover(v: unknown): Handover | null {
     text: h.text,
     goal,
     file,
-    ...(h.via === 'clear' && from !== undefined ? { via: 'clear' as const, from } : {}),
+    ...(h.via === 'clear' && from !== undefined ? { via: 'clear' as const } : {}),
+    ...(from !== undefined ? { from } : {}),
     ...(h.fill === true ? { fill: true as const } : {}),
     ...(own.length > 0 ? { own } : {}),
   }

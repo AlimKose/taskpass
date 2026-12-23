@@ -19,6 +19,8 @@ All notable changes to this project are listed here. The format follows
 - `font_patch` did nothing on Claude Code 2.1.357: a chat does not know its window yet when it starts. taskpass now asks again.
 - `font_patch` on 2.1.357: lit buttons kept their fill, dim ones their grey text, the row's frame lost its upper corners, and a prompt
   taskpass sent showed Claude Code's own words around it.
+- A new tab that never took its hand-over went unnoticed when the chat that sent it was closed or VS Code was reloaded in those five
+  minutes. The next chat that ends a turn or starts now says so, with the line to type.
 - Chats that start at the same time could read an extension file while another was writing it. Files are now swapped in whole.
 
 ## [0.2.0] - 2026-12-23

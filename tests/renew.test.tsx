@@ -28,7 +28,7 @@ test('oto opens one bare tab, records the hand-over and counts it', async ($, on
   await start($, w)
   await $.turn.complete(turn)
   expect(w.opened).toEqual(['vscode://anthropic.claude-code/open?windowId=4'])
-  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: NOW, text: 'continue from .task/w.md', goal: null, file: 'w.md' })
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: NOW, text: 'continue from .task/w.md', goal: null, file: 'w.md', from: 's1' })
   expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: DAY, used: 1, lastAt: NOW })
 })
 
@@ -253,7 +253,7 @@ test('a refused /clear hands the same record to a new tab in VS Code; the tab ta
   await $.turn.complete(turn)
   await drain()
   expect(w.opened.length).toBe(1)
-  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: w.now, text: OK(SEED), goal: null, file: 'w.md' })
+  expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: w.now, text: OK(SEED), goal: null, file: 'w.md', from: 's1' })
   expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
   expect(w.toasts).toEqual([])
   w.session = 's2'
@@ -981,6 +981,62 @@ test('a new tab that took no hand-over gives the old tab its Auto button back', 
   for (const t of w.afters ?? []) t.fire()
   await drain()
   expect(await label($, 'oto')).toMatch(/^Auto \d+\/\d+$/)
+})
+
+// the chat that sent it is gone: its timer went with it
+const LOST_TAB = { cwd: 'D:/shop', text: 'x', goal: null, file: 'x.md', from: 'gone' }
+const LOST_TOAST = 'taskpass: a new tab in shop did not take the hand-over. Type in a new chat there: continue from .task/x.md'
+const errors = (w: { store: Record<string, unknown> }, sid: string) => ((w.store[`autoLog:${sid}`] ?? []) as { error?: string }[]).map(x => x.error)
+
+test('a new tab hand-over nobody took, its sender closed: the next turn end of any chat tells it once and its own run goes on', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  w.store.handover = { ...LOST_TAB, at: w.now - 7 * 60_000 }
+  await $.turn.complete(turn)
+  await drain()
+  expect(slot(w, 'handover')).toBeNull()
+  expect(w.toasts).toEqual([LOST_TOAST])
+  expect(errors(w, 'gone')).toEqual(['untaken'])
+  expect(sent(w)).toEqual([SEED])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+})
+
+test('a new tab hand-over whose time was up when a chat starts is told, not dropped without a word', async ($, on) => {
+  const w = world()
+  w.store.handover = { ...LOST_TAB, at: w.now - 7 * 60_000 }
+  engine(on, w)
+  await start($, w)
+  await drain()
+  expect(slot(w, 'handover')).toBeNull()
+  expect(w.toasts).toEqual([LOST_TOAST])
+  expect(w.submitted).toEqual([])
+})
+
+test('VS Code reloaded while a new tab hand-over waits: the chats that start again look once its time is up', async ($, on) => {
+  const w = world()
+  w.store.handover = { ...LOST_TAB, at: w.now - 60_000 }
+  engine(on, w)
+  await start($, w)
+  await drain()
+  expect(slot(w, 'handover')).not.toBeNull()
+  expect(w.toasts).toEqual([])
+  w.now += 6 * 60_000
+  for (const t of w.afters ?? []) t.fire()
+  await drain()
+  expect(slot(w, 'handover')).toBeNull()
+  expect(w.toasts).toEqual([LOST_TOAST])
+})
+
+test('the chat that sent a new tab hand-over has a minute to tell it itself: no other chat takes it before', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  w.store.handover = { ...LOST_TAB, at: w.now - 5 * 60_000 - 30_000 }
+  await $.turn.complete(turn)
+  await drain()
+  expect(slot(w, 'handover')).not.toBeNull()
+  expect(w.toasts).toEqual([])
 })
 
 test('a store that rejects a call once does not cost the new tab its hand-over', async ($, on) => {

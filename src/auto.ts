@@ -207,7 +207,8 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
     text,
     goal,
     file: r.blockFile,
-    ...(clear ? { via: 'clear' as const, from: sid } : {}),
+    ...(clear ? { via: 'clear' as const } : {}),
+    from: sid,
     ...(own.files.length > 0 ? { own: own.files } : {}),
   }
   if (!takeSend(since)) return null
@@ -279,6 +280,21 @@ function watchTaken($: any, sid: string, h: Handover): void {
   } catch {}
 }
 
+// a tab's hand-over whose sender is gone (closed, or VS Code reloaded) has no timer left: any chat that ends a turn or starts tells
+// it, by folder and file, and logs it under the sender. The sender's own timer goes first by a minute, it also gives that chat its
+// Auto button back. Auto stays on for the plan, as in watchTaken
+const LOST_AFTER_MS = HANDOVER_TTL_MS + 60_000
+async function tellLostTabs($: any, all: Slot<Handover>[]): Promise<void> {
+  const now: number = await $.clock.now()
+  for (const x of all) {
+    const h = x.value
+    if (h.via === 'clear' || now - h.at < LOST_AFTER_MS || !(await takeSlot($, x))) continue
+    const folder = h.cwd.split(/[\\/]/).filter(p => p !== '').pop() ?? h.cwd
+    $.ui.toast(`taskpass: a new tab in ${folder} did not take the hand-over. Type in a new chat there: ${continueText(h.file)}`)
+    if (h.from !== undefined) await logAuto($, h.from, { route: 'none', error: 'untaken', msg: null, threshold: 0 }).catch(() => {})
+  }
+}
+
 // the switch is this chat's to show again, read from the store: the next chat may have turned it
 export async function backHere($: any): Promise<void> {
   if (!(await read($, movedOn))) return
@@ -296,7 +312,7 @@ async function refused($: any, sid: string): Promise<void> {
     $.ui.toast('taskpass: /clear was refused, nothing was cleared')
     return
   }
-  const tab: Handover = { cwd: h.cwd, at: await $.clock.now(), text: h.text, goal: h.goal, file: h.file, ...(h.own !== undefined ? { own: h.own } : {}) }
+  const tab: Handover = { cwd: h.cwd, at: await $.clock.now(), text: h.text, goal: h.goal, file: h.file, from: sid, ...(h.own !== undefined ? { own: h.own } : {}) }
   await putHandover($, tab)
   const win = await thisWindow($).catch(() => null)
   const opened = win !== null && win.clash === null && (await openChat($, null, win.id))
@@ -317,7 +333,9 @@ async function refused($: any, sid: string): Promise<void> {
 export async function untaken($: any): Promise<boolean> {
   const now: number = await $.clock.now()
   const sid: string = await $.session.id()
-  const left = (await slots($, HANDOVER, saneHandover)).find(({ value: h }) => h.via === 'clear' && (h.from === sid || now - h.at > HANDOVER_TTL_MS))
+  const all = await slots($, HANDOVER, saneHandover)
+  await tellLostTabs($, all)
+  const left = all.find(({ value: h }) => h.via === 'clear' && (h.from === sid || now - h.at > HANDOVER_TTL_MS))
   if (left === undefined || !(await takeSlot($, left))) return false
   const h = left.value
   if (h.from !== sid && autoKey(h.cwd, h.file) !== autoKey(await homeDir($), (await boundFile($)) ?? '')) {
@@ -733,7 +751,7 @@ export async function resetRun($: any, text: string): Promise<void> {
 // {3 s, 15 s, 60 s} after a start whose store failed, all within the hand-over's time; the record goes to one chat however often it looks
 const LOOK_AGAIN_MS = [3_000, 15_000, 60_000]
 export async function takeOver($: any, cwd: string, how: 'start' | 'clear', tries = 0): Promise<void> {
-  if (await takeHandover($, cwd, how).catch(() => false)) return
+  if (await takeHandover($, cwd, how, tries).catch(() => false)) return
   const ms = LOOK_AGAIN_MS[tries]
   if (ms === undefined) return
   try {
@@ -741,13 +759,15 @@ export async function takeOver($: any, cwd: string, how: 'start' | 'clear', trie
   } catch {}
 }
 // false = a record of this chat may still lie there
-async function takeHandover($: any, cwd: string, how: 'start' | 'clear'): Promise<boolean> {
+async function takeHandover($: any, cwd: string, how: 'start' | 'clear', tries: number): Promise<boolean> {
   // a cleared session takes only what a /clear left, a new tab only what a tab was opened for
   const all = (await slots($, HANDOVER, saneHandover)).filter(x => (x.value.via === 'clear') === (how === 'clear'))
   if (all.length === 0) return true
   const now: number = await $.clock.now()
   const young = (x: Slot<Handover>) => now - x.value.at <= HANDOVER_TTL_MS
-  for (const x of all) if (!young(x)) await takeSlot($, x)
+  if (how === 'clear') {
+    for (const x of all) if (!young(x)) await takeSlot($, x)
+  } else await tellLostTabs($, all)
   // a chat of another folder is not the tab: ?windowId sends the tab to its own folder's window, so this is a chat the person
   // opened meanwhile. It leaves a live hand-over to the tab and only drops a stale one. A reload or an older chat also starts
   // here and leaves a live one too. Two chats of one folder can wait at once: the newest one this chat started after. A tab
@@ -784,5 +804,10 @@ async function takeHandover($: any, cwd: string, how: 'start' | 'clear'): Promis
     void (h.goal !== null ? $.command.run({ command: 'goal', args: h.goal }).catch(send) : send()).catch(() => {})
     return true
   }
+  // another chat's tab may still take what lies here. After a reload its sender's timer is gone, so this chat looks again when
+  // its time is up: one timer a start, and only where a record waits
+  const waits = how === 'start' && tries === 0 ? all.filter(x => now - x.value.at < LOST_AFTER_MS).map(x => x.value.at) : []
+  if (waits.length > 0)
+    $.clock.after(Math.max(...waits) + LOST_AFTER_MS + 1_000 - now, () => void slots($, HANDOVER, saneHandover).then(left => tellLostTabs($, left)).catch(() => {}))
   return mine.length === 0
 }
