@@ -232,7 +232,8 @@ Reports from other platforms are welcome: [open an issue](https://github.com/Ali
 - Whether taskpass saves tokens overall has not been measured, so this page makes no such claim.
 - A process a command detaches (`&`, `nohup`) is not counted as running. After one, Auto opens a new tab instead of clearing. Jobs the
   same shell waits for (`wait`, or `a & p=$!; wait $p`) are over with the command and do not count as detached. A draft in the prompt
-  box also means a new tab instead of a clear.
+  box, a `/loop` or a file with no steps also means a new tab instead of a clear. A message and the
+  hover row of **Auto** say which.
 - A clear empties the chat on the screen. Its record stays on disk: `/resume` opens it again. When the fresh chat did not take the
   hand-over within 5 minutes, a message names the line to type; the work then waits for you. A new tab is opened once more before
   that.

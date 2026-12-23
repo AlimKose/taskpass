@@ -14,6 +14,8 @@ All notable changes to this project are listed here. The format follows
   A toast says when to reload the window.
 - A new tab that did not take its hand-over within five minutes is opened once more by the chat that sent it; only if the second one
   takes nothing either are you told.
+- With **Clear** picked, a renewal that opens a new tab says why, in a message and on the hover row of **Auto**: a command that may have
+  left a process running and how long ago it ran, a `/loop` or wake-up, a draft in the prompt box, or a file with no steps.
 - The site and the README show VS Code itself in place of drawings; the start page and the four guides are written anew.
 
 ### Fixed

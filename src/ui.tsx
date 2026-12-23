@@ -63,7 +63,7 @@ const HELP = [
   { id: 'step', name: '300k', text: "This chat's threshold in conversation tokens. Click to change it, 50k to 400k. A new chat in this folder starts from the last value clicked here; a chat Auto or a button hands over to keeps this one." },
   { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its plan file. After each answer under the threshold the next open "- [ ]" step is sent, in the order of the file, then the open findings; past it the chat renews as the New tab / Clear button says and goes on with that step; it stops at the last step, once Claude was asked for defects it had not written down, after 3 turns with no step closed, or at the number you picked: that many steps with no prompt of yours, or that many new chats in a day. A file with no boxes only opens a new chat at the threshold. It renews only when the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Pressed on, the chat first compares its plan file with what you agreed and with the code as it is now, and the text shows it: red, yellow while Claude works on the plan, three green flashes once taskpass reads it as a plan, then the steps go. What holds a run shows here, with one toast. Grey with no count: this chat is bound to no plan file; a press takes the plan its last handoff line named, or asks for one, and starts once it is ready.' },
   { id: 'max', name: '+', text: 'Click to pick the limit of this plan, 5 to 50. It counts two things: the steps Auto sends with no prompt of yours between them, and the new chats it opens in a day. The button shows the chats of today; a prompt of yours starts the steps over.' },
-  { id: 'renew', name: 'New tab / Clear', text: "How Auto renews this chat past the threshold. New tab, the default: a new chat goes on with the next step and this one stays open to review. Clear: this chat clears itself and goes on, or opens a new tab when a scheduled or detached job could outlive the clear. Like the threshold, a click sets this chat and the next chats in this folder." },
+  { id: 'renew', name: 'New tab / Clear', text: "How Auto renews this chat past the threshold. New tab, the default: a new chat goes on with the next step and this one stays open to review. Clear: this chat clears itself and goes on, or opens a new tab, and says why, when a scheduled or detached job could outlive the clear, the prompt box holds a draft or the file has no steps. Like the threshold, a click sets this chat and the next chats in this folder." },
   { id: 'accept', name: '☐ Accept', text: "Tick to let Auto take Claude's suggestion when every question of an answer is tagged [reversible]: taskpass says so in its next prompt, Claude writes it into the plan as a decision and the run goes on (past the threshold in a fresh chat). Off by default, per plan file. Never on a question under the sign for you alone (❓), one tagged prod, outward, money, secret, delete or person, one with no tag, or one that names prod." },
   { id: 'goal', name: 'Goal', text: 'Puts /goal in the prompt box to finish and send; an open task does the same with its text. Blue: a goal runs, click to clear it.' },
   { id: 'tasks', name: 'Tasks d/t · ⚠n', text: 'Opens this chat\'s plan: done/total steps, the current one, what waits, and ⚠ open findings (boxes under ## Findings). Open plans in that window lists every open plan of this project. Always here; "-": no plan file yet. Red, with a flash each 3 s: taskpass cannot follow the plan, because Auto cannot read its steps, the file cannot be read or open boxes left it. "n boxes gone": open boxes left the file in the last turn with no [x], hold or move; Claude is told on the next prompt.' },
@@ -159,13 +159,14 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
   const hold = await read($, holding)
   const gone = await read($, boxesGone)
   const drv = hold === 'driver' ? await read($, driver) : null
+  const lastRenewal = autoLastText(await read($, autoLast), r.at)
   const autoNow = [
     st !== null && total > 0 ? `Step ${Math.min(st.done + 1, total)}/${total}${st.held ? `, ${st.held} on hold` : ''}` : null,
     total > 0 && r.run?.why ? `stopped: ${stopText(r.run, r.run.why)}` : null,
     a.on && hold !== null ? (hold === 'driver' && drv !== null ? `${holdText(hold, st)} (driver: ${drv})` : holdText(hold, st)) : null,
     a.on && busy > 0 ? `waiting: ${busy} running` : null,
     a.on && r.run !== null && !r.run.why && r.run.sent > 0 ? `${r.run.sent} of ${a.max} steps sent with no prompt of yours` : null,
-    autoLastText(await read($, autoLast), r.at),
+    lastRenewal,
   ].filter(x => x !== null)
   const autoHelp = HELP.find(item => item.id === 'oto')!.text
   // the plan check a press of Auto started: its text stands in the button's place until the plan is ready
@@ -189,7 +190,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
     fault !== null ? `Red: ${holdText(fault, st)}. Press Auto and Claude puts the plan in order. `
     : unread ? `Red: taskpass cannot read .task/${r.blockFile}: it is gone, held by another program, a link or too big. Auto waits. `
     : lost > 0 ? `Red: ${lost === 1 ? 'an open box' : `${lost} open boxes`} left the plan in the last turn; Claude is told on your next prompt. ` : ''
-  const autoHint = moved ? `This plan went on in the next chat; its switch is there. ${autoHelp}` : c !== null ? `Plan check: ${CHECK_TEXT[c.step]}. × turns Auto off. ${autoHelp}` : bound && autoNow.length > 0 ? `${autoNow.join(' · ')}. ${autoHelp}` : autoHelp
+  const autoHint = moved ? `This plan went on in the next chat; its switch is there. ${lastRenewal !== null ? `${lastRenewal}. ` : ''}${autoHelp}` : c !== null ? `Plan check: ${CHECK_TEXT[c.step]}. × turns Auto off. ${autoHelp}` : bound && autoNow.length > 0 ? `${autoNow.join(' · ')}. ${autoHelp}` : autoHelp
   return (
     <Box flexDirection="column">
       {HELP.map(item => (

@@ -400,6 +400,14 @@ export const hasButton = async ($: any, key: string, surface = 'vscode') => {
   return found !== undefined
 }
 
+// the hover row of the Auto button
+export const autoHint = async ($: any) => {
+  const band = await mount($, 'vscode')
+  const text = JSON.stringify(await band.find({ type: 'Box', key: 'hint-oto' } as any))
+  await band.unmount()
+  return text
+}
+
 // the record of each Auto decision past the threshold, in the chat that made it
 export const logOf = (w: World, sid = 's1') => ((w.store[`autoLog:${sid}`] ?? []) as { route: string; hold?: string; error?: string }[]).map(e => [e.route, e.hold ?? e.error ?? '-'])
 

@@ -2,12 +2,12 @@
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, FullWhy, Handover, Hold, Queued, Reading, Run, Seen, Steps } from '../types'
+import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, FullWhy, Handover, Hold, NoClear, Queued, Reading, Run, Seen, Steps } from '../types'
 import { bind, bindNamed, claimLease, drivenByOther, holdsLease, leaseHolder, namedFile, putTitle, releaseLease } from './bind.ts'
 import { askKind, askLines, fresh } from './block.ts'
 import { dropCheck, knownPlan, showCheck } from './check.ts'
 import { behindNote, hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
-import { holdText, leftText, logAuto, OTO_COOLDOWN_MS, stopText } from './log.ts'
+import { holdText, leftText, logAuto, noClearText, OTO_COOLDOWN_MS, stopText } from './log.ts'
 import type { RunStop } from './log.ts'
 import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NOTE } from './own.ts'
 import { boundBlock, boundFile, findTaskDir, homeDir, measure } from './place.ts'
@@ -15,7 +15,7 @@ import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
 import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT, stepOut } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
-import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, thrice, touchedKey } from './store.ts'
+import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedMark, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, thrice, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
 import { count, NL, SAFE_FILE, samePath, utcDay } from './text.ts'
 
@@ -131,7 +131,7 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
   const a = saneAuto(await $.store.get(autoKey(cwd, file)).catch(() => null)) ?? (await read($, autoChat))
   if (!a.on) return null
   const sid: string = await $.session.id()
-  const log = (route: AutoLog['route'], why: { hold?: Hold; why?: FullWhy; error?: AutoError; busy?: Busy } = {}) =>
+  const log = (route: AutoLog['route'], why: { hold?: Hold; why?: FullWhy; error?: AutoError; busy?: Busy; noClear?: NoClear } = {}) =>
     logAuto($, sid, { at: r.at, route, ...why, msg: r.msg, threshold: s.threshold })
   const held = async (hold: Hold, why: FullWhy | null = null): Promise<Hold> => {
     await log('none', { hold, ...(why !== null ? { why } : {}) })
@@ -194,8 +194,8 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
   const goal = plan || r.blockGoal === null ? null : goalArgs(r.blockGoal, r.blockFile)
   // route B: the same chat clears itself only when the person picked Clear for this project, and never when a cron or a
   // detached process of it could outlive the clear, nor over a draft in the prompt box
-  const draft = s.renew === 'clear' && plan && (await $.prompt.read().then((b: { text: string }) => b.text.trim() !== '').catch(() => false))
-  const clear = !draft && s.renew === 'clear' && plan && (await read($, crons)) === 0 && (await $.store.get(detachedKey(sid)).catch(() => null)) !== true
+  const noClear = s.renew === 'clear' ? await whyNoClear($, sid, plan) : null
+  const clear = s.renew === 'clear' && noClear === null
   if (!clear && (await notWindows($)) !== null) return held('platform')
   const win = clear ? null : await thisWindow($)
   // a tab the router could open in another project's window is no renewal: the person reopens this window (a new number)
@@ -249,7 +249,8 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
     return null
   }
   if (windowId !== null && (await openChat($, null, windowId))) {
-    await log('tab')
+    await log('tab', noClear !== null ? { noClear } : {})
+    if (noClear !== null) $.ui.toast(`taskpass: ${noClearText(noClear, r.at)}`)
     await update($, movedOn, () => true).catch(() => {})
     watchTaken($, sid, handover)
     return null
@@ -259,6 +260,16 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
   await setAuto($, x => ({ ...x, on: false }))
   $.ui.toast('taskpass: could not open a new chat, Auto chat is off')
   return null
+}
+
+// what keeps a chat with Clear picked from clearing itself, null when nothing does; one that lasts is named before a draft
+async function whyNoClear($: any, sid: string, plan: boolean): Promise<NoClear | null> {
+  if (!plan) return { why: 'noplan' }
+  const mark = await detachedMark($, sid)
+  if (mark !== null) return { why: 'detached', ...(mark.at !== null ? { at: mark.at } : {}) }
+  if ((await read($, crons)) > 0) return { why: 'cron' }
+  const draft = await $.prompt.read().then((b: { text: string }) => b.text.trim() !== '').catch(() => false)
+  return draft ? { why: 'draft' } : null
 }
 
 // a tab or a cleared chat that did not take its hand-over sat blank and nothing said so. The chat that sent it looks once when the record's
@@ -686,7 +697,7 @@ export async function answerFresh($: any): Promise<void> {
   const lines = await read($, asks)
   if (file === null || lines.length === 0) return
   const sid: string = await $.session.id()
-  if (!(await idle($, r)) || (await read($, crons)) > 0 || (await $.store.get(detachedKey(sid)).catch(() => null)) === true) {
+  if (!(await idle($, r)) || (await read($, crons)) > 0 || (await detachedMark($, sid)) !== null) {
     $.ui.toast('taskpass: something of this chat runs or is scheduled, a /clear would drop it')
     return
   }

@@ -128,8 +128,11 @@ export type Busy = { agents: number; waiting: number; calls: number }
 /** why Auto stopped or held at a turn end past the threshold, other than a Hold */
 export type AutoError = 'running' | 'daily-limit' | 'total-limit' | 'no-window' | 'tab-failed' | 'clear-refused' | 'untaken' | 'store'
 
+/** why a renewal opened a new tab although Clear is picked: detached = a command may have left a process running, at = when it ran (absent on a mark of an older version) · cron = a /loop or wake-up is scheduled · draft = the prompt box held text · noplan = the file has no steps */
+export type NoClear = { why: 'detached' | 'cron' | 'draft' | 'noplan'; at?: number }
+
 /** one Auto decision past the threshold, or a later failure of its renewal, in $.store under autoLog:<sid>; only fixed words and numbers */
-export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold; why?: FullWhy; error?: AutoError; busy?: Busy; msg: number | null; threshold: number }
+export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold; why?: FullWhy; error?: AutoError; busy?: Busy; noClear?: NoClear; msg: number | null; threshold: number }
 
 /** one box of a plan as the turn-end check keeps it: body = its first line with no id, hold or marks, lower case; words = those of the whole box up to its "Check:"; shown = what a note says; parent = the index of the box around it */
 export type KeptBox = { open: boolean; ids: string[]; body: string; words: string[]; shown: string; parent: number | null }

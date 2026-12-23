@@ -284,7 +284,7 @@ export const register: Register = (on, options) => {
   // the block this chat writes is its own: a handoff-write call binds to that file. While Auto is on, the status entries the
   // command added are this chat's paths
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    if (detaches(e.command ?? '')) await $.store.set(detachedKey(await $.session.id()), true).catch(() => {})
+    if (detaches(e.command ?? '')) await $.store.set(detachedKey(await $.session.id()), { at: await $.clock.now().catch(() => 0) }).catch(() => {})
     const written = e.agentId === undefined ? HANDOFF_WRITE.exec(e.command ?? '')?.[1] : undefined
     return written !== undefined ? handedOver($, e, next, written) : bindShell($, e, e2 => bashTouched($, e2, next))
   })

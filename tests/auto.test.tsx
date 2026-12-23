@@ -4,7 +4,7 @@ import { focusText } from '../src/auto.ts'
 import { OLD_DOC_READS, OLD_DOC_RUN, OLD_DOC_RUNS } from '../src/legacy.mjs'
 import { namesProd } from '../src/send.ts'
 import { autoLastText, saneAutoLog } from '../src/log.ts'
-import { ASK, AUTO, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world } from './world.ts'
+import { ASK, AUTO, autoHint, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world } from './world.ts'
 import type { World } from './world.ts'
 
 test('Auto holds while a background call of this chat runs', async ($, on) => {
@@ -522,13 +522,6 @@ test('past the threshold each hold is named once: an open question in the block,
     'taskpass: Auto held: a renewal needs VS Code',
   ])
 })
-const autoHint = async ($: any) => {
-  const band = await mount($, 'vscode')
-  const text = JSON.stringify(await band.find({ type: 'Box', key: 'hint-oto' } as any))
-  await band.unmount()
-  return text
-}
-
 test('each Auto turn end past the threshold lands in autoLog:<sid>: held block, question, cooldown, a running call, then the clear; the hover row names the last', async ($, on) => {
   const w = planWorld()
   engine(on, w)
@@ -592,6 +585,12 @@ test('the stored log keeps the last 20 sane entries; the hover text of each kind
   expect(at({ error: 'no-window' })).toBe('last renewal 3m ago: no new tab, the VS Code window was not found')
   expect(at({ hold: 'question' })).toBe('last renewal 3m ago: waiting for you: a question')
   expect(autoLastText(null, 0)).toBeNull()
+  // a tab in place of a clear names its reason; only fixed words and a time are kept, and none beside a clear
+  expect(at({ route: 'tab', noClear: { why: 'detached', at: 60_000 } })).toBe('last renewal 3m ago: opened a new tab instead of a clear: a command run 2m ago may have left a process running')
+  expect(saneAutoLog([{ ...ok, route: 'tab', noClear: { why: 'detached', at: 5, cmd: 'secret' } }])).toEqual([{ ...ok, route: 'tab', noClear: { why: 'detached', at: 5 } }])
+  expect(saneAutoLog([{ ...ok, route: 'tab', noClear: { why: 'detached', at: 'x' } }])).toEqual([{ ...ok, route: 'tab', noClear: { why: 'detached' } }])
+  for (const bad of [{ why: 'rm -rf' }, { why: 'toString' }, {}, 'x', null]) expect(saneAutoLog([{ ...ok, route: 'tab', noClear: bad }])).toEqual([{ ...ok, route: 'tab' }])
+  expect(saneAutoLog([{ ...ok, route: 'clear', noClear: { why: 'cron' } }])).toEqual([{ ...ok, route: 'clear' }])
   // an unknown hold names why the chat's changes cannot be told apart
   expect(at({ hold: 'unknown', why: { cause: 'truncated', where: 'bash', chars: 65_536, ms: 40 } })).toBe(
     "last renewal 3m ago: held: uncommitted files it cannot tell from other chats' (git status came back cut at 65536 characters, around a Bash call)",

@@ -1,6 +1,6 @@
 // A renewal and [New chat]: the /clear, the new tab, the hand-over and what the next chat starts with.
 import { expect, test } from 'claude-code/testing'
-import { asChat, ASK, AUTO, block, CHAT, cleared, clears, DAY, drain, engine, hasButton, label, LAST_SEED, logOf, mount, nl, NOW, OK, PLAN, planWorld, press, PROJECT, RUN, runWorld, said, SEED, sent, settle, slot, start, stop, turn, typedPrompt, utcDay, world, LEASE } from './world.ts'
+import { asChat, ASK, AUTO, autoHint, block, CHAT, cleared, clears, DAY, drain, engine, hasButton, label, LAST_SEED, logOf, mount, nl, NOW, OK, PLAN, planWorld, press, PROJECT, RUN, runWorld, said, SEED, sent, settle, slot, start, stop, turn, typedPrompt, utcDay, world, LEASE } from './world.ts'
 import { detaches } from '../src/running.ts'
 import type { World } from './world.ts'
 
@@ -504,6 +504,53 @@ test('renew tab opens a new chat and never clears; renew clear clears when nothi
     const want = clear ? 'clear' : 'tab'
     expect([renew, detached, clears(w), w.opened.length, routes(w, 's1')]).toEqual([renew, detached, clear ? 1 : 0, clear ? 0 : 1, [want]])
     expect([renew, (slot(w, 'handover') as { via?: string } | null)?.via]).toEqual([renew, clear ? 'clear' : undefined])
+  }
+})
+
+// Clear picked and yet a new tab: the person took it for a fault, so one toast and the hover row name the reason
+const CRON = [{ id: 'c1' }]
+const NO_CLEAR: [string, { store?: unknown; command?: string; crons?: unknown[]; box?: string; bare?: true }, string][] = [
+  ['a detached command', { command: 'node server.js &' }, 'a command run 42m ago may have left a process running'],
+  ['a mark an older version stored', { store: true }, 'a command of this chat may have left a process running'],
+  ['a scheduled job', { crons: CRON }, 'a /loop or wake-up of this chat is scheduled'],
+  ['a draft', { box: 'half a thought' }, 'the prompt box held a draft'],
+  ['a file with no steps', { bare: true }, "this chat's file has no steps"],
+  ['a detached command and a draft', { command: 'nohup x', box: 'half' }, 'a command run 42m ago may have left a process running'],
+]
+for (const [name, { store, command, crons = [], box, bare }, why] of NO_CLEAR) {
+  test(`Clear is picked and ${name} sends the renewal to a new tab: one toast and the hover row say why`, async ($, on) => {
+    const w = planWorld(box === undefined ? {} : { box })
+    if (bare) w.file = ['# w', '', block('x', '-')].join(nl)
+    if (store !== undefined) w.store['detached:s1'] = store
+    engine(on, w)
+    await start($, w)
+    await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: 'ok', background_tasks: [], session_crons: crons } as any)
+    if (command !== undefined) {
+      await $.tool.call({ tool: 'Bash', command } as any)
+      await drain()
+      w.now += 42 * 60_000
+      w.file = w.file.replace(/^## HANDOFF \S+/m, `## HANDOFF ${new Date(w.now).toISOString().slice(0, 16)}Z`)
+    }
+    await $.turn.complete(turn)
+    await drain()
+    expect([clears(w), w.opened.length]).toEqual([0, 1])
+    expect(w.toasts).toEqual([`taskpass: a new tab instead of a clear: ${why}`])
+    expect(await autoHint($)).toContain(`opened a new tab instead of a clear: ${why}`)
+  })
+}
+
+test('New tab picked, or a clear that goes out, says nothing of a reason', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  for (const renew of ['tab', 'clear'] as const) {
+    Object.assign(w, planWorld())
+    w.store[PROJECT] = { at: 1, mode: 'over', threshold: 50_000, renew }
+    if (renew === 'tab') w.store['detached:s1'] = { at: w.now }
+    await start($, w)
+    await $.turn.complete(turn)
+    await drain()
+    expect([renew, w.toasts]).toEqual([renew, []])
+    expect([renew, (w.store['autoLog:s1'] as object[]).some(e => 'noClear' in e)]).toEqual([renew, false])
   }
 })
 

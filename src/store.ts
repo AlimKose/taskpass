@@ -35,6 +35,14 @@ export const HANDOVER_TTL_MS = 5 * 60_000
 export const RUN_MAX_SENT = MAX_STEPS[MAX_STEPS.length - 1]!
 export const RUN_MAX_SAME = 3
 export const detachedKey = (session: string) => `detached:${session}`
+// a command of this chat may have left a process running: at = when the last one ran, null on the bare true an older version
+// stored. Any other value still counts as a mark: a clear is the act that cannot be taken back
+export async function detachedMark($: any, session: string): Promise<{ at: number | null } | null> {
+  const v: unknown = await $.store.get(detachedKey(session)).catch(() => null)
+  if (v === null || v === undefined || v === false) return null
+  const at = atOf(v)
+  return { at: at > 0 ? at : null }
+}
 // the files a seed names {0..20}, a name {1..200} characters; another chat's change counts as shared for 2 h; at most 500
 // other chats' lists are read, and only on a renewal or a press of [Clear & answer] that has an uncommitted file of its own
 export const MAX_OWN = 20

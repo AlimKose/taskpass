@@ -2,7 +2,7 @@
 import { atom, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoError, AutoLog, FullWhy, Hold, Run, Steps } from '../types'
+import type { AutoError, AutoLog, FullWhy, Hold, NoClear, Run, Steps } from '../types'
 import { MAX_TOUCHED, saneWhy } from './own.ts'
 import { saneBusy } from './running.ts'
 import { autoLogKey, RUN_MAX_SAME } from './store.ts'
@@ -55,6 +55,18 @@ export function leftText(s: Steps | null): string | null {
 const MAX_AUTO_LOG = 20
 const AUTO_ERRORS: readonly AutoError[] = ['running', 'daily-limit', 'total-limit', 'no-window', 'tab-failed', 'clear-refused', 'untaken', 'store']
 const AUTO_ROUTES = new Set(['clear', 'tab', 'none'])
+const NO_CLEAR: Record<Exclude<NoClear['why'], 'detached'>, string> = {
+  cron: 'a /loop or wake-up of this chat is scheduled',
+  draft: 'the prompt box held a draft',
+  noplan: "this chat's file has no steps",
+}
+const saneNoClear = (v: any): NoClear | null => {
+  if (v === null || typeof v !== 'object' || !(v.why === 'detached' || (typeof v.why === 'string' && Object.hasOwn(NO_CLEAR, v.why)))) return null
+  return { why: v.why, ...(v.why === 'detached' && Number.isFinite(v.at) && v.at > 0 ? { at: v.at as number } : {}) }
+}
+// Clear is picked and yet a new tab: said once in a toast and kept on the hover row, or it looks like a fault
+export const noClearText = (n: NoClear, now: number): string =>
+  `a new tab instead of a clear: ${n.why !== 'detached' ? NO_CLEAR[n.why] : `a command ${n.at !== undefined ? `run ${age(now - n.at)} ago` : 'of this chat'} may have left a process running`}`
 const saneLogEntry = (v: any): AutoLog | null => {
   if (v === null || typeof v !== 'object' || !Number.isFinite(v.at) || !AUTO_ROUTES.has(v.route)) return null
   const msg = Number.isFinite(v.msg) && v.msg >= 0 ? (v.msg as number) : null
@@ -63,7 +75,8 @@ const saneLogEntry = (v: any): AutoLog | null => {
   const error = AUTO_ERRORS.includes(v.error) ? (v.error as AutoError) : undefined
   const why = hold === 'unknown' ? saneWhy(v.why) : null
   const busy = error === 'running' ? saneBusy(v.busy) : null
-  return { at: v.at, route: v.route, ...(hold ? { hold } : {}), ...(why !== null ? { why } : {}), ...(error ? { error } : {}), ...(busy !== null ? { busy } : {}), msg, threshold }
+  const noClear = v.route === 'clear' ? null : saneNoClear(v.noClear)
+  return { at: v.at, route: v.route, ...(hold ? { hold } : {}), ...(why !== null ? { why } : {}), ...(error ? { error } : {}), ...(busy !== null ? { busy } : {}), ...(noClear !== null ? { noClear } : {}), msg, threshold }
 }
 export const saneAutoLog = (v: any): AutoLog[] =>
   Array.isArray(v) ? v.slice(-MAX_AUTO_LOG).map(saneLogEntry).filter((x): x is AutoLog => x !== null) : []
@@ -114,6 +127,8 @@ export function autoLastText(e: AutoLog | null, now: number): string | null {
           ? HOLD[e.hold] + (e.why !== undefined ? ` (${whyText(e.why)})` : '')
           : e.route === 'clear'
             ? 'cleared this chat'
-            : 'opened a new tab'
+            : e.noClear !== undefined
+              ? `opened ${noClearText(e.noClear, now)}`
+              : 'opened a new tab'
   return `last renewal ${age(now - e.at)} ago: ${what}`
 }
