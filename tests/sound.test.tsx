@@ -292,11 +292,11 @@ test('a player that is missing never stops the hook: the turn end still returns'
 const ringOf = async ($: any, working = false) => {
   const ui = await $.ui.mount({ plugin: 'taskpass', surface: 'vscode', component: 'AbovePrompt', props: { hasSurvey: false, isWorking: working, maxRows: 10 } } as any)
   const svgs = (await ui.findAll({ type: 'Svg' } as any)) as any[]
-  const ring = svgs.find(x => JSON.stringify(x).includes('stroke-dasharray'))
+  const ring = svgs.find(x => x.props.alt === 'turn ended')
   return { ui, ring, stop: await ui.find({ type: 'Button', key: 'ring' } as any) }
 }
 
-test('no ring before a turn end; a turn end raises a swinging blue striped ring, its × stops it', async ($, on) => {
+test('no ring before a turn end; a turn end raises a ringing blue alarm clock, its × stops it', async ($, on) => {
   engine(on)
   await $.session.start({ cwd: '/repo', surface: 'vscode', isInteractive: true })
   const before = await ringOf($)
@@ -310,6 +310,7 @@ test('no ring before a turn end; a turn end raises a swinging blue striped ring,
   expect(svg).toContain('<animateTransform')
   expect(svg).toContain('type=\\"rotate\\"')
   expect(svg).toContain('#3794FF')
+  expect(svg).toContain('data-part=\\"bells\\"')
   expect(up.stop?.text).toBe('×')
   await up.ui.press({ key: 'ring' } as any)
   await settle()

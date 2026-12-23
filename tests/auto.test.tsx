@@ -822,7 +822,7 @@ test('[☐ Accept] beside Auto ticks the opt-in for the plan file and unticks it
   expect(await label($, 'accept')).toBe('☐ Accept')
   await press($, 'accept')
   expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: '', used: 0, lastAt: 0, accept: true })
-  expect(await label($, 'accept')).toBe('☑ Accept')
+  expect(await label($, 'accept')).toBe('☑')
   await press($, 'accept')
   expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: '', used: 0, lastAt: 0 })
 })
@@ -1022,6 +1022,37 @@ test('a document (.md) whose name says prod is no prod step: the step is sent', 
     'run grep -n x docs/prod-notes.md',
   ])
     expect([next, await stepSent($, w, 'w.md', next)]).toEqual([next, [`continue from .task/w.md: ${next}`]])
+})
+
+// a run stood still on this Next: a local tool that lies in tools/prod-pending. The plan's own box names no prod, so its text goes
+test('prod only in the name of a folder or a role: the same step goes in the words of the plan; an act, a bare prod or another step waits', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  const go = async (next: string, box = '14a. Note the state of the server in the list (reading only)') => {
+    Object.assign(w, runWorld({ file: ['# w', '', '- [x] 1. a', `- [ ] ${box}`, '- [ ] 15. c', ''].join(nl) }))
+    await start($, w)
+    await $.turn.complete({ ...turn, answer: said('w.md', next) })
+    await settle()
+    return sent(w)
+  }
+  const box = '14a. Note the state of the server in the list (reading only)'
+  for (const next of [
+    '14a, commands in D1 of the plan: read the 957 file names into tools/prod-pending/files.txt, then node tools/prod-pending/index.mjs --snapshot --list tools/prod-pending/files.txt --by prod-ops, then --status.',
+    '14a: node tools/prod-pending/index.mjs --status',
+  ])
+    expect([next, await go(next)]).toEqual([next, [`continue from .task/w.md: ${box}`]])
+  for (const next of [
+    '14a: node tools/prod-pending/index.mjs on prod',
+    '14a: deploy with tools/prod-pending/index.mjs',
+    '14a: node tools/prod-deploy/index.mjs',
+    '14a: node tools/x.mjs --env prod-eu',
+    '14a: restart prod-db',
+    '14a: ssh su-prod',
+    '14a: psql prod-db',
+    'node tools/prod-pending/index.mjs --status',
+  ])
+    expect([next, await go(next)]).toEqual([next, []])
+  expect(await go('14a: node tools/prod-pending/index.mjs --status', '14a. Ship it to prod')).toEqual([])
 })
 
 test('a prod word outside the document name, a script, a remote path or a document to carry out still waits', async ($, on) => {

@@ -45,6 +45,17 @@ const GONE: [string, string, string[]][] = [
 ]
 for (const [name, after, gone] of GONE) test(`a box is gone: ${name}`, () => expect(goneBoxes(OLD, after)).toEqual(gone))
 
+// a real plan, 2026-12-23: long findings cut to a line or two were told as gone. They shared 36 to 58 % of the shorter one's words, the
+// next best box 27 % at most
+test('a long box cut short in other words is kept when one new box is clearly it; with none like it, it is told', () => {
+  const long = '- [ ] The end to end stack starts in a race (build 51177, sign in run): the database health check asks pg_isready over the local socket while the first start still loads its scripts, so auth begins too early and answers 500 until the restart; seen twice this week on slow runners'
+  const short = '- [ ] End to end stack start race: fixed in 26fe49d (the workflow waits for the database over TCP), no run on GitHub yet, auth and sign in stay to be seen'
+  const other = '- [ ] Upgrade the firewall rules on the test host with the new lock file, measure the three values the runbook lists and note who was blocked by mistake'
+  const plan = (box: string) => ['# w', '', '- [ ] 1. Build', '', '## Findings', box, ''].join(nl)
+  expect(goneBoxes(plan(long), plan(short))).toEqual([])
+  expect(goneBoxes(plan(long), plan(other)).length).toBe(1)
+})
+
 test('of two boxes with the same words one deleted is told; a closed box that left is not', () => {
   const two = ['- [ ] 1. Run the tests', '- [ ] 2. Build', '- [ ] 3. Run the tests', '- [x] 4. Pack', ''].join(nl)
   expect(goneBoxes(two, ['- [ ] 1. Run the tests', '- [ ] 2. Build', ''].join(nl))).toEqual(['3. Run the tests'])

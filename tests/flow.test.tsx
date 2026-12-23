@@ -58,6 +58,7 @@ test('a press shows the check by what happened: red when asked, yellow when the 
   expect(w.submitted[0]!.startsWith(CHECK)).toBe(true)
   let d = (await auto($))!
   expect(d.alt).toBe('Auto 25%')
+  expect(d.source).toContain('dur="3s"')
   expect(d.source).toContain(RED)
   expect(d.source).toContain('repeatCount="indefinite"')
   expect(await label($, 'oto')).toBe('×')
@@ -82,10 +83,12 @@ test('a press shows the check by what happened: red when asked, yellow when the 
   expect(d.source).toContain(GREEN)
   expect(d.source).toContain('repeatCount="3"')
   expect(sent(w)).toEqual(['continue from .task/w.md: 2. b wrapped'])
-  await fire(w, 2_600)
+  // three calm flashes, 4.8 s, and the drawing goes after them
+  expect(d.source).toContain('dur="1.6s"')
+  await fire(w, 5_000)
   expect(await auto($)).toBeNull()
   expect(await label($, 'oto')).toBe('Auto 0/5')
-  expect(await edge($, 'row-auto')).toBe('#3794FF')
+  expect(await edge($, 'row-auto')).toBe('promptBorder')
 })
 
 test('a press while the chat works is 10 % until the check goes; × turns Auto off and the button is back', async ($, on) => {
@@ -259,4 +262,26 @@ test('a plan asked for whose first step names prod starts Auto and waits there',
   await answer($)
   expect(isOn(w)).toBe(true)
   expect(sent(w)).toEqual([])
+})
+
+test('Tasks is red too when boxes left the plan, until a turn that loses none, and when the plan file cannot be read', async ($, on) => {
+  const w = talked({ file: ['# w', '', '- [x] 1. set up', '- [ ] 2. write the login form', '- [ ] 3. measure the load time', ''].join(nl) })
+  engine(on, w)
+  await start($, w)
+  const alarm = () => drawing($, /^Tasks /)
+  await answer($)
+  expect(await alarm()).toBeNull()
+  await typedPrompt($, 'go on')
+  w.file = ['# w', '', '- [x] 1. set up', '- [ ] 2. write the login form', ''].join(nl)
+  await answer($)
+  const d = (await alarm())!
+  expect(d.alt).toBe('Tasks 1/2 · 1 box gone')
+  expect(d.source).toContain(RED)
+  expect(d.source).toContain('dur="3s"')
+  await answer($)
+  expect(await alarm()).toBeNull()
+  // grown past the size taskpass reads
+  w.file = '# w' + nl + 'x'.repeat(5_000_000)
+  await answer($)
+  expect((await alarm())?.alt).toBe('Tasks -')
 })
