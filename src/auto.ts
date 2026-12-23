@@ -15,7 +15,7 @@ import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
 import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
-import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, touchedKey } from './store.ts'
+import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, thrice, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
 import { count, NL, SAFE_FILE, samePath, utcDay } from './text.ts'
 
@@ -446,7 +446,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sin
     return null
   }
   const mark = async () => {
-    if (r.sig !== null) await $.store.set(markKey(dir, file), { sig: r.sig, head: r.headAt, touched })
+    if (r.sig !== null) await thrice(() => $.store.set(markKey(dir, file), { sig: r.sig, head: r.headAt, touched })).catch(() => {})
   }
   const same = run.open === left ? run.same + 1 : 0
   if (same >= RUN_MAX_SAME) {
@@ -462,7 +462,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sin
   // the accept is this boundary's one send and counts as a continue
   if (accept) {
     if (!takeSend(since)) return null
-    await $.store.set(key, { sent: run.sent + 1, same, open: left, why: null })
+    await thrice(() => $.store.set(key, { sent: run.sent + 1, same, open: left, why: null }))
     await mark()
     await update($, botTurn, () => true)
     await update($, ringing, () => false)
@@ -474,7 +474,8 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sin
   const step = (await inOrder($, file, said, steps.next)) ?? steps.next
   const go = !namesProd(step, file)
   if (go && !takeSend(since)) return null
-  await $.store.set(key, { sent: go ? run.sent + 1 : run.sent, same, open: left, why: null })
+  // a count that cannot be written sends nothing: the limits of a run stand on it
+  await thrice(() => $.store.set(key, { sent: go ? run.sent + 1 : run.sent, same, open: left, why: null }))
   if (!go) return 'prod'
   await mark()
   await update($, botTurn, () => true)

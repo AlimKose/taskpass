@@ -5,7 +5,7 @@ import type { Atom } from 'claude-code'
 import type { Bond, TitleDue } from '../types'
 import { TAG } from './legacy.mjs'
 import { boundFile, findTaskDir, homeDir, MAX_BYTES, measure, nearestTaskDir } from './place.ts'
-import { bondKey, HANDOVER_TTL_MS, handoverKey, KEEP_BONDS, MAX_BONDS, prune, saneBond, saneCount, saneHandover } from './store.ts'
+import { bondKey, HANDOVER_TTL_MS, handoverKey, KEEP_BONDS, MAX_BONDS, prune, saneBond, saneCount, saneHandover, thrice } from './store.ts'
 import { ARCHIVE_NAME, isUint, normPath, SAFE_FILE, samePath, utcDay } from './text.ts'
 import { CODE_COUNT, codeAt, codeIndex, inheritedCode, MAX_CHATS, MAX_TITLE_CHARS, planCode, SANE_TITLE, titleOf, withCode } from './title.ts'
 
@@ -67,7 +67,7 @@ export async function claimLease($: any, file: string): Promise<Lease | null> {
     const key = leaseKey(dir, file)
     const sid: string = await $.session.id()
     const now: number = await $.clock.now()
-    const held = await $.store.get(key, { isVersioned: true })
+    const held: any = await thrice(() => $.store.get(key, { isVersioned: true }))
     noCas = !Number.isInteger(held?.version)
     if (noCas) return null
     const l = saneLease(held?.value)
@@ -83,7 +83,7 @@ export async function claimLease($: any, file: string): Promise<Lease | null> {
     const old = l?.token ?? (isUint(raw, MAX_LEASE_TOKEN) ? (raw as number) : 0)
     const title = await ownTitleNow($).catch(() => null)
     const next: Lease = { session: sid, token: mine ? old : Math.min(old + 1, MAX_LEASE_TOKEN), at: now, ...(title !== null ? { title } : {}) }
-    const r = await $.store.set(key, next, { ifVersion: held.version })
+    const r: any = await thrice(() => $.store.set(key, next, { ifVersion: held.version }))
     if (r?.isSet !== true) return null
     if (l === null) await pruneLeases($, now).catch(() => {})
     return next
