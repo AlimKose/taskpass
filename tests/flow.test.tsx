@@ -281,7 +281,33 @@ test('Tasks is red too when boxes left the plan, until a turn that loses none, a
   await answer($)
   expect(await alarm()).toBeNull()
   // grown past the size taskpass reads
-  w.file = '# w' + nl + 'x'.repeat(5_000_000)
+  w.size = 2_000_000
   await answer($)
   expect((await alarm())?.alt).toBe('Tasks -')
+})
+
+// a plan is written anew by a script, held by another program or checked out again: for a moment there is none to read. The chat lost its
+// plan there without a word, and Auto with it
+test('a plan file that is away for a moment keeps its chat and Auto; away for more than a minute it lets go', async ($, on) => {
+  const w = talked({ files: { 'w.md': PLAN } })
+  w.store[AUTO] = { ...(w.store[AUTO] as object), on: true }
+  engine(on, w)
+  await start($, w)
+  const alarm = () => drawing($, /^Tasks /)
+  expect(await alarm()).toBeNull()
+  delete w.files!['w.md']
+  await bash($, 'node write-the-plan.mjs')
+  expect((await alarm())?.alt).toBe('Tasks -')
+  expect(w.store['bond:s1']).toBeDefined()
+  w.now += 30_000
+  w.files!['w.md'] = PLAN
+  await answer($)
+  expect(await alarm()).toBeNull()
+  expect(sent(w).length).toBe(1)
+  delete w.files!['w.md']
+  await answer($)
+  w.now += 61_000
+  await answer($)
+  expect(w.store['bond:s1']).toBeUndefined()
+  expect(await alarm()).toBeNull()
 })

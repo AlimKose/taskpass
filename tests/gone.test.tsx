@@ -1,7 +1,7 @@
 // The check at each turn end: an open box that left the plan with no [x], no hold and no move is told once on the next prompt.
 import { expect, test } from 'claude-code/testing'
 import { boxesOf, goneFrom } from '../src/gone.ts'
-import { drain, engine, label, nl, PROJECT, prompt, runWorld, start, turn } from './world.ts'
+import { drain, engine, label, mount, nl, PROJECT, prompt, runWorld, start, turn } from './world.ts'
 import type { World } from './world.ts'
 
 const goneBoxes = (before: string, after: string) => goneFrom(boxesOf(before)!, boxesOf(after)!)
@@ -97,7 +97,9 @@ test('a box deleted in a turn gives one note with its text on the next prompt an
   expect(await notes($)).toEqual([])
   w.file = without(STEP3)
   await end($)
-  expect(await label($, 'tasks')).toBe('Tasks 1/3 · ⚠1 · 1 box gone')
+  const band = await mount($, 'vscode')
+  expect(((await band.findAll({ type: 'Svg' } as any)) as any[]).map(x => x.props.alt)).toContain('Tasks 1/3 · ⚠1 · 1 box gone')
+  await band.unmount()
   const [note, ...rest] = await notes($)
   expect(rest).toEqual([])
   expect(note).toContain('"3. Write the error page"')

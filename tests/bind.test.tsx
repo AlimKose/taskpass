@@ -45,8 +45,10 @@ test('a chat binds to the one .task file its prompt names and keeps it while a n
   await settle()
   await $.turn.complete(turn)
   expect(await fileLine($)).toBe('b.md')
-  // the bound file gone: the bond drops and nothing takes its place
+  // the bound file gone for more than a minute: the bond drops and nothing takes its place
   delete w.files!['b.md']
+  await $.turn.complete(turn)
+  w.now += 61_000
   await $.turn.complete(turn)
   expect(await fileLine($)).toBeUndefined()
 })
@@ -112,6 +114,8 @@ test('a gone file drops the stored bond too', async ($, on) => {
   await start($, w)
   expect(await fileLine($)).toBe('a.md')
   delete w.files!['a.md']
+  await $.turn.complete(turn)
+  w.now += 61_000
   await $.turn.complete(turn)
   expect(await fileLine($)).toBeUndefined()
   expect(w.store['bond:s1']).toBeUndefined()
