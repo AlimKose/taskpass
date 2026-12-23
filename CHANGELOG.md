@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-23
+
 ### Added
 
 - Option `person_mark`, by default `❓`: the sign of a question only the person can answer. Accept never takes it, whatever its tag.
@@ -106,4 +108,5 @@ First public version.
 - Panes for context use, tasks, sound and help.
 - Options `question_mark` and `font_patch`, and an optional status line.
 
+[0.2.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.2.0
 [0.1.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.1.0
