@@ -411,6 +411,30 @@ test('a store that refuses the hand-over clears nothing, leaves no record, and t
   }
 })
 
+test('a write of the lease or of the step count refused twice does not stop a run: the step goes out once', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  for (const call of ['set lease', 'set run', 'set mark']) {
+    Object.assign(w, runWorld())
+    await start($, w)
+    w.breaks = { [call]: 2 }
+    await $.turn.complete(turn)
+    await drain()
+    expect([call, sent(w)]).toEqual([call, [SEED]])
+    expect((w.store[RUN] as { sent: number }).sent).toBe(1)
+  }
+})
+
+test('a write of the lease refused twice past the threshold does not stop the renewal', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  await start($, w)
+  w.breaks = { 'set lease': 2 }
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(1)
+})
+
 test('a draft in the prompt box is not cleared away: the renewal opens a new tab', async ($, on) => {
   const w = planWorld({ box: 'half a thought' })
   await renewed($, on, w)
