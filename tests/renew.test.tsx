@@ -1,6 +1,6 @@
 // A renewal and [New chat]: the /clear, the new tab, the hand-over and what the next chat starts with.
 import { expect, test } from 'claude-code/testing'
-import { asChat, ASK, AUTO, block, CHAT, cleared, clears, DAY, drain, engine, hasButton, label, LAST_SEED, logOf, mount, nl, NOW, OK, PLAN, planWorld, press, PROJECT, RUN, runWorld, said, SEED, sent, settle, slot, start, stop, turn, utcDay, world } from './world.ts'
+import { asChat, ASK, AUTO, block, CHAT, cleared, clears, DAY, drain, engine, hasButton, label, LAST_SEED, logOf, mount, nl, NOW, OK, PLAN, planWorld, press, PROJECT, RUN, runWorld, said, SEED, sent, settle, slot, start, stop, turn, typedPrompt, utcDay, world } from './world.ts'
 import { detaches } from '../src/running.ts'
 import type { World } from './world.ts'
 
@@ -766,6 +766,41 @@ test('a new tab that never takes its hand-over is told to the person and logged 
   await start($, w)
   await drain()
   expect(w.submitted).toEqual([])
+})
+
+test('the tab a renewal left says the plan went on in the next chat, and its button does not touch the plan\'s switch', async ($, on) => {
+  const w = tabWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(logOf(w)).toEqual([['tab', '-']])
+  expect(await label($, 'oto')).toBe('Auto: next chat')
+  expect([await hasButton($, 'max'), await hasButton($, 'accept')]).toEqual([false, false])
+  await press($, 'oto')
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(w.toasts).toEqual(['taskpass: this plan went on in the next chat, switch Auto there. A prompt sent here brings this button back.'])
+  // the next chat turned Auto off meanwhile: a prompt here brings the button back with the value of now
+  w.store[AUTO] = { ...(w.store[AUTO] as object), on: false }
+  await typedPrompt($, 'what did you change?')
+  await drain()
+  expect(await label($, 'oto')).toMatch(/^Auto \d+\/\d+$/)
+  const band = await mount($, 'vscode')
+  expect(((await band.find({ type: 'Button', key: 'oto' } as any)) as any)?.props?.variant).toBe('secondary')
+  await band.unmount()
+})
+
+test('a new tab that took no hand-over gives the old tab its Auto button back', async ($, on) => {
+  const w = tabWorld()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(await label($, 'oto')).toBe('Auto: next chat')
+  w.now += 5 * 60_000 + 1_000
+  for (const t of w.afters ?? []) t.fire()
+  await drain()
+  expect(await label($, 'oto')).toMatch(/^Auto \d+\/\d+$/)
 })
 
 test('a store that rejects a call once does not cost the new tab its hand-over', async ($, on) => {

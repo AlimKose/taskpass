@@ -208,20 +208,40 @@ test('three turn ends in a row with the open count unchanged stop the run: Auto 
   expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 1, why: null })
 })
 
-test('twenty continues with no person\'s prompt stop the run', async ($, on) => {
+test('the number on the Auto button is also the limit of continues with no person\'s prompt', async ($, on) => {
   const w = runWorld()
-  w.store[RUN] = { sent: 19, same: 0, open: 5 }
+  engine(on, w)
+  for (const max of [5, 20, 50]) {
+    Object.assign(w, runWorld())
+    w.store[AUTO] = { on: true, max, day: '', used: 0, lastAt: 0 }
+    w.store[RUN] = { sent: max - 1, same: 0, open: 5, why: null }
+    await start($, w)
+    await $.turn.complete(turn)
+    await settle()
+    expect([max, sent(w).length]).toEqual([max, 1])
+    w.file = PLAN.replace('- [ ] 2. b', '- [x] 2. b')
+    await $.turn.complete(turn)
+    await settle()
+    expect([max, sent(w).length]).toEqual([max, 1])
+    expect(w.store[RUN]).toEqual({ sent: max, same: 0, open: 1, why: 'cap' })
+    expect(w.toasts).toEqual([`taskpass: Auto chat is off, ${max} steps sent with no prompt of yours`])
+  }
+})
+
+test('a run past 20 steps goes on when the person picked 50, and the hover row counts the steps', async ($, on) => {
+  const w = runWorld()
+  w.store[AUTO] = { on: true, max: 50, day: '', used: 0, lastAt: 0 }
+  w.store[RUN] = { sent: 20, same: 0, open: 5, why: null }
   engine(on, w)
   await start($, w)
   await $.turn.complete(turn)
   await settle()
   expect(sent(w).length).toBe(1)
-  w.file = PLAN.replace('- [ ] 2. b', '- [x] 2. b')
-  await $.turn.complete(turn)
-  await settle()
-  expect(sent(w).length).toBe(1)
-  expect(w.store[RUN]).toEqual({ sent: 20, same: 0, open: 1, why: 'cap' })
-  expect(w.toasts).toEqual(['taskpass: Auto chat is off, 20 steps sent with no prompt of yours'])
+  expect((w.store[RUN] as { sent: number }).sent).toBe(21)
+  await start($, w)
+  const band = await mount($, 'vscode')
+  expect(JSON.stringify(await band.find({ type: 'Box', key: 'hint-oto' } as any))).toContain('21 of 50 steps sent with no prompt of yours')
+  await band.unmount()
 })
 
 test('only a prompt a person sent resets the counters; taskpass, a notification, a schedule or a plugin does not', async ($, on) => {
