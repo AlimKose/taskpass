@@ -13,6 +13,10 @@ const MAX_CHANGED = 200
 // the same work in other words: this share of the shorter box's words, {0..1}. A merge needs more, since any long box holds a few
 const SAME_WORDS = 0.6
 const MERGED_WORDS = 0.8
+// a long box cut to a line or two in other words: fewer words shared, but enough of them, and this many times the share of the next best
+const CUT_WORDS = 0.33
+const CUT_MIN = 8
+const CUT_CLEAR = 1.5
 // words every step may have
 const COMMON = new Set(['the', 'and', 'for', 'with', 'its', 'from', 'that', 'this', 'also'])
 
@@ -98,6 +102,17 @@ export function goneFrom(was: KeptBox[], now: KeptBox[]): string[] {
     if (to.has(i)) continue
     const j = fresh.find(j => !used.has(j) && was[i]!.ids.some(id => now[j]!.ids.some(x => goesOn(id, x))))
     if (j !== undefined) pair(i, j)
+  }
+  // cut short: one new box is clearly the closest to it
+  for (const i of left) {
+    if (to.has(i)) continue
+    const a = was[i]!
+    const near = fresh.filter(j => !used.has(j)).map(j => {
+      const n = shares(a, now[j]!)
+      return { j, n, share: n / Math.max(1, Math.min(a.words.length, now[j]!.words.length)) }
+    }).sort((x, y) => y.share - x.share)
+    const best = near[0]
+    if (best !== undefined && best.n >= CUT_MIN && best.share >= CUT_WORDS && best.share >= CUT_CLEAR * (near[1]?.share ?? 0)) pair(i, best.j)
   }
   // merged: an open box that changed now says it all
   const whole = new Set(was.map(b => b.words.join(' ')))

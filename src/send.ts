@@ -8,6 +8,7 @@ import { behindNote, seenNow } from './handoff.ts'
 import { DOC_READ, DOC_RUN, LIVE } from './legacy.mjs'
 import { ownDirty, ownNote, UNKNOWN_OWN_NOTE } from './own.ts'
 import { boundFile, homeDir, inOrder } from './place.ts'
+import { headOf } from './plan.ts'
 import { openChat } from './platform.ts'
 import { dropCarry, dropHandover, putHandover, sendCarry } from './store.ts'
 import { NL, SAFE_FILE } from './text.ts'
@@ -48,6 +49,20 @@ export const namesProd = (step: string, file: string | null): boolean => {
   if (!RUN_PROD.test(rest)) return false
   if (GOES_LIVE.test(rest.replace(DOC, ' '))) return true
   return RUN_PROD.test(rest.replace(DOC, (doc: string, at: number) => (onlyRead(rest.slice(0, at), rest.slice(at + doc.length)) ? ' ' : doc)))
+}
+// prod as the first part of a longer name, "tools/prod-pending/x.mjs" or "--by prod-ops": what a thing is called, not where the step acts
+const IN_NAME = /(?<![\w-])prod(?:uction)?(?=[-_][a-z])/gi
+// with one of these in the Next the name may well be the target
+const ACTS = /\b(?:deploy|ship|releas|launch|publish|migrat|roll|cut|restart|reload|stop|start|push|apply|restore|drop|delet|truncat|updat|insert|ssh|scp|rsync|psql|docker|kubectl|systemctl|curl)|--?(?:env|environment|target|host|stage|context|profile|project)\b/i
+// the step that goes out: the answer's own Next (said) in the plan's order, else the plan's. A Next that is held for prod in a name alone goes in
+// the words of the plan's box, when that is the same step and names no prod: the run stood still on a local tool in
+// tools/prod-pending (2026-12-23). A bare prod, an act or another step still waits
+export async function stepOut($: any, file: string | null, said: string | null, box: string | null): Promise<string | null> {
+  const next = await inOrder($, file, said, box)
+  if (next === null || box === null || next === box || !namesProd(next, file) || namesProd(box, file)) return next
+  const id = headOf(box).ids[0]
+  const same = id !== undefined && next.startsWith(id) && /^\s*[.,:;)]/.test(next.slice(id.length))
+  return same && !ACTS.test(next) && !namesProd(next.replace(IN_NAME, ' '), file) ? box : next
 }
 // every goal taskpass sets ends by itself: https://code.claude.com/docs/en/goal
 const GOAL_TURNS = 20
@@ -104,7 +119,7 @@ export async function newChat($: any, r: Reading): Promise<boolean> {
   await sendCarry($, cwd, at)
   const seen = r.blockGoal === null && r.blockFile !== null ? await seenNow($, r.blockFile) : null
   if (seen !== null) {
-    const next = await inOrder($, r.blockFile, seen.next, r.steps?.next ?? null)
+    const next = await stepOut($, r.blockFile, seen.next, r.steps?.next ?? null)
     const head = next !== null && !namesProd(next, r.blockFile) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
     const own = await ownDirty($)
     const note = own === null ? UNKNOWN_OWN_NOTE : ownNote(own)

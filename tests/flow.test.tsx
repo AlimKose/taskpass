@@ -296,7 +296,8 @@ test('a plan file that is away for a moment keeps its chat and Auto; away for mo
   const alarm = () => drawing($, /^Tasks /)
   expect(await alarm()).toBeNull()
   delete w.files!['w.md']
-  await bash($, 'node write-the-plan.mjs')
+  await answer($)
+  expect(sent(w)).toEqual([])
   expect((await alarm())?.alt).toBe('Tasks -')
   expect(w.store['bond:s1']).toBeDefined()
   w.now += 30_000

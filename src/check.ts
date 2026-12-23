@@ -24,8 +24,8 @@ export const CHECK_TEXT: Record<CheckStep, string> = {
   done: 'the plan is ready',
   fault: 'Auto cannot read the plan yet and sends nothing: ask Claude to write its steps as `- [ ]` boxes in run order',
 }
-// three flashes of the drawing (icons.ts), then the button is back
-const DONE_MS = 2_600
+// three flashes of the drawing (icons.ts), 4.8 s, then the button is back
+const DONE_MS = 5_000
 
 // why Auto cannot run a plan: a list of work with no box, or an Order line against its boxes. A file with neither box nor list may
 // be a note, which is a fault only where a plan was asked for (asked)

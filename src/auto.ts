@@ -10,10 +10,10 @@ import { behindNote, hasAnswered, seenNow, transcriptAnswer } from './handoff.ts
 import { holdText, leftText, logAuto, OTO_COOLDOWN_MS, stopText } from './log.ts'
 import type { RunStop } from './log.ts'
 import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NOTE } from './own.ts'
-import { boundBlock, boundFile, findTaskDir, homeDir, inOrder, measure } from './place.ts'
+import { boundBlock, boundFile, findTaskDir, homeDir, measure } from './place.ts'
 import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
-import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT } from './send.ts'
+import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT, stepOut } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
 import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedKey, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, thrice, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
@@ -187,7 +187,7 @@ async function handOver($: any, r: Reading, s: BandSettings, lines: string[], si
   // the answer goes word for word with or without a handoff line (a block written by handoff-write leaves none); with it
   // carried, its own ➡️ line is the Next before the first open box
   const last = plan && seen !== null && seen.last !== '' ? seen.last : null
-  const next = plan ? await inOrder($, r.blockFile, seen?.next ?? null, steps.next) : null
+  const next = plan ? await stepOut($, r.blockFile, seen?.next ?? null, steps.next) : null
   const head = next !== null && !namesProd(next, r.blockFile) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
   const carried = last !== null ? [LAST_SEED, last, ...(accepting ? [ACCEPT_LAST_SEED] : [])] : accepting ? [ACCEPT_SEED, ...lines] : []
   const text = [head, ...carried, ...[note, plan ? await behindNote($, r.blockFile) : ''].filter(x => x !== '')].join(NL)
@@ -479,7 +479,7 @@ async function carryOn($: any, r: Reading, s: BandSettings, lines: string[], sin
   }
   // a step that names prod waits for the person, Auto stays on: their prompt resets the counters. This answer's own Next first,
   // unless it jumps the plan's order; holds above still win: a plan with every box held sends nothing
-  const step = (await inOrder($, file, said, steps.next)) ?? steps.next
+  const step = (await stepOut($, file, said, steps.next)) ?? steps.next
   const go = !namesProd(step, file)
   if (go && !takeSend(since)) return null
   // a count that cannot be written sends nothing: the limits of a run stand on it

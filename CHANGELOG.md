@@ -33,7 +33,7 @@ All notable changes to this project are listed here. The format follows
 - The mode is **On** or **Off**. A chat or project set to Always or Over before reads as On.
 - A new logo, the letters TP with a check mark: on the row, the plugin icon, the site and the preview image.
 - The row stands in groups: the figures, a box with the mode and the threshold, a box with Auto and all its settings, then the buttons.
-  In VS Code the boxes have a frame, and the Auto box is blue while Auto is on.
+  In VS Code the boxes have a thin grey frame, 3 px off what they hold.
 - **Tasks** is always on the row while taskpass is on: `Tasks -` in a chat with no plan file, red when Auto cannot read the plan.
 - The threshold is 300k conversation tokens by default, 250k before. A value you clicked stays.
 - `h` is a plain figure. **Save handoff** takes its place past the threshold when the saved block is older than the last commit.
@@ -44,6 +44,9 @@ All notable changes to this project are listed here. The format follows
 - A `➡️ Next step:` line is read like `➡️ Next:`.
 - The number on the Auto button limits both the new chats of a day and the steps sent with no prompt of yours. The steps had a limit of 20
   of their own that no button showed. The number is 20 by default, 5 before; one you picked stays. The hover row counts the steps.
+- A ticked **Accept** is green. The mark of a turn's end is a ringing alarm clock, a striped ring before.
+- The text of the plan check flashes once each 3 s, and its three green flashes take twice as long.
+- **Tasks** is also red, with a flash each 3 s, when open boxes left the plan in the last turn or the plan file cannot be read.
 - The plan check after a press of Auto also looks at the plan itself: does each open step still fit the code, stand in the right order
   and have a check that can fail, and is a step that needs you on hold. Before, it only compared the file with the chat.
 - After a renewal with **New tab**, the Auto button of the chat left behind says **Auto: next chat**. It kept showing the switch as it was
@@ -71,6 +74,11 @@ All notable changes to this project are listed here. The format follows
   line to type, as a new tab was; when the store refuses the hand-over nothing is cleared and Auto tries once more after 30 s.
 - A cleared chat that never took its hand-over no longer stops Auto for one answer in a chat of another plan, and the notice shown
   there names the folder and the line to type. A store that refuses the lease or the step count once or twice no longer stops a run.
+- A step no longer waits as a production step when only the name of a folder or a role in Claude's Next starts with prod, as in
+  `tools/prod-pending/list.mjs`: the same step goes out in the words of the plan. A bare prod, a deploy, a restart and the like still wait.
+- A plan file that cannot be read for a moment, as when a script writes it anew, no longer unbinds its chat and stops Auto without a word.
+  **Tasks** turns red; the chat lets go of the file once it is gone for more than a minute.
+- A long finding cut to a line or two is no longer told as gone.
 - Auto no longer clears a chat with a draft in the prompt box, it opens a new tab. A prompt you send while Auto writes the hand-over stops
   that renewal.
 - A chat that wrote its plan file with a shell command or a script was not bound to it: no Tasks, no Auto, and its handoff was not saved.

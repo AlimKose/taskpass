@@ -4,7 +4,7 @@ import type { Atom } from 'claude-code'
 
 import type { Bond, TitleDue } from '../types'
 import { TAG } from './legacy.mjs'
-import { boundFile, findTaskDir, homeDir, MAX_BYTES, measure, nearestTaskDir } from './place.ts'
+import { boundFile, findTaskDir, freeFor, homeDir, MAX_BYTES, measure, nearestTaskDir } from './place.ts'
 import { bondKey, HANDOVER_TTL_MS, handoverKey, KEEP_BONDS, MAX_BONDS, prune, saneBond, saneCount, saneHandover, thrice } from './store.ts'
 import { ARCHIVE_NAME, isUint, normPath, SAFE_FILE, samePath, utcDay } from './text.ts'
 import { CODE_COUNT, codeAt, codeIndex, inheritedCode, MAX_CHATS, MAX_TITLE_CHARS, planCode, SANE_TITLE, titleOf, withCode } from './title.ts'
@@ -208,7 +208,7 @@ async function moveTitle($: any, file: string): Promise<void> {
 export async function bindNamed($: any, text: string, title = true): Promise<void> {
   try {
     const file = namedFile(text)
-    if (file !== null && (await boundFile($)) === null) await bind($, file, title)
+    if (file !== null && (await freeFor($, file))) await bind($, file, title)
   } catch {}
 }
 // the file this chat's own handoff-write call writes is its file, a move included
@@ -245,7 +245,7 @@ export async function bindEdited($: any, p: string): Promise<void> {
     const m = TASK_PATH.exec(p)
     const file = m?.[2]
     if (!m || file === undefined || !SAFE_FILE.test(file) || ARCHIVE_NAME.test(file)) return
-    if ((await boundFile($)) !== null) return
+    if (!(await freeFor($, file))) return
     const dir = await findTaskDir($)
     if (dir === null || !samePath(dir, m[1] ?? '')) return
     if ((await $.fs.stat(`${dir}/${file}`).catch(() => null)) === null) return
@@ -286,7 +286,7 @@ export async function bindShell($: any, e: any, next: (e: any) => Promise<any>):
       return a !== null && (now !== dir ? a.at >= since : b === null || a.at !== b.at || a.size !== b.size)
     })
     const [one] = wrote
-    if (wrote.length === 1 && one !== undefined && (await boundFile($)) === null && !(await drivenByOther($, one))) await bind($, one)
+    if (wrote.length === 1 && one !== undefined && (await freeFor($, one)) && !(await drivenByOther($, one))) await bind($, one)
   } catch {}
   return ran
 }

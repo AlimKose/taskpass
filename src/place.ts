@@ -13,6 +13,22 @@ const reading = atom({ plugin: 'taskpass', key: 'reading' } as const, null)
 const autoChat: Atom<AutoChat> = atom({ plugin: 'taskpass', key: 'autoChat' } as const, AUTO_DEFAULTS)
 
 export const MAX_BYTES = 2_000_000
+// the bound file was not there at a reading: since when. A script that writes it anew or a checkout takes it away for a moment, so the bond
+// goes only after this long; until then Tasks is red
+const planAway: Atom<{ file: string; since: number } | null> = atom({ plugin: 'taskpass', key: 'planAway' } as const, null)
+const AWAY_MS = 60_000
+// true = away for good
+async function awayFor($: any, dir: string, file: string): Promise<boolean> {
+  // there and not readable (held, a link, too big): the bond stays, Tasks says so
+  if ((await $.fs.stat(`${dir}/${file}`).catch(() => null)) !== null) return false
+  // a file this chat never read here is no plan on its way back
+  if ((await read($, reading) as Reading | null)?.blockFile !== file) return true
+  const now: number = await $.clock.now()
+  const v = await read($, planAway)
+  if (v !== null && v.file === file) return now - v.since > AWAY_MS
+  await update($, planAway, () => ({ file, since: now }))
+  return false
+}
 
 // $.session.cwd() follows the chat's own cd, so it names no project. home = the folder the chat started in, kept over a reload
 // and a /clear; a bond keeps it and its plan's .task folder, so an engine restart does too. Every key and every git call of
@@ -170,11 +186,13 @@ export async function measure($: any): Promise<Reading> {
     if (dir !== null) {
       const file = await boundFile($)
       const block = file !== null ? await boundBlock($, dir, file) : null
+      const left = file !== null && block === null && (await awayFor($, dir, file))
       // the file left: the bond goes with it
-      if (file !== null && block === null) await $.store.delete(bondKey(await $.session.id()))
+      if (left) await $.store.delete(bondKey(await $.session.id()))
+      if ((block !== null || left) && (await read($, planAway)) !== null) await update($, planAway, () => null)
       blockAt = block?.ts ?? null
       blockClear = block?.clear ?? false
-      blockFile = block?.file ?? null
+      blockFile = block?.file ?? (left ? null : file)
       blockTitle = block?.title ?? null
       blockGoal = block?.goal ?? null
       tasks = block && (block.items.length > 0 || (block.findingRows?.length ?? 0) > 0)
@@ -196,6 +214,11 @@ export async function measure($: any): Promise<Reading> {
   return next
 }
 
+// the chat can take this file: it holds none, or the one it holds is away
+export async function freeFor($: any, file: string): Promise<boolean> {
+  const held = await boundFile($)
+  return held === null || (held !== file && (await read($, planAway))?.file === held)
+}
 export async function boundFile($: any): Promise<string | null> {
   return saneBond(await $.store.get(bondKey(await $.session.id())).catch(() => null))?.file ?? null
 }

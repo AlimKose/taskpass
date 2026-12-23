@@ -7,17 +7,15 @@ export const HELP_BLUE = '#3794FF'
 export const LOGO = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="1.5 4.85 21 14.3"><path d="M1.5 4.851L14.138 4.851L11.432 7.864L8.572 7.864L8.572 11.081L6.887 9.523L5.355 11.055L5.355 7.864L1.5 7.864ZM5.355 13.915L8.572 17.03L8.572 19.149L5.355 19.149ZM15.415 4.851L17.381 4.851A5.119 5.119 0 0 1 17.381 15.089L14.828 15.089L14.828 19.149L11.636 19.149L11.636 14.017L13.398 12.102L18.938 12.102A0.357 0.357 0 0 0 19.296 11.745L19.296 10.877A0.906 0.906 0 0 1 19.296 9.064L19.296 8.221A0.357 0.357 0 0 0 18.938 7.864L13.321 7.864L13.321 9.013L14.215 9.804L8.726 15.804L5.279 12.511L6.887 10.826L8.649 12.46Z" fill="#EF1826"/></svg>`
 export const LOGO_W = 19
 export const LOGO_H = 13
-// the attention ring: a blue ring of 8 stripes hung from a short line, swinging from its top like the gear turns (SMIL in an
-// image: no timer, no redraw). An image takes no press (webview 2.1.352 drops an Svg inside a Button, a Box takes no press), so
-// an × button beside it stops it
-export const RING_W = 20
-export const RING_H = 16
-const RING_R = 4.5
-const RING_STRIPES = 8
-const RING_SWING_DEG = 16
-const RING_SWING_S = 1.2
-const RING_DASH = (2 * Math.PI * RING_R) / RING_STRIPES
-export const RING = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${RING_W} ${RING_H}"><g><animateTransform attributeName="transform" type="rotate" values="-${RING_SWING_DEG} 10 1;${RING_SWING_DEG} 10 1;-${RING_SWING_DEG} 10 1" dur="${RING_SWING_S}s" repeatCount="indefinite"/><path d="M10 1V5" stroke="${HELP_BLUE}" stroke-width="1.5" stroke-linecap="round"/><circle cx="10" cy="9.5" r="${RING_R}" fill="none" stroke="${HELP_BLUE}" stroke-width="2" stroke-dasharray="${(RING_DASH * 0.6).toFixed(3)} ${(RING_DASH * 0.4).toFixed(3)}"/></g></svg>`
+// the turn-end alarm: a blue alarm clock whose bells shake it, then a rest (SMIL in an image: no timer, no redraw). An image takes
+// no press (webview 2.1.352 drops an Svg inside a Button, a Box takes no press), so an × button beside it stops it
+export const RING_W = 18
+export const RING_H = 18
+const RING_DEG = 14
+const RING_S = 1.8
+const RING_SHAKE = [0, RING_DEG, -RING_DEG, RING_DEG, -RING_DEG, RING_DEG, 0, 0].map(d => `${d} 9 10`).join(';')
+const RING_TIMES = '0;0.07;0.17;0.27;0.37;0.47;0.55;1'
+export const RING = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${RING_W} ${RING_H}"><g fill="none" stroke="${HELP_BLUE}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><animateTransform attributeName="transform" type="rotate" values="${RING_SHAKE}" keyTimes="${RING_TIMES}" dur="${RING_S}s" repeatCount="indefinite"/><circle cx="9" cy="10.5" r="5"/><path d="M9 7.8V10.5L10.9 11.7M5.6 14.4L4.3 16M12.4 14.4L13.7 16M9 5.3V3.4"/><path data-part="bells" fill="${HELP_BLUE}" stroke-width="1" d="M2.3 6.6A2.9 2.9 0 0 1 6.5 2.9ZM15.7 6.6A2.9 2.9 0 0 0 11.5 2.9Z"/></g></svg>`
 // the badge that stands for "running" on VS Code: a green gear one row button high that turns, the count of running jobs still
 // in its hole; past 99 the gear stays empty and "99+" stands beside it. A Button keeps only the text of its children and a Box
 // takes no press (webview 2.1.314), so it is drawn, not composed. SMIL in an image (SvgProps): it turns by itself, no timer and
@@ -36,25 +34,27 @@ const FLASH_GREEN = '#2E9E44'
 const FLASH_FONT = 12
 const FLASH_CHAR = 6.6
 const textWidth = (text: string) => Math.ceil(text.length * FLASH_CHAR)
-const flashText = (text: string, x: number, y: number, fill: string, inner: string) =>
-  `<text x="${x}" y="${y}" dominant-baseline="central" font-size="${FLASH_FONT}" font-weight="600" textLength="${textWidth(text)}" lengthAdjust="spacingAndGlyphs" fill="${fill}">${text}${inner}</text>`
-// the plan check on the Auto text: red below 50 %, yellow from there, green at 100. The text flashes about once a second (under the
-// three a second of WCAG 2.3.1), three times when it is done; the line under it is as long as the percent
+const flashText = (text: string, x: number, y: number, fill: string, inner: string, weight = 600) =>
+  `<text x="${x}" y="${y}" dominant-baseline="central" font-size="${FLASH_FONT}" font-weight="${weight}" textLength="${textWidth(text)}" lengthAdjust="spacingAndGlyphs" fill="${fill}">${text}${inner}</text>`
+// the plan check on the Auto text: red below 50 %, yellow from there, green at 100. The text flashes once each 3 s, three
+// times when it is done (far under the three a second of WCAG 2.3.1); the line under it is as long as the percent
 const CHECK_W = 1.5
+const SLOW_FLASH = '<animate attributeName="opacity" values="1;1;0.15;1" keyTimes="0;0.8;0.9;1" dur="3s" repeatCount="indefinite"/>'
 export function checkMark(pct: number | null): { source: string; width: number; alt: string } {
   const alt = pct === null ? 'Auto: plan not ready' : `Auto ${pct}%`
   const color = pct === null || pct < 50 ? FLASH_RED : pct < 100 ? FLASH_YELLOW : FLASH_GREEN
   const width = textWidth(alt)
-  const flash = `<animate attributeName="opacity" values="1;0.2;1" dur="${pct === 100 ? 0.8 : 1.2}s" repeatCount="${pct === 100 ? 3 : 'indefinite'}"/>`
+  const flash = pct === 100 ? '<animate attributeName="opacity" values="1;0.2;1" dur="1.6s" repeatCount="3"/>' : SLOW_FLASH
   const line = pct === null ? '' : `<path d="M0 ${BADGE_H - 1}H${width}" stroke="${color}" stroke-opacity="0.25" stroke-width="${CHECK_W}"/><path d="M0 ${BADGE_H - 1}H${(width * pct) / 100}" stroke="${color}" stroke-width="${CHECK_W}"/>`
   return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}">${flashText(alt, 0, GEAR_C - 1, color, flash)}${line}</svg>`, width, alt }
 }
-// the Tasks text where Auto cannot read the plan: text and frame in red, one flash each 3 s
+// a word in green beside its own button: the ticked Accept
+export const greenWord = (text: string) => ({ source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${textWidth(text)} ${BADGE_H}">${flashText(text, 0, GEAR_C, FLASH_GREEN, '', 400)}</svg>`, width: textWidth(text) })
+// the Tasks text where taskpass cannot follow the plan: text and frame in red, one flash each 3 s
 const ALARM_PAD = 6
 export function tasksAlarm(text: string): { source: string; width: number } {
   const width = textWidth(text) + 2 * ALARM_PAD
-  const flash = '<animate attributeName="opacity" values="1;1;0.15;1" keyTimes="0;0.8;0.9;1" dur="3s" repeatCount="indefinite"/>'
-  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}"><g>${flash}<rect x="0.75" y="0.75" width="${width - 1.5}" height="${BADGE_H - 1.5}" rx="4" fill="none" stroke="${FLASH_RED}" stroke-width="1.5"/>${flashText(text, ALARM_PAD, GEAR_C, FLASH_RED, '')}</g></svg>`, width }
+  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}"><g>${SLOW_FLASH}<rect x="0.75" y="0.75" width="${width - 1.5}" height="${BADGE_H - 1.5}" rx="4" fill="none" stroke="${FLASH_RED}" stroke-width="1.5"/>${flashText(text, ALARM_PAD, GEAR_C, FLASH_RED, '')}</g></svg>`, width }
 }
 const GEAR_TEETH = 8
 const GEAR_TURN_S = 6

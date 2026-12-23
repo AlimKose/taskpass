@@ -9,7 +9,7 @@ starts the next one.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/row-dark.svg">
-  <img src="docs/row-light.svg" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, a box with mode On and threshold 250k, a blue box with Auto 2/5, New tab and Accept, then Goal, Tasks 4/9, New chat, sound, help and 2 running jobs">
+  <img src="docs/row-light.svg" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, a box with mode On and threshold 250k, a box with Auto 2/5, New tab and a green Accept, then Goal, Tasks 4/9, New chat, sound, help and 2 running jobs">
 </picture>
 
 *The row above the prompt in VS Code. A drawing with example numbers, not a screenshot.*
@@ -90,15 +90,15 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 | **Save handoff** | Stands in place of `h` past the threshold when the block is older than the last commit, or there is none: ask for one now. |
 | **On / Off** | This chat's mode, [explained below](#settings). |
 | `250k` | The threshold in conversation tokens, 50k to 400k. |
-| **Auto 2/5**, **+** | Auto, with the chats it opened today and the limit you pick for this plan with **+**, 5 to 50. The limit also counts the steps sent with no prompt from you. The box around it is blue while Auto is on. After a click it first shows [the plan check](#how-auto-works). |
+| **Auto 2/5**, **+** | Auto, with the chats it opened today and the limit you pick for this plan with **+**, 5 to 50. The limit also counts the steps sent with no prompt from you. After a click it first shows [the plan check](#how-auto-works). |
 | **New tab / Clear** | How Auto starts the fresh chat. |
-| **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. |
+| **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. Green while it is ticked. |
 | **Goal** | Puts `/goal` in the prompt box; blue while a goal runs. |
-| **Tasks 4/9** | The plan's steps, with `⚠n` for open findings. `Tasks -`: no plan file yet. Red: Auto cannot read the plan. `n boxes gone`: open steps left the file in the last turn, not ticked. Opens [the Tasks window](#tasks-and-open-plans). |
+| **Tasks 4/9** | The plan's steps, with `⚠n` for open findings. `Tasks -`: no plan file yet. `n boxes gone`: open steps left the file in the last turn, not ticked. Red, with a flash each 3 seconds: taskpass cannot follow the plan, because Auto cannot read its steps, the file cannot be read or steps are gone. Opens [the Tasks window](#tasks-and-open-plans). |
 | **New chat** | Opens a chat that continues this one. This chat stays open. |
 | **✓** | Appears when Claude asked with a recommendation: approve it. |
 | **Clear & answer** | Appears past the threshold when Claude asked: answer in a fresh context. |
-| ♪, **?**, gear | Sound, help, and the number of running jobs. |
+| ♪, **?**, gear | Sound, help, and the number of running jobs. A ringing alarm clock beside ♪: a turn ended or Claude waits for you; **×** stops it. |
 
 Point at an item for its explanation. Auto and what is in its box, Goal, Tasks, New chat and Clear & answer are drawn in VS
 Code only.

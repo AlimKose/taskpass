@@ -15,7 +15,7 @@ const soundCfg: Atom<SoundCfg> = atom({ plugin: 'taskpass', key: 'sound' } as co
 // person's prompt and taken at the turn end. lastBeep: when a sound last started, so a Stop and a Notification that land
 // together play once
 const botTurn: Atom<boolean> = atom({ plugin: 'taskpass', key: 'botTurn' } as const, false)
-// the ring on the row: it swings from a turn end or a wait the person is needed for until a press on its ×, the person's next
+// the alarm clock on the row: it rings from a turn end or a wait the person is needed for until a press on its ×, the person's next
 // prompt or a tool that runs after that wait; taskpass's own turns raise none
 const ringing: Atom<boolean> = atom({ plugin: 'taskpass', key: 'ringing' } as const, false)
 // a prompt came since the last turn end that is no report of a background task: someone waits for this turn's answer. True until the
