@@ -58,6 +58,8 @@ export type World = {
   refuse?: string
   // this many store deletes reject first, the same way
   refuseDeletes?: number
+  // calls of this name that throw before the next one works
+  breaks?: { [call: string]: number }
   // the one git repo: git run in a folder outside it exits 128, as in a folder with no repo; unset = every folder is one
   repo?: string
   // what is on disk at and under each .git, path to text (a file) or to a time (a .git folder, a log); unset = every .git/logs/HEAD is there, at headAt
@@ -117,6 +119,12 @@ export function world(over: Partial<World> = {}): World {
 }
 
 export function engine(on: any, w: World) {
+  const breaks = (call: string) => {
+    const left = w.breaks?.[call] ?? 0
+    if (left === 0) return
+    w.breaks![call] = left - 1
+    throw new Error(`${call} refused`)
+  }
   on('session.usage', async () => {
     // one call waits, the next ones do not
     const gate = w.usageGate
@@ -166,13 +174,14 @@ export function engine(on: any, w: World) {
   })
   on('store.set', async (_: unknown, e: { key: string; value: unknown; ifVersion?: number }) => {
     await gated('set', e.key)
+    breaks(`set ${e.key.split(':')[0]}`)
     if (w.refuse === e.key) throw new Error('store lock not got in time')
     if (e.ifVersion !== undefined && e.ifVersion !== version(e.key)) return { value: { isSet: false, version: version(e.key) } }
     w.store[e.key] = e.value
     wrote(e.key)
     return { value: e.ifVersion === undefined ? undefined : { isSet: true, version: version(e.key) } }
   })
-  on('store.keys', () => ({ value: Object.keys(w.store) }))
+  on('store.keys', () => (breaks('store.keys'), { value: Object.keys(w.store) }))
   on('store.delete', (_: unknown, e: { key: string; ifVersion?: number }) => {
     if ((w.refuseDeletes ?? 0) > 0) {
       w.refuseDeletes = w.refuseDeletes! - 1
@@ -290,6 +299,7 @@ export function engine(on: any, w: World) {
     return { isFilled: true }
   })
   on('prompt.submit', (_: unknown, e: { text: string; asUser?: boolean; origin?: { asUser?: boolean } }) => {
+    breaks('prompt.submit')
     w.submitted.push(e.text)
     ;(w.asUser ??= []).push(e.asUser === true || e.origin?.asUser === true)
     return { text: e.text }

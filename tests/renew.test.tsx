@@ -314,6 +314,125 @@ test('a clear record past its TTL is dropped at any chat\'s turn end and its fil
   expect(sent(w)).toEqual([SEED])
 })
 
+// a renewal can break off at each of its calls: the seed is taken in the end, or the chat stays and the person is told. Never a
+// blank chat that says nothing
+const renewed = async ($: any, on: any, w: World) => {
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+}
+const fireAll = async (w: World, below = Infinity) => {
+  for (const t of (w.afters ?? []).splice(0).filter(t => t.ms < below)) t.fire()
+  await drain()
+}
+
+test('a store that fails while the cleared chat reads its values does not cost it the seed', async ($, on) => {
+  const w = planWorld()
+  await renewed($, on, w)
+  expect(clears(w)).toBe(1)
+  w.breaks = { 'store.keys': 3 }
+  await cleared($, w)
+  expect(w.submitted).toEqual([OK(SEED)])
+})
+
+test('a store that fails through the whole start of the next chat: it looks again by itself and sends the seed once', async ($, on) => {
+  const w = planWorld()
+  await renewed($, on, w)
+  w.breaks = { 'store.keys': 6 }
+  await cleared($, w)
+  expect(w.submitted).toEqual([])
+  expect(slot(w, 'handover')).not.toBeNull()
+  w.now += 3_000
+  await fireAll(w, 60_000)
+  expect(w.submitted).toEqual([OK(SEED)])
+  expect(slot(w, 'handover')).toBeNull()
+  w.now += 6 * 60_000
+  await fireAll(w)
+  expect([w.submitted.length, w.toasts]).toEqual([1, []])
+})
+
+test('a new tab whose store fails at its start looks again and sends the seed once', async ($, on) => {
+  const w = tabWorld()
+  await renewed($, on, w)
+  expect(w.opened.length).toBe(1)
+  w.session = 's2'
+  w.startedAt = w.now + 1_000
+  w.breaks = { 'store.keys': 6 }
+  await start($, w)
+  await drain()
+  expect(w.submitted).toEqual([])
+  w.now += 3_000
+  await fireAll(w, 60_000)
+  expect(w.submitted).toEqual([OK(SEED)])
+})
+
+test('a cleared chat that never took its seed is told to the person with the line to type, and logged', async ($, on) => {
+  const w = planWorld()
+  await renewed($, on, w)
+  w.session = 's2'
+  w.startedAt = w.now + 1_000
+  w.now += 5 * 60_000 + 1_000
+  await fireAll(w)
+  expect(w.toasts).toEqual(['taskpass: the cleared chat did not take the hand-over. Type in it: continue from .task/w.md'])
+  expect(logOf(w)).toEqual([['clear', '-'], ['none', 'untaken']])
+  expect(slot(w, 'handover')).toBeNull()
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+})
+
+test('a seed the next chat could not send waits in its prompt box, and the person is told', async ($, on) => {
+  const w = planWorld()
+  await renewed($, on, w)
+  w.breaks = { 'prompt.submit': 1 }
+  await cleared($, w)
+  expect(w.submitted).toEqual([])
+  expect(w.fills).toEqual([OK(SEED)])
+  expect(w.toasts).toEqual(['taskpass: could not send the hand-over; it is in the prompt box, press Enter'])
+})
+
+test('a store that refuses the hand-over clears nothing, leaves no record, and the renewal is tried once more by itself', async ($, on) => {
+  const w = planWorld()
+  engine(on, w)
+  for (const call of ['set handover', 'set carry', 'set lease']) {
+    Object.assign(w, planWorld(), { afters: [], breaks: {} })
+    await start($, w)
+    // the first lease write is this turn end's own claim
+    w.breaks = { [call]: 1 }
+    await $.turn.complete(turn)
+    await drain()
+    if (call !== 'set lease') {
+      expect([call, clears(w), slot(w, 'handover'), slot(w, 'carry')]).toEqual([call, 0, null, null])
+      expect(logOf(w)).toEqual([['none', 'store']])
+      w.now += 31_000
+      await fireAll(w, 60_000)
+    }
+    expect([call, clears(w), (slot(w, 'handover') as { text: string } | null)?.text]).toEqual([call, 1, OK(SEED)])
+    expect((w.store[AUTO] as { used: number }).used).toBe(1)
+  }
+})
+
+test('a draft in the prompt box is not cleared away: the renewal opens a new tab', async ($, on) => {
+  const w = planWorld({ box: 'half a thought' })
+  await renewed($, on, w)
+  expect([clears(w), w.opened.length, logOf(w)]).toEqual([0, 1, [['tab', '-']]])
+})
+
+test('a prompt the person sends while the hand-over is written stops the clear and takes the record back', async ($, on) => {
+  const w = planWorld()
+  let go = () => {}
+  engine(on, w)
+  await start($, w)
+  w.storeGate = { op: 'set', key: 'handover:c:/repo#w.md', until: new Promise<void>(r => (go = r)) }
+  const end = $.turn.complete(turn)
+  await drain()
+  await typedPrompt($, 'wait, one more thing')
+  go()
+  await end
+  await drain()
+  expect([clears(w), w.opened.length, slot(w, 'handover'), slot(w, 'carry')]).toEqual([0, 0, null, null])
+  expect((w.store[AUTO] as { used: number }).used).toBe(0)
+})
+
 test('a session cron sends the renewal to a new tab, never /clear', async ($, on) => {
   const w = planWorld()
   engine(on, w)
