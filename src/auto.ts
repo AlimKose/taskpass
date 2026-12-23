@@ -311,13 +311,21 @@ async function refused($: any, sid: string): Promise<void> {
 }
 
 // a clear whose hand-over nobody took: the chat that cleared ends another turn, or the record outlived its TTL. The record goes,
-// Auto goes off, one toast; the turn end does nothing else
+// Auto goes off, one toast; the turn end does nothing else (true). Another plan's record, left by a chat that is gone, is told by
+// its folder and file and logged under that chat; its Auto stays on as in watchTaken, and this chat's turn end goes on: an
+// end held here would stop a run that has nothing to do with it
 export async function untaken($: any): Promise<boolean> {
   const now: number = await $.clock.now()
   const sid: string = await $.session.id()
   const left = (await slots($, HANDOVER, saneHandover)).find(({ value: h }) => h.via === 'clear' && (h.from === sid || now - h.at > HANDOVER_TTL_MS))
   if (left === undefined || !(await takeSlot($, left))) return false
   const h = left.value
+  if (h.from !== sid && autoKey(h.cwd, h.file) !== autoKey(await homeDir($), (await boundFile($)) ?? '')) {
+    const folder = h.cwd.split(/[\\/]/).filter(x => x !== '').pop() ?? h.cwd
+    $.ui.toast(`taskpass: a cleared chat in ${folder} did not take the ${h.fill === true ? 'question' : 'hand-over'}. Type in it: ${continueText(h.file)}`)
+    await logAuto($, h.from ?? sid, { route: 'none', error: 'untaken', msg: null, threshold: 0 }).catch(() => {})
+    return false
+  }
   if (h.fill === true) {
     $.ui.toast('taskpass: the cleared chat did not take the question')
     return true

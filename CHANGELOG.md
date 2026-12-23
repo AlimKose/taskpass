@@ -67,6 +67,8 @@ All notable changes to this project are listed here. The format follows
 - A renewal that broke off half way could leave a blank chat that said nothing. Now the fresh chat looks again up to three times when its
   store failed at the start; a hand-over it could not send waits in its prompt box; a cleared chat that took nothing is reported with the
   line to type, as a new tab was; when the store refuses the hand-over nothing is cleared and Auto tries once more after 30 s.
+- A cleared chat that never took its hand-over no longer stops Auto for one answer in a chat of another plan, and the notice shown
+  there names the folder and the line to type. A store that refuses the lease or the step count once or twice no longer stops a run.
 - Auto no longer clears a chat with a draft in the prompt box, it opens a new tab. A prompt you send while Auto writes the hand-over stops
   that renewal.
 - A chat that wrote its plan file with a shell command or a script was not bound to it: no Tasks, no Auto, and its handoff was not saved.
