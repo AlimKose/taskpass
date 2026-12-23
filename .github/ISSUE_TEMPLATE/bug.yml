@@ -23,7 +23,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      placeholder: taskpass 0.2.0, Claude Code 2.1.353, VS Code 1.151, Windows 11
+      placeholder: taskpass 0.2.1, Claude Code 2.1.353, VS Code 1.151, Windows 11
     validations:
       required: true
   - type: dropdown

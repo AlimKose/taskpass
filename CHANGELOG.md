@@ -5,6 +5,22 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-23
+
+### Changed
+
+- A ticked Accept is one button again, not a tick with the word beside it. With `font_patch` its text is green.
+- `font_patch` runs again at a turn end, at most once each 10 minutes: an extension update is patched before the restart that loads it.
+  A toast says when to reload the window.
+- The site and the README show VS Code itself in place of drawings; the start page and the four guides are written anew.
+
+### Fixed
+
+- `font_patch` did nothing on Claude Code 2.1.357: a chat does not know its window yet when it starts. taskpass now asks again.
+- `font_patch` on 2.1.357: lit buttons kept their fill, dim ones their grey text, the row's frame lost its upper corners, and a prompt
+  taskpass sent showed Claude Code's own words around it.
+- Chats that start at the same time could read an extension file while another was writing it. Files are now swapped in whole.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added
@@ -108,5 +124,6 @@ First public version.
 - Panes for context use, tasks, sound and help.
 - Options `question_mark` and `font_patch`, and an optional status line.
 
+[0.2.1]: https://github.com/AlimKose/taskpass/releases/tag/v0.2.1
 [0.2.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.2.0
 [0.1.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.1.0

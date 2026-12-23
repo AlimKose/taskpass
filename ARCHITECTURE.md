@@ -43,7 +43,8 @@ file has them.
 | `guard.mjs`, `store-dir.mjs` | the scripts above | Input checks; where the store is |
 
 `docs/` is the project's site, plain HTML with no build. `tests/site.node.mjs` checks its links, titles and sitemap. A new page
-goes into `sitemap.xml` and the guide lists by hand; `social.png` is `social.svg` drawn at 1280 by 640.
+goes into `sitemap.xml` and the guide lists by hand; `social.png` is `brand/social.html` drawn at 1280 by 640. Its
+pictures are screenshots of VS Code, taken anew when the row changes.
 
 ## Words used in the code
 

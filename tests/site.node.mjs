@@ -78,24 +78,34 @@ test('the site loads no script and nothing from another host, and stays small', 
   for (const p of pages) {
     assert.doesNotMatch(p.html, /<script(?! type="application\/ld\+json")/)
     assert.doesNotMatch(p.html, /<(?:img|source|link rel="(?:icon|stylesheet)")[^>]*https?:/)
-    // the page with its style, icon and drawing {0..40 KB}; the preview image is for other sites only
-    assert.ok(['style.css', 'icon.svg', 'row-light.svg', 'tasks-light.svg', p.file].reduce((n, f) => n + statSync(at(`docs/${f}`)).size, 0) < 40_000)
+    // the page with its style and icon {0..40 KB}, its pictures in one theme {0..400 KB}; the preview image is for other sites only
+    const size = fs => fs.reduce((n, f) => n + statSync(at(`docs/${f}`)).size, 0)
+    assert.ok(size(['style.css', 'icon.svg', p.file]) < 40_000, p.file)
+    assert.ok(size([...p.html.matchAll(/<img [^>]*src="([^"]+)"/g)].map(m => m[1])) < 400_000, `${p.file}: pictures`)
   }
   assert.doesNotMatch(read('docs/style.css'), /@import|url\(/)
 })
 
-test('the page names the shipped version, and the drawings and their texts show the default numbers', () => {
+test('the pages name the shipped version, and the picture texts show the default numbers', () => {
   const { version } = JSON.parse(read('.claude-plugin/plugin.json'))
-  assert.ok(read('docs/index.html').includes(`Version ${version},`))
+  const index = read('docs/index.html')
+  assert.ok(index.includes(`Version ${version},`))
+  // new pictures belong to each version: the caption names the one they were taken of
+  for (const f of ['README.md', 'docs/index.html']) assert.ok(read(f).includes(`taskpass ${version} in VS Code.`), f)
   const store = read('src/store.ts')
   const threshold = `${Number(/DEFAULTS: BandSettings = .*threshold: ([\d_]+)/.exec(store)[1].replaceAll('_', '')) / 1000}k`
   const auto = `/${/AUTO_DEFAULTS: AutoChat = .*max: (\d+)/.exec(store)[1]}`
-  for (const t of ['light', 'dark']) {
-    const row = read(`docs/row-${t}.svg`)
-    assert.ok(row.includes(`>${threshold}<`), `row-${t}: ${threshold}`)
-    assert.match(row, new RegExp(`>Auto \\d+${auto}<`))
-  }
-  for (const f of ['README.md', 'docs/index.html']) assert.match(read(f), new RegExp(`threshold ${threshold}, a box with Auto \\d+${auto}[^\\d]`), f)
+  for (const f of ['README.md', 'docs/index.html', 'docs/context-window-full.html']) assert.match(read(f), new RegExp(`threshold ${threshold}, a box with Auto \\d+${auto}[^\\d]`), f)
+})
+
+test('every picture has a text, a size and a dark twin', () => {
+  for (const p of pages)
+    for (const [tag] of p.html.matchAll(/<img [^>]*>/g)) {
+      assert.match(tag, /alt="[^"]{20,}"/, `${p.file}: ${tag}`)
+      assert.match(tag, /width="\d+" height="\d+"/, `${p.file}: ${tag}`)
+      const src = /src="([^"]+)-light\.webp"/.exec(tag)?.[1]
+      assert.ok(src !== undefined && p.html.includes(`srcset="${src}-dark.webp"`), `${p.file}: ${tag}`)
+    }
 })
 
 test('every preview image text is the same on all pages', () => {

@@ -45,24 +45,19 @@ li { margin-bottom: 0.35rem; }
 .note { color: var(--soft); font-size: 0.95rem; }
 code, pre { font-family: var(--mono); font-size: 0.9em; }
 pre { max-width: 42rem; margin: 0 0 1rem; padding: 0.9rem 1rem; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; line-height: 1.5; }
-picture { display: block; overflow-x: auto; }
-.row { display: block; width: 100%; min-width: 40rem; max-width: 860px; height: auto; margin: 2.5rem 0 0.5rem; }
+picture { display: block; }
+.shot { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+.shot.wide { width: 100%; margin: 2rem 0 0.75rem; }
+.steps { max-width: none; padding: 0; list-style: none; counter-reset: step; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); gap: 1.25rem 2rem; }
+.steps li { counter-increment: step; margin: 0; }
+.steps b { display: block; margin-bottom: 0.2rem; }
+.steps b::before { content: counter(step) ". "; color: var(--pass); }
+.soft { color: var(--soft); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin: 1.5rem 0 0; }
 .actions + .note { margin-top: 0.9rem; }
 .button { padding: 0.6rem 1.1rem; background: var(--pass); border-radius: 6px; color: var(--on-pass); font-weight: 650; text-decoration: none; }
 .button:hover { text-decoration: underline; }
 
-/* the pass: one slip of text that lies over the edge of both chats */
-.pass { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; margin: 1.5rem 0 1rem; }
-.chat { margin: 0; padding: 1rem 1.1rem 5.5rem; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--soft); font-size: 0.95rem; }
-.chat b { display: block; margin-bottom: 0.4rem; color: var(--ink); }
-.slip { grid-column: 1 / -1; justify-self: center; width: min(40rem, 88%); margin: -4.25rem 0 0; padding: 1rem 1.2rem; overflow-x: auto; background: var(--pass); border: 0; border-radius: 6px; color: var(--on-pass); white-space: pre-wrap; }
-@media (max-width: 38rem) {
-  .pass { grid-template-columns: 1fr; }
-  .chat { padding-bottom: 2.25rem; }
-  .slip { grid-column: 1; grid-row: 2; width: 94%; margin: -1.25rem 0; }
-  .chat.next { grid-row: 3; padding: 2.25rem 1.1rem 1rem; }
-}
 
 .table { overflow-x: auto; margin: 0 0 1rem; }
 table { width: 100%; min-width: 40rem; border-collapse: collapse; font-size: 0.97rem; }
@@ -78,10 +73,8 @@ th, td { padding: 0.65rem 0.9rem 0.65rem 0; border-bottom: 1px solid var(--line)
 .does li { margin: 0; }
 .does li > b:first-child { display: block; }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1rem 2rem; align-items: start; }
-.tasks { display: block; width: 100%; max-width: 560px; height: auto; }
 @media (max-width: 52rem) {
   .split { grid-template-columns: minmax(0, 1fr); }
-  .tasks { min-width: 30rem; }
 }
 .crumbs { margin: 1.5rem 0 -1.5rem; color: var(--soft); font-size: 0.95rem; }
 footer { margin-top: 4.5rem; padding: 1.5rem 0 2.5rem; border-top: 1px solid var(--line); color: var(--soft); font-size: 0.95rem; }

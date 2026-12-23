@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude Code handoff to a new session: how to do it</title>
-<meta name="description" content="Keep context between Claude Code sessions with a short handoff file. A template to copy, what to write in it, and how to automate it.">
+<meta name="description" content="Move a Claude Code task to a new session without losing decisions. A handoff prompt to copy, a real example, what to leave out, and how to automate it.">
 <link rel="canonical" href="https://alimkose.github.io/taskpass/handoff-to-new-session.html">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="taskpass">
 <meta property="og:title" content="Claude Code handoff to a new session: how to do it">
-<meta property="og:description" content="Keep context between Claude Code sessions with a short handoff file. A template to copy, what to write in it, and how to automate it.">
+<meta property="og:description" content="Move a Claude Code task to a new session without losing decisions. A handoff prompt to copy, a real example, what to leave out, and how to automate it.">
 <meta property="og:url" content="https://alimkose.github.io/taskpass/handoff-to-new-session.html">
 <meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
 <meta property="og:image:width" content="1280">
@@ -25,7 +25,7 @@
     {
       "@type": "TechArticle",
       "headline": "Claude Code handoff to a new session: how to do it",
-      "description": "Keep context between Claude Code sessions with a short handoff file. A template to copy, what to write in it, and how to automate it.",
+      "description": "Move a Claude Code task to a new session without losing decisions. A handoff prompt to copy, a real example, what to leave out, and how to automate it.",
       "url": "https://alimkose.github.io/taskpass/handoff-to-new-session.html",
       "image": "https://alimkose.github.io/taskpass/social.png",
       "datePublished": "2026-12-22",
@@ -69,53 +69,64 @@
 <main>
 <p class="crumbs"><a href="./">taskpass</a> / Handoff to a new session</p>
 <h1>Hand off a Claude Code task to a new session</h1>
-<p class="lead">A new Claude Code session can read your repository and your <code>CLAUDE.md</code>. It does not know what you decided an hour ago. A few lines in a file close that gap.</p>
+<p class="lead">A new session can read your code. It cannot read your last three hours. Five lines in a file tell it where the work stands, what comes next and which road was a dead end.</p>
 <p class="note">Updated <time datetime="2026-12-23">23 December 2026</time>, checked against the Claude Code documentation of that day.</p>
-
-<h2>Do it by hand</h2>
-<p>Before you leave the full chat, send this:</p>
+<h2>Copy this prompt</h2>
+<p>Send it in the full chat, at the end of a step:</p>
 <pre><code>Write a handoff for a new session to .task/login-page.md:
 Where: what is done and checked, with file names
 Next: the one next step, and the first command or file
 Pitfall: what we tried that did not work, or what surprised us
 Open question: what I still have to decide, or -
 Only facts from this session. At most ten lines.</code></pre>
-<p>Read the file. Then open a new chat and type:</p>
+<p>Read the file and correct it. Then open a new chat and type:</p>
 <pre><code>Read .task/login-page.md, check that it matches the code, and do the next step.</code></pre>
+<p>The check matters. The note is from one moment, and the code may have moved since.</p>
 
-<h2>What belongs in it</h2>
+<h2>What a good one looks like</h2>
+<div class="split">
+<div>
+<p>The block at the end of this file is a whole handoff. It is short because the plan above it already says what the work is.</p>
 <ul>
-<li><b>One next step.</b> A list of ten makes the new chat choose, and it knows less than the old one did.</li>
-<li><b>Dead ends.</b> The code shows what worked. Only the old chat knows what did not.</li>
-<li><b>A commit.</b> With its hash the new chat can see whether the code moved on since.</li>
-<li><b>What was checked, and what was not.</b> "Tests pass" and "not run yet" are different starting points.</li>
+<li><b>Where</b> names what was checked, not only what was written.</li>
+<li><b>Next</b> is one step, with the file to open first.</li>
+<li><b>Pitfall</b> saves the next chat an hour: this API answers 200 even when it fails.</li>
+<li><b>The code after the time</b> is the commit, so the next chat can see what changed since.</li>
 </ul>
-<p>Leave out what the repository already says: file lists, long code, the history of the day.</p>
-
-<h2>Or let the plugin do it</h2>
-<p>With taskpass, Claude ends an answer that moved the plan with a hidden line, and the plugin saves it as a block:</p>
-<div class="pass">
-<p class="chat"><b>Chat 1 is full</b>Claude ends its answer with one hidden line. taskpass saves it in your plan file.</p>
-<p class="chat next"><b>Chat 2 starts empty</b>A hook adds the block to your first prompt, word for word.</p>
-<pre class="slip"><code>## HANDOFF 2026-01-15T10:42Z · 9e0edb7
-Where: step 1 done, form validates e-mail and password
-Next: 2. connect the form to the API, start in src/api.ts
-Pitfall: the API returns 200 with an error body
-Open question: -</code></pre>
 </div>
-<p>In the next chat you type <code>continue from .task/login-page.md</code>, or you click <b>New chat</b> in VS Code. A hook adds the newest block, the goal and the open steps to that prompt. Older blocks move to an archive file, so the plan stays short.</p>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="plan-file-dark.webp">
+<img class="shot" src="plan-file-light.webp" width="510" height="604" loading="lazy" alt="The plan file login-page.md in VS Code: nine steps with checkboxes, four of them ticked, one finding, and the handoff block taskpass wrote at the end">
+</picture>
+</div>
+
+<h2>What makes a handoff useless</h2>
+<ul>
+<li><b>Ten next steps.</b> The new chat has to choose, and it knows less than the old one did. Put the list in the plan and one step in the handoff.</li>
+<li><b>"Everything works."</b> "Tests pass" and "not run yet" are different starting points. Say which.</li>
+<li><b>No dead ends.</b> The code shows what worked. Only the old chat knows what did not.</li>
+<li><b>A copy of the repository.</b> File lists and long code are one command away. Leave them out.</li>
+</ul>
+
+<h2>Let taskpass write it</h2>
+<p>With the plugin on, you do not send that prompt. Claude ends each answer that moved the plan with a hidden line, and taskpass saves it as the block in the picture. In the next chat a hook adds the newest block, the goal and the open steps to your first prompt.</p>
+<ul>
+<li><b>By hand:</b> click <b>New chat</b>, or type <code>continue from .task/login-page.md</code> in any chat of the repository.</li>
+<li><b>By itself:</b> with <b>Auto</b> on, the next chat opens when this one passes your limit.</li>
+</ul>
+<p>Older blocks move to an archive file, so the plan stays short.</p>
 <pre><code>/plugin marketplace add AlimKose/taskpass
 /plugin install taskpass@taskpass</code></pre>
-<p>The handoff is as good as the line Claude writes, so read it before you rely on it.</p>
+<p>A handoff is as good as the line Claude writes. Read it before you rely on it.</p>
 
-<h2>Why not resume the old session?</h2>
-<p><code>claude --resume</code> and <code>claude --continue</code> bring the whole conversation back, and with it the context that was full. They are right when you only closed the window. See <a href="compact-vs-clear.html">the ways side by side</a>.</p>
+<h2>Why not just resume the old session?</h2>
+<p><code>claude --resume</code> and <code>claude --continue</code> bring the whole conversation back, and with it the context that was full. They are right when you only closed the window. <a href="compact-vs-clear.html">Compare the ways side by side</a>.</p>
 
 <h2>More guides</h2>
 <ul class="guides">
-<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, when auto-compaction runs and what it keeps, and four ways out.</span></li>
-<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, /rewind and --resume included, in one table.</span></li>
-<li><a href="long-running-tasks.html">Work through a long task list</a><span>By hand, /goal, /loop or Auto: what starts the next turn and what stops it.</span></li>
+<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, when Claude Code compacts by itself, and which way out fits your task.</span></li>
+<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What the model still knows after each one, in one table, and what each one costs.</span></li>
+<li><a href="long-running-tasks.html">Work through a long task list</a><span>How to write a plan Claude can follow, and what /goal, /loop and Auto each do with it.</span></li>
 </ul>
 </main>
 <footer>

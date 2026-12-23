@@ -1,6 +1,6 @@
 {
   "name": "taskpass",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Works through a long plan step by step, across as many Claude Code chats as it takes: a Markdown plan file, an opt-in runner that sends the next step, a short handoff to each new chat, and a row above the prompt with context use and progress.",
   "author": {
     "name": "AlimKose",
@@ -34,7 +34,7 @@
     "font_patch": {
       "type": "boolean",
       "title": "Patch the VS Code extension font",
-      "description": "Edits the Claude Code extension's own stylesheets and one label so the row draws smaller and lighter. Off by default; node patch-font.mjs --undo restores the files.",
+      "description": "Edits the Claude Code extension's own stylesheets and one label so the row draws smaller, with coloured text in place of filled buttons, and does it again after an extension update. Off by default; node patch-font.mjs --undo restores the files.",
       "default": false
     }
   }

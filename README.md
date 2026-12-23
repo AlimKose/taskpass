@@ -1,23 +1,25 @@
 # taskpass: finish a long plan across Claude Code chats
 
-**taskpass is a Claude Code plugin that works through a long plan step by step, across as many chats as it takes.**
+**A Claude Code plugin that works through a long plan step by step, across as many chats as it takes.**
 
-The plan is a plain Markdown file in your repository, written by Claude or by you. With **Auto** on, taskpass sends the plan's
-next step after each answer. When the chat passes the limit you set, it goes on in a fresh one, which gets a short handoff
-of where the last one stopped. With Auto off you do the same by hand: the row shows how full the chat is, and **New chat**
-starts the next one.
+A big task fills a chat long before it is done. taskpass keeps the plan in a Markdown file in your repository, sends Claude one
+step at a time, and carries the work into a fresh chat before the old one gets too full.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/row-dark.svg">
-  <img src="docs/row-light.svg" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 96k, handoff age 12 minutes, a box with mode On and threshold 300k, a box with Auto 2/20, New tab and a green Accept, then Goal, Tasks 4/9, New chat, sound, help and 2 running jobs">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.webp">
+  <img src="docs/app-light.webp" width="860" alt="VS Code with a Claude Code chat: taskpass sent step 5 of the plan by itself, Claude works on it, the taskpass row stands above the prompt, and the Tasks window beside the chat shows 4 of 9 steps done">
 </picture>
 
-*The row above the prompt in VS Code. A drawing with example numbers, not a screenshot.*
+*taskpass 0.2.1 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option `font_patch` on.*
 
-- **No summariser.** The handoff is one hidden line Claude writes at the end of its answer. It takes no extra model turn.
-- **Plain files.** Plans live in `.task/<name>.md`: you can read them, edit them and commit them.
-- **Quiet by default.** After the install the mode is Off. One click turns it on; Auto and the sound have switches of their own.
-- **No network calls of its own.** What it stores stays on your computer.
+- **A plan you can read.** Steps, checks, open defects and the last handoff stand in `.task/<name>.md`. Edit it, commit it, share it.
+- **Auto, when you want it.** One click sends the next open step after each answer. It is off by default, and it waits when Claude
+  asks you something or a step touches production.
+- **A fresh chat that knows where you are.** Past your limit the next chat starts with what is done, what is next and what went wrong.
+- **No summariser.** The handoff is one line Claude writes at the end of its answer. It takes no extra model turn.
+- **Local.** The plugin makes no network calls of its own.
+
+[Website and guides](https://alimkose.github.io/taskpass/) · [Install](#install) · [First run](#first-run) · [How Auto works](#how-auto-works) · [Limits](#limits)
 
 taskpass is an unofficial community plugin. It is not made by, affiliated with or endorsed by Anthropic.
 
@@ -77,10 +79,20 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
    Open question: -
    ```
 
+   <picture>
+     <source media="(prefers-color-scheme: dark)" srcset="docs/plan-file-dark.webp">
+     <img src="docs/plan-file-light.webp" width="510" alt="The plan file login-page.md in VS Code: nine steps with checkboxes, four of them ticked, one finding, and the handoff block taskpass wrote at the end">
+   </picture>
+
 5. When `m` turns to the warning colour, click **New chat**. The new chat gets the last answer and the handoff block.
    With no button, open a chat yourself and type `continue from .task/login-page.md`.
 
 ## The row
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/row-dark.webp">
+  <img src="docs/row-light.webp" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 160k, handoff under a minute old, a box with mode On and threshold 300k, a box with Auto 0/20, New tab and a green Accept, then Goal, Tasks 4/9 with 1 open finding, New chat, sound and help">
+</picture>
 
 | On the row | What it is |
 | --- | --- |
@@ -92,7 +104,7 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 | `300k` | The threshold in conversation tokens, 50k to 400k. |
 | **Auto 2/20**, **+** | Auto, with the chats it opened today and the limit you pick for this plan with **+**, 5 to 50. The limit also counts the steps sent with no prompt from you. After a click it first shows [the plan check](#how-auto-works). |
 | **New tab / Clear** | How Auto starts the fresh chat. |
-| **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. Green while it is ticked. |
+| **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. Lit while it is ticked. |
 | **Goal** | Puts `/goal` in the prompt box; blue while a goal runs. |
 | **Tasks 4/9** | The plan's steps, with `⚠n` for open findings. `Tasks -`: no plan file yet. `n boxes gone`: open steps left the file in the last turn, not ticked. Red, with a flash each 3 seconds: taskpass cannot follow the plan, because Auto cannot read its steps, the file cannot be read or steps are gone. Opens [the Tasks window](#tasks-and-open-plans). |
 | **New chat** | Opens a chat that continues this one. This chat stays open. |
@@ -108,16 +120,14 @@ Code only.
 **Tasks** shows this chat's plan: a progress bar, the current step, what comes after it and what waits. Done steps and
 findings open with a click.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/tasks-dark.svg">
-  <img src="docs/tasks-light.svg" width="560" alt="The Tasks window: Login page, 4 of 9 steps done with a progress bar, step 5 as the current step, steps 6 to 8 after it, step 9 waiting on hold, and buttons for 4 done steps, 1 open finding and 3 open plans">
-</picture>
-
-*The Tasks window. A drawing of an example plan, not a screenshot.*
-
 **Open plans**, a button in that window, lists the plans of this project that still have an open step or finding. The ones that
 wait for your answer come first. A click puts `continue from .task/<name>.md` in the prompt box and sends nothing. The list
 is read when you click, not in the background.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/plans-dark.webp">
+  <img src="docs/plans-light.webp" width="366" alt="The Open plans window: login-page at 4 of 9 steps in this chat, order-emails at 2 of 3 and search-page at 1 of 3, each with its next step">
+</picture>
 
 ## How Auto works
 
@@ -186,7 +196,7 @@ Set with `/plugin configure taskpass@taskpass`:
 | --- | --- | --- |
 | `question_mark` | `❗` | What starts a question line at the end of an answer, 1 to 16 characters. Auto stops on it. `Question:` is always read too. |
 | `person_mark` | `❓` | What starts a question only you can answer, 1 to 16 characters. Accept never takes it, whatever its tag. |
-| `font_patch` | `false` | Draws the row smaller in VS Code by **editing the Claude Code extension's own files**. Undo with `node patch-font.mjs --undo`. |
+| `font_patch` | `false` | Draws the row in VS Code as in the pictures: smaller, coloured text in place of filled buttons, Accept in green, no line with the plugin's name above it. It does so by **editing the Claude Code extension's own files**, and again after each extension update; a toast says when to reload the window. Undo with `node patch-font.mjs --undo`. |
 
 ### Optional status line
 

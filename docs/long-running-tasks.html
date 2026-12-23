@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Claude Code long running tasks: work through a list</title>
-<meta name="description" content="How to run a long task in Claude Code over many steps and chats: a plan file with checkboxes, /goal, and taskpass Auto with its stops.">
+<meta name="description" content="How to run a long task in Claude Code over many steps and chats: a plan file Claude can follow, and what /goal, /loop and taskpass Auto each do with it.">
 <link rel="canonical" href="https://alimkose.github.io/taskpass/long-running-tasks.html">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="taskpass">
 <meta property="og:title" content="Claude Code long running tasks: work through a list">
-<meta property="og:description" content="How to run a long task in Claude Code over many steps and chats: a plan file with checkboxes, /goal, and taskpass Auto with its stops.">
+<meta property="og:description" content="How to run a long task in Claude Code over many steps and chats: a plan file Claude can follow, and what /goal, /loop and taskpass Auto each do with it.">
 <meta property="og:url" content="https://alimkose.github.io/taskpass/long-running-tasks.html">
 <meta property="og:image" content="https://alimkose.github.io/taskpass/social.png">
 <meta property="og:image:width" content="1280">
@@ -25,7 +25,7 @@
     {
       "@type": "TechArticle",
       "headline": "Claude Code long running tasks: work through a list",
-      "description": "How to run a long task in Claude Code over many steps and chats: a plan file with checkboxes, /goal, and taskpass Auto with its stops.",
+      "description": "How to run a long task in Claude Code over many steps and chats: a plan file Claude can follow, and what /goal, /loop and taskpass Auto each do with it.",
       "url": "https://alimkose.github.io/taskpass/long-running-tasks.html",
       "image": "https://alimkose.github.io/taskpass/social.png",
       "datePublished": "2026-12-22",
@@ -69,10 +69,9 @@
 <main>
 <p class="crumbs"><a href="./">taskpass</a> / Long running tasks</p>
 <h1>Work through a long task list with Claude Code</h1>
-<p class="lead">A long task outlives one context window. Keep the list in a file and not in the chat, close one step at a time, and decide in advance where it has to stop.</p>
+<p class="lead">Long tasks fail in two ways: the chat forgets the list, or nobody notices that a step did not work. A plan file with a check on every step fixes both.</p>
 <p class="note">Updated <time datetime="2026-12-23">23 December 2026</time>, checked against the Claude Code documentation of that day.</p>
-
-<h2>Start with a plan file</h2>
+<h2>Write a plan Claude can follow</h2>
 <pre><code># Login page
 
 Goal: people can sign in with e-mail and password.
@@ -80,13 +79,19 @@ Goal: people can sign in with e-mail and password.
 ## Steps
 - [ ] 1. Add the form with validation. Check: the form's test passes
 - [ ] 2. Connect it to the API. Check: a wrong password shows the error
-- [ ] 3. Test the whole sign-in. Check: npm test passes</code></pre>
-<p>Steps work best when each one ends in something you can check, such as a test that passes. If a step needs the word "and" twice, split it.</p>
+- [ ] 3. Test the whole sign-in. Check: npm test passes
+- [ ] 4. Deploy the page. Check: the live page signs in (on hold: needs me)</code></pre>
+<ul>
+<li><b>End each step in a check that can fail.</b> "Improve the form" is never done. "The form's test passes" is.</li>
+<li><b>Keep a step small enough for one answer.</b> If it needs the word "and" twice, split it.</li>
+<li><b>Put steps in the order they can run.</b> A step goes below everything it needs.</li>
+<li><b>Mark what needs you.</b> A deploy, a payment or a password is not a step for an unattended run.</li>
+</ul>
 
 <h2>Four ways to run it</h2>
 <div class="table" tabindex="0" role="region" aria-label="Comparison of the ways to run a long task">
 <table>
-<thead><tr><th scope="col">Way</th><th scope="col">The next turn starts when</th><th scope="col">It stops when</th><th scope="col">Fits</th></tr></thead>
+<thead><tr><th scope="col">Way</th><th scope="col">The next turn starts when</th><th scope="col">It stops when</th><th scope="col">Best for</th></tr></thead>
 <tbody>
 <tr><th scope="row">By hand</th><td>You ask</td><td>You stop asking</td><td>Code you do not know yet</td></tr>
 <tr><th scope="row"><code>/goal</code></th><td>The last turn ended and the condition is not met</td><td>A model finds the condition met or impossible, or an error needs you</td><td>One clear end, such as passing tests</td></tr>
@@ -95,38 +100,44 @@ Goal: people can sign in with e-mail and password.
 </tbody>
 </table>
 </div>
-<h3>By hand</h3>
-<p>Ask for one step, look at the result, commit, ask for the next. Slow, and the safest when you do not know the code yet.</p>
-<h3>With /goal</h3>
-<p><code>/goal all tests in tests/login pass</code> makes Claude keep working over several turns. After each one <a href="https://code.claude.com/docs/en/goal">a model checks the condition</a> against what the chat shows; it runs no tests itself, so name an end that Claude's own output can prove. It works towards a condition, not through your list, and it stays in the same chat.</p>
-<h3>With /loop</h3>
-<p><code>/loop 10m check the build</code> sends a prompt again and again <a href="https://code.claude.com/docs/en/scheduled-tasks">at an interval</a>. It is made for watching, not for steps that build on each other.</p>
-<h3>With taskpass Auto</h3>
-<p>Auto sends the plan's next open step after each answer, in the order of the file. Past the limit you set, it starts a fresh chat and goes on there with the handoff. You turn it on for each plan. In a chat that has already answered, Claude first compares the file with what you agreed there, so work you only talked about is not left out, and checks that each open step still fits the code and stands in the right order. In a chat with no plan file, it asks Claude to write one and starts once that file can be read as a plan.</p>
+<h3>/goal: one condition</h3>
+<p><code>/goal all tests in tests/login pass</code> keeps Claude working turn after turn. After each one <a href="https://code.claude.com/docs/en/goal">a model checks the condition</a> against what the chat shows. It runs no tests itself, so name an end that Claude's own output can prove.</p>
+<h3>/loop: a clock</h3>
+<p><code>/loop 10m check the build</code> sends a prompt again and again <a href="https://code.claude.com/docs/en/scheduled-tasks">at an interval</a>. That suits watching. It does not suit steps that build on each other.</p>
+<h3>Auto: the list itself</h3>
+<p>taskpass reads your plan file and sends its next open step after each answer. When the chat passes your limit, the next step goes out in a fresh one with the handoff.</p>
+
+<h2>What a run looks like</h2>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="app-dark.webp">
+<img class="shot wide" src="app-light.webp" width="1280" height="800" loading="lazy" alt="VS Code with a Claude Code chat: taskpass sent step 5 of the plan by itself, Claude works on it, the taskpass row stands above the prompt, and the Tasks window beside the chat shows 4 of 9 steps done">
+</picture>
+<p>Auto was switched on after the first answer. Claude compared the plan with the code, left step 9 on hold and changed nothing else. taskpass then sent step 5. The Tasks window keeps the current step, the next ones and the one that waits in view. <span class="soft">An example project with scripted answers.</span></p>
 
 <h2 id="stops">Where Auto stops</h2>
-<p>It turns itself off when:</p>
+<p>It <b>turns itself off</b> when:</p>
 <ul>
-<li>every step is closed, after it asked once for defects nobody wrote down (when the steps left are all on hold it asks too, and stays on),</li>
-<li>no step was closed in 3 turns,</li>
-<li>it sent as many steps with no prompt from you as the limit you picked, 20 by default and 50 at most,</li>
-<li>the last step it sent changed nothing,</li>
+<li>every step is closed, after it asked once for defects nobody wrote down,</li>
+<li>no step was closed in 3 turns, or the last step it sent changed nothing,</li>
+<li>it sent as many steps without a prompt from you as the limit you picked: 20 by default, 50 at most,</li>
 <li>the plan opened that many new chats in a day.</li>
 </ul>
-<p>It waits when Claude asks you something, when the next step mentions production or a deploy, or when something still runs. The <a href="https://github.com/AlimKose/taskpass#how-auto-works">README has the full list</a>.</p>
-<p>It has no feature for usage limits: it does not wait for a reset and continue.</p>
+<p>It <b>waits</b> when Claude asks you something, when the next step mentions production or a deploy, or while something still runs. The README has <a href="https://github.com/AlimKose/taskpass#how-auto-works">the full list</a>.</p>
+<p>It does not handle usage limits: it will not wait for a reset and go on.</p>
 
 <h2>Before you leave it alone</h2>
 <ul>
-<li>Auto runs with the permissions your chat has. Set them as you would for work nobody watches.</li>
 <li>Work on a branch, with everything else committed.</li>
-<li>Write steps that need you, such as a deploy or a payment, with <code>(on hold: needs me)</code> at the end. Auto skips them.</li>
+<li>Set permissions as you would for work nobody watches. Auto uses the ones your chat has.</li>
+<li>Read the plan once from top to bottom. An unattended run is as good as its checks.</li>
 </ul>
-<p><a href="./#install">Install taskpass</a>, or read on:</p>
+<p><a href="./#install">Install taskpass</a> to run your own plan this way.</p>
+
+<h2>More guides</h2>
 <ul class="guides">
-<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, when auto-compaction runs and what it keeps, and four ways out.</span></li>
-<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What each one keeps and drops, /rewind and --resume included, in one table.</span></li>
-<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff prompt to copy today, and what belongs in it.</span></li>
+<li><a href="context-window-full.html">Context window full: what to do</a><span>What fills it, when Claude Code compacts by itself, and which way out fits your task.</span></li>
+<li><a href="compact-vs-clear.html">/compact vs /clear vs a new session</a><span>What the model still knows after each one, in one table, and what each one costs.</span></li>
+<li><a href="handoff-to-new-session.html">Hand off to a new session</a><span>A handoff prompt to copy, an example that works, and the mistakes that make one useless.</span></li>
 </ul>
 </main>
 <footer>
