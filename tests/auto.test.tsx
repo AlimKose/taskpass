@@ -1041,6 +1041,9 @@ test('prod only in the name of a folder or a role: the same step goes in the wor
   for (const next of [
     '14a, commands in D1 of the plan: read the 957 file names into tools/prod-pending/files.txt, then node tools/prod-pending/index.mjs --snapshot --list tools/prod-pending/files.txt --by prod-ops, then --status.',
     '14a: node tools/prod-pending/index.mjs --status',
+    '14a through the prod-ops agent by D2 of the plan: close 553 and 646-668 in docs/runbooks/prod-pending-changes.md, --archive, then node tools/prod-pending/index.mjs --check must show no line for these items; then 15.',
+    '14a with a prod-watch agent',
+    '14a (prod-ops agent)',
   ])
     expect([next, await go(next)]).toEqual([next, [`continue from .task/w.md: ${box}`]])
   for (const next of [
@@ -1051,6 +1054,11 @@ test('prod only in the name of a folder or a role: the same step goes in the wor
     '14a: restart prod-db',
     '14a: ssh su-prod',
     '14a: psql prod-db',
+    '14a on prod with tools/prod-pending/index.mjs',
+    '14a restart of prod-db',
+    '14a-14c through the prod-ops agent',
+    '14a/14b through the prod-ops agent',
+    '14a.2 through the prod-ops agent',
     'node tools/prod-pending/index.mjs --status',
   ])
     expect([next, await go(next)]).toEqual([next, []])
