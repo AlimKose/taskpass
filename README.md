@@ -135,7 +135,7 @@ Auto works through the `- [ ]` steps of the bound plan, in the order of the file
 `## Findings`. It is off until you click it, for each plan file.
 
 When you turn it on in a chat that has already answered, Claude first compares the plan file with what you agreed in the
-chat. It also checks the plan itself: whether each open step still fits the code, stands in the right order and has a check that
+chat; a message says so as the check goes out. It also checks the plan itself: whether each open step still fits the code, stands in the right order and has a check that
 can fail, and whether a step that needs you is on hold. It corrects the file and tells you what it changed and what the steps on
 hold need from you. The first step goes out after that.
 

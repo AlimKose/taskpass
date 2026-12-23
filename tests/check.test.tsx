@@ -6,6 +6,8 @@ import type { World } from './world.ts'
 // the press is the person's, and the text says so: a chat told to change no file until the start refused the check (measured)
 const HEAD = 'taskpass (Auto, not the person): the person has just turned Auto on in this chat, which starts the plan. Before the first step, compare .task/w.md with this chat.'
 const checks = (w: World) => w.submitted.filter(t => t.startsWith(HEAD))
+// the prompt that appears after a press looks like a fault unless something says whose it is and what follows
+const TOLD = 'taskpass: Auto is on. First Claude compares .task/w.md with this chat, then Auto works its open steps and findings, those the check adds too'
 const OFF = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
 const isOn = (w: World) => (w.store[AUTO] as { on: boolean }).on
 // a chat that has answered, Auto off
@@ -66,7 +68,7 @@ test('a check that changes nothing does not stop the run as idle or stuck; an em
   expect(sent(w)).toEqual(['continue from .task/w.md: 2. b wrapped'])
   expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 2, why: null })
   expect(isOn(w)).toBe(true)
-  expect(w.toasts).toEqual([])
+  expect(w.toasts).toEqual([TOLD])
   await answer($)
   expect(sent(w).length).toBe(1)
   expect((w.store[RUN] as { why: string }).why).toBe('idle')
@@ -82,7 +84,7 @@ test('a first step that names prod still waits after the check', async ($, on) =
   await answer($)
   expect(sent(w)).toEqual([])
   expect(isOn(w)).toBe(true)
-  expect(w.toasts).toEqual(['taskpass: Auto waiting for you: the next step names prod'])
+  expect(w.toasts).toEqual([TOLD, 'taskpass: Auto waiting for you: the next step names prod'])
 })
 
 test('a numbered plan gets the check, and runs once the chat wrote its steps as boxes', async ($, on) => {
@@ -113,7 +115,7 @@ test('an order that disagrees with the boxes, and a plan with every box closed, 
   await answer($)
   expect(sent(w)).toEqual([])
   expect(isOn(w)).toBe(false)
-  expect(w.toasts).toEqual(['taskpass: Auto chat is off, the plan has no open step left'])
+  expect(w.toasts).toEqual([TOLD, 'taskpass: Auto chat is off, the plan has no open step left'])
 })
 
 test('the check on a plan whose open steps all wait stands for the ask for unwritten defects', async ($, on) => {
@@ -126,6 +128,25 @@ test('the check on a plan whose open steps all wait stands for the ask for unwri
   expect(w.submitted).toEqual(checks(w))
   expect(checks(w).length).toBe(1)
   expect(isOn(w)).toBe(true)
+})
+
+test('the check is told once, as it goes out: not at a press that waits, nor at one that sends no check', async ($, on) => {
+  const w = talked()
+  engine(on, w)
+  await start($, w)
+  const told = () => w.toasts.filter(t => t === TOLD).length
+  // a turn runs, then its answer asks: the check waits behind both
+  await press($, 'oto', true)
+  await answer($, 'Question: [person] which one? Suggestion: A')
+  expect([checks(w).length, told()]).toEqual([0, 0])
+  await typedPrompt($, 'A')
+  await answer($)
+  expect([checks(w).length, told()]).toEqual([1, 1])
+  // off and on with no prompt between: no second check, no second word
+  await answer($)
+  await press($, 'oto')
+  await press($, 'oto')
+  expect([checks(w).length, told()]).toEqual([1, 1])
 })
 
 test('a chat that has not answered gets no check: the step goes at once', async ($, on) => {

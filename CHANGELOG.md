@@ -16,6 +16,8 @@ All notable changes to this project are listed here. The format follows
   takes nothing either are you told.
 - With **Clear** picked, a renewal that opens a new tab says why, in a message and on the hover row of **Auto**: a command that may have
   left a process running and how long ago it ran, a `/loop` or wake-up, a draft in the prompt box, or a file with no steps.
+- When a press of Auto sends the plan check, a message says that Claude compares the plan first and that Auto then works its open steps
+  and findings, those the check adds too.
 - The site and the README show VS Code itself in place of drawings; the start page and the four guides are written anew.
 
 ### Fixed

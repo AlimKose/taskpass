@@ -13,7 +13,7 @@ import { addTouched, ownDirty, ownDirtyWhy, ownNote, saneTouched, UNKNOWN_OWN_NO
 import { boundBlock, boundFile, findTaskDir, homeDir, measure } from './place.ts'
 import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
-import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT, stepOut } from './send.ts'
+import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, checkToast, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT, stepOut } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
 import { AUTO_DEFAULTS, autoKey, DEFAULTS, detachedMark, dropCarry, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, sendCarry, slots, takeSlot, thrice, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
@@ -577,6 +577,7 @@ async function sendCheck($: any, r: Reading, s: BandSettings, file: string, line
   await update($, botTurn, () => true)
   await update($, ringing, () => false)
   await showCheck($, 'asked', file)
+  await Promise.resolve($.ui.toast(checkToast(file))).catch(() => {})
   await submitAuto($, checkText(file))
   return true
 }
