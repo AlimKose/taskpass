@@ -5,6 +5,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The plan map of the board finds a plan by the name of any of its chats too, the name the Work list shows. Until now it read only the
+  names of plans and their files.
+- A search on the plan map with no hit says so. It left an empty tree before.
+- The plan map says how many plans with open work it does not show because they have no `Parent:` line, in a project with no branches named.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added
