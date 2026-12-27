@@ -108,6 +108,23 @@ test('README and site open with the question, then show it, then say how to get 
   }
 })
 
+test('the film starts only on a click, is small, and stands on the page in words too', () => {
+  const index = read('docs/index.html')
+  const [tag] = /<video [^>]*>[^]*?<\/video>/.exec(index) ?? []
+  assert.ok(tag, 'a film')
+  for (const a of ['id="film"', ' controls', ' muted', ' playsinline', 'preload="none"', 'poster="film.webp"', 'src="film.mp4"', 'aria-describedby="film-text"']) assert.ok(tag.includes(a), a)
+  assert.doesNotMatch(tag, /autoplay|loop/)
+  assert.match(tag, /width="\d+" height="\d+"/)
+  // a silent film needs its content in words (WCAG 2.2, 1.2.1)
+  assert.match(index, /<p [^>]*id="film-text">[^<]{100,}/)
+  // every install clones the repository: film {0..800 KB}, its first picture {0..60 KB}
+  assert.ok(statSync(at('docs/film.mp4')).size < 800_000)
+  assert.ok(statSync(at('docs/film.webp')).size < 60_000)
+  // the first screen leads to it, on the site and in the README
+  assert.ok(index.split('<h2')[0].includes('href="#film"'))
+  assert.ok(read('README.md').split('\n## ')[0].includes('https://alimkose.github.io/taskpass/#film'))
+})
+
 test('every picture has a text, a size and a dark twin', () => {
   for (const p of pages)
     for (const [tag] of p.html.matchAll(/<img [^>]*>/g)) {
