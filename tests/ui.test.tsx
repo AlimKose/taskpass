@@ -143,6 +143,26 @@ test('every box done and Next "-": no handoff row and the badge counts the boxes
   await band.unmount()
 })
 
+test('every box done and a Next that only says nothing is left: a finished plan reads as finished; one that names more work does not', async ($, on) => {
+  const at = (next: string) => ['# w', '- [x] closed one', '', block(next, '-')].join(nl)
+  const w = world({ file: at('nothing left, the goal is met') })
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  const band = await mount($, 'vscode')
+  const badge = async (next: string) => {
+    w.file = at(next)
+    await $.turn.complete(turn)
+    return [next, (await band.find({ type: 'Button', key: 'tasks' } as any))?.text]
+  }
+  // the first two as real runs of the example wrote them
+  for (const next of ['nothing left, the goal is met', 'nothing runnable; the plan is complete.', 'none', 'Nothing left in the plan.', 'no open step or finding'])
+    expect(await badge(next)).toEqual([next, 'Tasks 1/1'])
+  for (const next of ['nothing left here; the release goes out on a yes', 'nothing before the release', 'none; push on a yes', 'no work left in api.ts, then web.ts'])
+    expect(await badge(next)).toEqual([next, 'Tasks 1/2'])
+  await band.unmount()
+})
+
 test('an open box and a live Next: only the open box shows, no handoff row', async ($, on) => {
   const w = world({ file: ['# w', '- [x] closed one', '- [ ] open one', '', block('ship it', '-')].join(nl) })
   w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }

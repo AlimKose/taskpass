@@ -27,6 +27,8 @@ test('the section tells how a plan is made, its order, both signs, the suggestio
     '`## Findings`',
     // the three rules that keep plans short and work between two of them from getting lost
     'the fewest steps that meet the goal',
+    // else a finished plan counts one step more than it has
+    'Next names the first runnable step or finding, or is - when no box is open',
     '`(on hold: after <plan> <id>)`',
     'work for another plan goes there as a box',
   ])
