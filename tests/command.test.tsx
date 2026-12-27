@@ -123,6 +123,33 @@ test('limit takes 5, 10, 25, 50 and 100 and no other number', async ($, on) => {
   expect(auto(w).on).toBe(true)
 })
 
+test('threshold takes the sizes a click steps through, as 50 or as 50k, and no other number', async ($, on) => {
+  const w = runWorld()
+  run(on, w)
+  await start($, w)
+  const saved = () => (w.store[PROJECT] as { threshold: number }).threshold
+  for (const n of [50, 100, 150, 200, 250, 300, 400]) for (const word of [`${n}`, `${n}k`, `${n}K`]) {
+    await type($, 'threshold 100')
+    await type($, `threshold ${word}`)
+    expect([word, saved(), last(w)]).toEqual([word, n * 1000, `taskpass: threshold ${n}k in this chat`])
+  }
+  const before = JSON.stringify(w.store)
+  for (const bad of ['', '0', '49', '75', '350', '401', '500', '-50', '50000', '5e1', '50.0', '050', '50kk', 'k', 'on', '50 100']) {
+    await type($, `threshold ${bad}`)
+    expect([bad, JSON.stringify(w.store) === before, last(w).startsWith('Usage: /taskpass ')]).toEqual([bad, true, true])
+  }
+})
+
+test('threshold needs no plan and leaves the mode and Auto as they are', async ($, on) => {
+  const w = unbound()
+  w.store[PROJECT] = { mode: 'off', threshold: 300_000, renew: 'clear', at: 1 }
+  run(on, w)
+  await start($, w)
+  await type($, 'threshold 50')
+  expect(w.store[PROJECT]).toMatchObject({ mode: 'off', threshold: 50_000, renew: 'clear' })
+  expect([last(w), w.submitted]).toEqual(['taskpass: threshold 50k in this chat', []])
+})
+
 test('accept on and accept off set Accept of the plan, twice the same word keeps it', async ($, on) => {
   const w = runWorld()
   run(on, w)
@@ -173,7 +200,7 @@ test('any other word prints the usage and changes nothing', async ($, on) => {
   const bad = ['', 'auto', 'auto maybe', 'auto on now', 'accept', 'accept yes', 'approve', 'save handoff', 'constructor', '__proto__', 'x'.repeat(5_000)]
   for (const word of bad) await type($, word)
   expect(w.toasts.length).toBe(bad.length)
-  for (const t of w.toasts) expect(t).toBe('Usage: /taskpass auto on|off · limit 5|10|25|50|100 · accept on|off · on|off · plan · sound · help')
+  for (const t of w.toasts) expect(t).toBe('Usage: /taskpass auto on|off · limit 5|10|25|50|100 · threshold 50|100|150|200|250|300|400 · accept on|off · on|off · plan · sound · help')
   expect([JSON.stringify(w.store), ids, w.submitted]).toEqual([before, [], []])
 })
 
@@ -195,7 +222,7 @@ test('the answer holds no text and no context: nothing of it reaches Claude', as
   panes(on)
   run(on, w)
   await start($, w)
-  for (const word of ['auto off', 'limit 25', 'plan', 'nonsense']) {
+  for (const word of ['auto off', 'limit 25', 'threshold 50', 'plan', 'nonsense']) {
     const r = await type($, word)
     expect([word, r?.text, r?.context]).toEqual([word, undefined, undefined])
   }
@@ -209,7 +236,7 @@ test('a command that a plugin, a schedule or a peer runs does nothing', async ($
   run(on, w)
   await start($, w)
   const before = JSON.stringify(w.store)
-  for (const kind of ['plugin', 'peer', 'schedule', 'task-notification']) for (const word of ['auto off', 'plan', 'x']) await type($, word, kind)
+  for (const kind of ['plugin', 'peer', 'schedule', 'task-notification']) for (const word of ['auto off', 'threshold 50', 'plan', 'x']) await type($, word, kind)
   expect([JSON.stringify(w.store), ids, w.toasts]).toEqual([before, [], []])
 })
 
