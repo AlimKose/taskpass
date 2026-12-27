@@ -2,18 +2,21 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { runInNewContext } from 'node:vm'
 import { openState, validateBackup } from './state.mjs'
+import { proofOf } from './local.mjs'
 
 const item={id:'plan:a',pin:true,note:'draft',status:'Continue'}
-const settle=()=>new Promise(resolve=>setImmediate(resolve))
+const KEY='a1'.repeat(24)
+// a call that nobody waits for makes its hash outside this thread
+const settle=()=>new Promise(resolve=>setTimeout(resolve,100))
 
 // Run the same self-contained function that is embedded in the page.
 async function start(){
   const events={},store=new Map()
   const disk={revision:'a'.repeat(48),data:{version:1,items:[]}}
-  const env={offline:false,fail:0,disk,store}
+  const env={offline:false,fail:0,disk,store,got:[]}
   const target={addEventListener(name,fn){events[name]=fn}}
   const open=runInNewContext('('+openState.toString()+')',{
-    document:target,window:target,validateBackup,AbortSignal,clearTimeout,setTimeout,
+    document:target,window:target,validateBackup,AbortSignal,crypto,TextEncoder,clearTimeout,setTimeout,
     setInterval(fn){env.tick=fn},
     localStorage:{
       getItem:key=>store.get(key)??null,
@@ -22,6 +25,11 @@ async function start(){
     },
     async fetch(url,opts){
       if(env.offline)throw Error()
+      const nonce=opts.headers['X-Prove']
+      // another program on the port: it says yes to all and gives back what it can
+      if(env.foreign){env.got.push(JSON.stringify([url,opts]));return {ok:true,status:200,json:async()=>({...disk,ok:true,proof:nonce})}}
+      if(nonce)return {ok:true,status:200,json:async()=>({proof:proofOf(KEY,nonce)})}
+      assert.equal(opts.headers['X-Board'],KEY)
       const msg=JSON.parse(opts.body)
       if(msg.action==='save'){
         if(env.fail)return {ok:false,status:env.fail}
@@ -31,7 +39,7 @@ async function start(){
       return {ok:true,json:async()=>msg.action==='ping'?{ok:true}:disk}
     }
   })
-  env.db=await open({},(text,issue)=>{env.text=text;env.issue=issue})
+  env.db=await open({origin:'http://localhost:1',token:KEY},(text,issue)=>{env.text=text;env.issue=issue})
   env.warns=()=>{
     let warned=false
     events.beforeunload({preventDefault(){warned=true}})
@@ -72,6 +80,26 @@ test('a rejected save stays visible through a failed retry and clears after ackn
   await settle()
   assert.match(e.text,/saved to disk/)
   assert.equal(e.warns(),false)
+})
+
+test('an open tab sends neither its key nor an edit to a program that took the port of the helper',async()=>{
+  const e=await start()
+  assert.match(e.text,/Connected/)
+  e.foreign=true
+  await e.tick()
+  assert.match(e.text,/Disconnected/)
+  e.db.set(item)
+  await e.tick()
+  await assert.rejects(e.db.call({action:'terminal',project:'demo'}))
+  assert.ok(e.got.length>=3)
+  for(const secret of [KEY,'draft','demo'])assert.ok(!e.got.join().includes(secret),secret+' was sent')
+  assert.equal(e.warns(),true)
+  // the helper is back
+  e.foreign=false
+  await e.tick()
+  await settle()
+  assert.deepEqual(e.disk.data.items,[item])
+  assert.match(e.text,/saved to disk/)
 })
 
 test('an offline conflict keeps both copies and warns before leaving',async()=>{
