@@ -11,6 +11,8 @@ All notable changes to this project are listed here. The format follows
   names of plans and their files.
 - A search on the plan map with no hit says so. It left an empty tree before.
 - The plan map says how many plans with open work it does not show because they have no `Parent:` line, in a project with no branches named.
+- `plan-tree.mjs --check` reads a number in a hold's reason as a step only beside the word, as in `step 5`. `until the repo has 5 stars` was noted as
+  a wait for closed work, and `step 5 plus 7 days` was not when a step 7 was open.
 
 ## [0.3.0] - 2026-12-27
 

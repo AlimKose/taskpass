@@ -2,6 +2,7 @@
 // owns. must = a plan of the tree is wrong; notes = the same faults in old plans with no Parent line, which nobody has to mend, and
 // what is only read out of free words. Pure:
 // scripts/plan-tree.mjs --check reads the folder, compares the written page and prints both lists.
+import { STEP } from './legacy.mjs'
 import { saidCode, SANE_CODE } from './names.mjs'
 import { headOf, holdOf, lineKinds, outermost, type PlanBox, scanPlan, wholeOf } from './plan.ts'
 import { PLAN_ID, planLinks } from './plans.ts'
@@ -25,6 +26,10 @@ const LINK_LINE = /^(ID|Parent|Blocked-by):(.*)$/
 const FILE_NAME = new RegExp(`[${NAME_CHARS}]{1,77}\\.md(?![A-Za-z0-9])`, 'g')
 // the words of a hold's reason that can name a plan or a step; "§S7" is a section
 const WORD = /(?<![\p{L}\p{N}._§-])[A-Za-z0-9][A-Za-z0-9._-]*/gu
+// a number alone is a step only beside the word: "step 5", "steps 23 to 26", "5. step". "7 days", "batch 2" and a date are none
+const NUMBER = /^\d+$/
+const STEP_BEFORE = new RegExp(`(?<![\\p{L}\\p{N}])(?:${STEP})s? (?:\\d+(?:, ?| and | or | to ))*$`, 'iu')
+const STEP_AFTER = new RegExp(`^\\. (?:${STEP})`, 'iu')
 // the number a plan's ID starts with, "T37" of "T37-Feed"
 const PLAN_NUMBER = /^[A-Z]{1,3}\d{1,4}$/
 // a hold that waits for one box of another plan, the whole reason: "after s4 F-149". The id has a digit, as a box's id has
@@ -104,8 +109,9 @@ function boxInRing(at: NamedBox, byId: Map<string, CheckedPlan[]>): boolean {
 // the closed work a hold's reason names in free words, or null while anything it names is open or it names no plan and no step
 function closedIn(why: string, p: CheckedPlan, tree: CheckedPlan[], byId: Map<string, CheckedPlan[]>): string | null {
   const said: string[] = []
-  for (const [raw] of why.matchAll(WORD)) {
+  for (const { 0: raw, index } of why.matchAll(WORD)) {
     const w = raw.replace(/[._-]+$/, '')
+    if (NUMBER.test(w) && !STEP_BEFORE.test(why.slice(0, index)) && !STEP_AFTER.test(why.slice(index + w.length))) continue
     const plans = plansNamed(w, byId)
     // a step of the plan itself first, then a plan, then a step of the other plans in the tree
     const own = p.facts.steps.get(w)
