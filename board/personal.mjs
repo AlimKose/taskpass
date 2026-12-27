@@ -9,7 +9,8 @@ export {validateBackup} from './state.mjs'
 export function tableCSV(rows,meta,status) {
   const cell = value => {
     const text=String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g,' ').trim()
-    const safe=/^[=+\-@＝＋－＠]/u.test(text) ? "'"+text : text
+    // Where Excel splits at a semicolon, one inside the text starts a new field: https://owasp.org/www-community/attacks/CSV_Injection
+    const safe=text.replace(/(^|;)(?=[\s"]*[=+\-@＝＋－＠])/gu,"$1'")
     return /[",]/.test(safe) ? '"'+safe.replaceAll('"','""')+'"' : safe
   }
   const lines=[['Pinned','Project','Session','Plan','Status','Private note','Last handoff','Next step','Plan URL','Continue'].join(',')]

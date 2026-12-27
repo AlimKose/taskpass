@@ -12,6 +12,7 @@ All notable changes to this project are listed here. The format follows
   hands the key to your browser, and a bookmark works again from then on.
 - `board.cmd` and an open tab send the key only to a helper that proved it has it. Until now another program that held the port got it. The helper also holds
   the port on `::1`, where a browser may look for `localhost`.
+- In the board's CSV a text such as `a;=1+1` no longer becomes a formula where Excel splits at semicolons, as it does in many regions.
 
 ## [0.4.0] - 2026-12-28
 
