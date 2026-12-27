@@ -44,6 +44,14 @@ test('a plan that names no parent is placed by its file name, a part of a work u
   const later = projectMaps(r.read(), branches, Date.now() + 31 * 86_400_000)[0]
   assert.deepEqual([later.older, later.nodes.filter(n => n.kind === 'plan').length], [5, 0])
 })
+test('open plans that a project with no branches leaves out are counted, closed ones and plans on the map are not', t => {
+  const more = { 'old-two.md': '# x\n\n- [ ] a\n', 'over.md': '# x\n\n- [x] a\n', 'note.md': 'no boxes\n' }
+  const [map] = projectMaps(root(t, { alpha: { ...files, ...more } }).read())
+  assert.ok(!map.nodes.some(n => ['old.md', 'old-two.md'].includes(n.file)))
+  assert.deepEqual([map.unplaced, map.older], [2, 0])
+  const [guessed] = projectMaps(root(t, { alpha: { ...files, ...more } }).read(), branches)
+  assert.equal(guessed.unplaced, 0)
+})
 test('a Parent line counts more than a guess, and one that cannot be read does not lose the plan', t => {
   const r = root(t, { alpha: { 'goals.md': '- GOAL-A: aim\n', 'repricer.md': plan('T1', 'GOAL-A', '- [ ] a\n'), 'repricer-old.md': plan('T2', 'see .task/x.md', '- [ ] a\n'), 'notes.md': plan('T3', 'see .task/x.md', 'none\n') } })
   const [map] = projectMaps(r.read(), branches)

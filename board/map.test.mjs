@@ -96,3 +96,38 @@ test('the details have one main button',async()=>{
   const p=await opened()
   assert.deepEqual(p.$('mapSide').querySelectorAll('.primary').map(b=>b.textContent),['Open in VS Code'])
 })
+// the name a person knows is the chat's, as the Work list shows it. The file's name often differs
+const found=p=>p.$('mapTree').querySelectorAll('.line').filter(l=>{for(let e=l;e;e=e.up)if(e.hidden)return false;return true}).map(l=>l.dataset.id)
+test('the map finds a plan by the name of any of its chats, in the tree and on the graph',async()=>{
+  const chats=['Night-Prices-2','night-prices-1'].map((name,i)=>({id:'c'+i,name,at:1}))
+  const p=await page([{id:'plan:a1',project:'shop',title:'t',file:'a1.md',at:1,chats}],{maps:[{project:'shop',nodes:structuredClone(nodes).map(n=>n.id==='a1'?{...n,row:'plan:a1'}:n),older:0}]})
+  p.$('treeOpen').onclick()
+  for(const q of ['night-prices-2','NIGHT-prices-1']){
+    p.type('mapFind',q)
+    assert.deepEqual(found(p),['a','a1'],q)
+    assert.deepEqual(p.$('mapNodes').kids.filter(g=>!g.className.split(' ').includes('dim')).map(g=>g.at['aria-label']),['plan a, open'],q)
+  }
+  p.type('mapFind','a1.md')
+  assert.deepEqual(found(p),['a','a1'])
+})
+test('a search with no hit says so, and the words go with the search',async()=>{
+  const p=await opened(),says=()=>p.$('mapNone')?.textContent??''
+  assert.equal(says(),'')
+  p.type('mapFind','nowhere')
+  assert.deepEqual(found(p),[])
+  assert.match(says(),/^No match on this map/)
+  p.type('mapFind','plan a')
+  assert.equal(says(),'')
+  // the main plan is the middle dot alone, it has no line in the tree
+  p.type('mapFind','s0.md')
+  assert.equal(says(),'')
+  p.type('mapFind','nowhere')
+  p.type('mapFind','')
+  assert.equal(says(),'')
+})
+test('the map says how many plans with open work it leaves out',async()=>{
+  const said=async more=>{const p=await page([],{maps:[{project:'shop',nodes:structuredClone(nodes),older:0,...more}]});p.$('treeOpen').onclick();return p.$('mapSide').textContent}
+  assert.match(await said({unplaced:3}),/3 plans with open work not shown: they have no Parent line/)
+  assert.match(await said({unplaced:1}),/1 plan with open work not shown: it has no Parent line/)
+  assert.doesNotMatch(await said({unplaced:0}),/not shown/)
+})
