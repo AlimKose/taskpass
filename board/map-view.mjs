@@ -55,6 +55,8 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
   const low=s=>s.toLocaleLowerCase('en')
   const isId=n=>/^[a-z][a-z0-9]*$/i.test(n.label??'')
   const called=n=>n.kind!=='plan'&&isId(n)?n.label+' '+n.name:n.name
+  // a person knows a plan by its chat too, the name the Work list shows
+  const words=n=>low([called(n),n.file??'',...actions.chats(n)].join(' '))
   // on the graph a name goes without its date
   const short=s=>{const t=s.replace(/-20\d\d-\d\d(-\d\d)?$/,'')||s;return t.length>30?t.slice(0,29)+'…':t}
 
@@ -172,7 +174,7 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
   function light(){
     const q=low($('mapFind').value.trim())
     let on=null
-    if(q)on=new Set(shown.filter(n=>low(called(n)+' '+(n.file??'')).includes(q)))
+    if(q)on=new Set(shown.filter(n=>n.words.includes(q)))
     else if(chosen&&chosen.kind!=='root'){on=new Set([chosen,...under(chosen.id)]);for(let n=chosen;n.parent;){n=byId.get(n.parent);on.add(n)}}
     picked=on
     if(over)on=new Set([over,...kids(over.id),...(over.parent?[byId.get(over.parent)]:[])])
@@ -187,7 +189,10 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
   }
   function search(){
     const q=low($('mapFind').value.trim())
-    for(const li of document.querySelectorAll('#mapTree>ul>li'))sift(li,q)
+    // the middle dot has no line in the tree
+    let hit=byId.get('root').words.includes(q)
+    for(const li of document.querySelectorAll('#mapTree>ul>li'))if(sift(li,q))hit=true
+    $('mapNone').textContent=hit?'':'No match on this map. The search reads the names of plans, their files and their chats.'
     light()
   }
   // a search opens what holds a hit and hides the rest. When it is cleared the tree stands as it was left
@@ -243,6 +248,7 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
       say('Parts',kids(n.id).filter(x=>x.kind==='sub').map(called).join(', '))
       if(n.kind==='root'){
         if(map.older)list.append(node('p',plural(map.older)+' with open work not shown: untouched for more than 30 days and with no Parent line.','note'))
+        if(map.unplaced)list.append(node('p',plural(map.unplaced)+' with open work not shown: '+(map.unplaced===1?'it has':'they have')+' no Parent line.','note'))
         list.append(node('p','Select a branch to come near, the middle dot to see all of it. Scroll to zoom, drag a dot or the ground.','note'))
       }
     }
@@ -276,7 +282,7 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
     }
     function item(n){
       const li=node('li'),inside=kids(n.id)
-      li.dataset.text=low(called(n)+' '+(n.file??''))
+      li.dataset.text=n.words
       if(!inside.length){const b=line(n,'button');b.onclick=()=>choose(n);li.className='leaf';li.append(b);return li}
       const b=line(n,'span')
       b.addEventListener('click',()=>choose(n))
@@ -292,14 +298,16 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
     }
     const tools=node('div',null,'tools'),all=(text,open)=>btn(text,()=>{for(const d of document.querySelectorAll('#mapTree details:not(.fold)'))d.open=open})
     tools.append(node('h3',map.project),all('Open all',true),all('Close all',false))
-    $('mapTree').replaceChildren(tools,list(kids('root'),'root'))
+    const none=node('p',null,'none')
+    none.id='mapNone';none.setAttribute('role','status')
+    $('mapTree').replaceChildren(tools,none,list(kids('root'),'root'))
   }
   function load(project){
     map=maps.find(m=>m.project===project)||maps[0]
     byId=new Map(map.nodes.map(n=>[n.id,n]))
     below=Map.groupBy(map.nodes,n=>n.parent)
     // the more hangs on a dot the larger it is
-    for(const n of map.nodes){const ties=kids(n.id).length;n.r=n.kind==='root'?17:n.kind==='branch'?Math.min(15,8+Math.sqrt(ties)*1.5):n.kind==='sub'?Math.min(12,6.5+Math.sqrt(ties)*1.4):Math.min(9,4.2+Math.sqrt(ties)*1.6)}
+    for(const n of map.nodes){n.words=words(n);const ties=kids(n.id).length;n.r=n.kind==='root'?17:n.kind==='branch'?Math.min(15,8+Math.sqrt(ties)*1.5):n.kind==='sub'?Math.min(12,6.5+Math.sqrt(ties)*1.4):Math.min(9,4.2+Math.sqrt(ties)*1.6)}
     $('mapProject').value=map.project
     // a reload of the page comes back here
     history.replaceState(null,'','#map='+encodeURIComponent(map.project))
@@ -381,6 +389,7 @@ export const mapCss=`
 .tools{display:flex;gap:2px;align-items:center;margin:0 4px 6px}
 .tools h3{font-size:13px;margin:0 auto 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools button{color:var(--dim);font-size:12px}
+#mapTree .none{margin:0 4px 8px;color:var(--dim)}#mapTree .none:empty{margin:0}
 #mapTree ul{list-style:none;margin:0;padding:0}
 #mapTree details>ul{margin-left:13px;padding-left:7px;border-left:1px solid var(--c-guide)}
 #mapTree details>ul:hover{border-left-color:var(--c-dim)}

@@ -153,6 +153,7 @@ export async function start(){
   $('chooser').querySelector('button').onclick=()=>$('chooser').close()
   // A press on the map acts on the plan it names. The row holds the chats the plan had when the board was made
   const actions={
+    chats:n=>rows.find(r=>r.id===n.row)?.chats.map(c=>c.name)??[],
     project:(project,main)=>[btn('Open terminal',()=>act({action:'terminal',project}),main?'primary':'')],
     plan(project,n){
       const r=rows.find(r=>r.id===n.row),chat=r?.chats.find(c=>c.open)

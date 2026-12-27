@@ -44,8 +44,9 @@ const tone = s => (s === 'closed' ? 'done' : s === 'waits for an answer' ? 'ask'
 // GOAL-Ml-Inputs: MI on the map, Ml Inputs beside it
 const goalName = id => id.replace(/^GOAL[-_.]?/i, '').split(/[-_.]+/).filter(Boolean)
 
-// { project, nodes, older }: a flat list, each node with the id of the one above it. older = open plans left out for their age. A
-// project with no goal, no branch and no plan that names a parent has no map
+// { project, nodes, older, unplaced }: a flat list, each node with the id of the one above it. older = open plans left out for their
+// age, unplaced = those left out because they name no parent and the project has no branches to guess from. A project with no goal, no
+// branch and no plan that names a parent has no map
 export function projectMaps({ found, cache }, branches = new Map(), now = Date.now()) {
   const homes = new Map(found.map(p => [keyOf(path.join(p.dir, '.task')), { p, plans: [] }]))
   for (const [file, info] of Object.entries(cache.files)) if (info.tree) homes.get(keyOf(path.dirname(file)))?.plans.push({ ...info.tree, at: info.m, code: info.code })
@@ -117,7 +118,9 @@ export function projectMaps({ found, cache }, branches = new Map(), now = Date.n
       nodes.push({ id: 'branch:stray', kind: 'branch', parent: 'root', label: '!', name: 'no place', text: 'Their Parent line is missing or leads to no goal.' })
       for (const r of view.stray) add(r, 'branch:stray')
     }
-    out.push({ project: p.name, nodes, older })
+    const drawn = new Set(nodes.map(n => n.file))
+    const unplaced = guesses.length > 0 ? 0 : plans.filter(x => x.open + x.found > 0 && !drawn.has(x.file)).length
+    out.push({ project: p.name, nodes, older, unplaced })
   }
   return out.sort((a, b) => (a.project < b.project ? -1 : 1))
 }
