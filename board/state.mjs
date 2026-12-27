@@ -28,8 +28,16 @@ export async function openState(access,notify) {
   }
   const call=async msg=>{
     if(!access) throw Error('Offline')
-    const res=await fetch(access.origin+'/board',{method:'POST',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
-      headers:{'Content-Type':'application/json','X-Board':access.token},body:JSON.stringify(msg),signal:AbortSignal.timeout(msg.action==='ping'?4000:10000)})
+    const send=(headers,limit,body)=>fetch(access.origin+'/board',{method:'POST',credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',
+      headers,body,signal:AbortSignal.timeout(limit)})
+    // The helper may have ended and another program taken its port: the key goes only to who proves to have it, as proofOf in local.mjs does
+    const bytes=text=>new TextEncoder().encode(text)
+    const hex=list=>Array.from(new Uint8Array(list),b=>b.toString(16).padStart(2,'0')).join('')
+    const nonce=hex(crypto.getRandomValues(new Uint8Array(24)))
+    const {proof}=await (await send({'X-Prove':nonce},4000)).json()
+    const secret=await crypto.subtle.importKey('raw',bytes(access.token),{name:'HMAC',hash:'SHA-256'},false,['sign'])
+    if(proof!==hex(await crypto.subtle.sign('HMAC',secret,bytes('taskpass board '+nonce))))throw Error('No proof')
+    const res=await send({'Content-Type':'application/json','X-Board':access.token},msg.action==='ping'?4000:10000,JSON.stringify(msg))
     if(!res.ok) throw Error(String(res.status))
     return res.json()
   }
