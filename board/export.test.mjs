@@ -16,6 +16,13 @@ test('a whole filtered set as CSV: a single line per record, quotes and commas k
   assert.equal(rows[1],`Yes,"Test, one",a b,.task/a.md,In progress,'@action line 2,'=1+1,"next step ""now""",file:///a.md,continue from .task/a.md`)
   assert.equal(rows[65],'Yes,,Unlinked,,In progress,\'@action line 2,,,,')
 })
+test('no formula in a spreadsheet that splits at a semicolon either, where quotes in the middle of a field do not hold it together',()=>{
+  const left=text=>tableCSV([{project:'p',chats:[],title:'t',left:text,step:'n',url:'u'}],()=>({pin:false,note:''}),()=>'').trimEnd().split('\r\n')[1]
+  for(const text of ['a;=1+1;b','a;+1+1;b','a;-1+1;b','a;@SUM(1,1);b','x, y;=1+1;b',';;=1+1;b','"";=1+1;b','a; =1+1;b','a;"=1+1";b','a;＝1+1;b'])
+    for(const field of left(text).split(';'))assert.doesNotMatch(field,/^[\s"]*[=+\-@＝＋－＠]/u,text)
+  assert.equal(left('a;=1+1;b'),"No,p,t,,,,a;'=1+1;b,n,u,")
+  assert.equal(left('one; two;b=1'),'No,p,t,,,,one; two;b=1,n,u,')
+})
 test('one Export menu holds JSON and CSV, and the look button stands last in the top bar',()=>{
   const html=personalPage({rows:[],warnings:[]},0)
   assert.match(html,/<details class="menu"[^>]*><summary>Export<\/summary><div>(?:<button id="(?:export|csv)"[^>]*>(?:JSON|CSV)<\/button>){2}<\/div><\/details>/)
