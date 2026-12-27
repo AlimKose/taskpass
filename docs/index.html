@@ -59,9 +59,26 @@
 <a href="https://github.com/AlimKose/taskpass">GitHub</a>
 </header>
 <main>
-<h1>Finish a long plan across Claude Code chats</h1>
-<p class="lead">A big task fills a chat long before it is done. taskpass keeps the plan in a Markdown file, has Claude work through it one step at a time, and carries the work into a fresh chat before the old one gets too full.</p>
-<p class="actions"><a class="button" href="#install">Install taskpass</a> <a href="https://github.com/AlimKose/taskpass">View on GitHub</a></p>
+<div class="first">
+<h1>Where were we? What happened? What is next?</h1>
+<p class="lead">Every new Claude Code chat starts with these questions, and a long task takes more than one chat. taskpass is a plugin that keeps the plan in a Markdown file, sends Claude one step at a time, and starts the next chat with the answers.</p>
+<p>Auto is off until you click it. With <b>Auto</b> and <b>Clear</b> on, a chat past your limit hands over like this (scripted example):</p>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="handoff-dark.webp">
+<img class="shot" src="handoff-light.webp" width="844" height="284" alt="A chat right after an automatic handoff: taskpass sent /clear, then the line continue from .task/s1·login·page.md with step 6 and the last answer of the chat before, and Claude goes on with step 6">
+</picture>
+<div class="get">
+<div>
+<p><b>Install it</b> in Claude Code:</p>
+<pre><code>/plugin marketplace add AlimKose/taskpass
+/plugin install taskpass@taskpass</code></pre>
+</div>
+<div>
+<p><b>Try it</b> on a small example, not on your own project:</p>
+<p class="actions"><a class="button" href="https://github.com/AlimKose/taskpass-example">Run the example</a> <a href="#install">First steps</a></p>
+</div>
+</div>
+</div>
 <p class="note">Version 0.3.0, free and open source under Apache-2.0. <a href="https://github.com/AlimKose/taskpass/blob/main/CHANGELOG.md">What is new</a></p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="app-dark.webp">
@@ -90,11 +107,7 @@
 </ul>
 
 <h2 id="handoff">The automatic handoff</h2>
-<p>A long chat runs towards a compaction. With Auto on and <b>Clear</b> picked, taskpass does not wait for that. When the conversation passes your limit, 300k tokens by default, it saves the handoff, starts a clean context and sends the next step there.</p>
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="handoff-dark.webp">
-<img class="shot wide" src="handoff-light.webp" width="844" height="284" loading="lazy" alt="A chat right after an automatic handoff: taskpass sent /clear, then the line continue from .task/s1·login·page.md with step 6 and the last answer of the chat before, and Claude goes on with step 6">
-</picture>
+<p>The picture at the top is one. A long chat runs towards a compaction. With Auto on and <b>Clear</b> picked, taskpass does not wait for that. When the conversation passes your limit, 300k tokens by default, it saves the handoff, starts a clean context and sends the next step there.</p>
 <ul class="does">
 <li><b>One line, no summariser</b>Claude writes the handoff at the end of its answer. No second model rewrites the chat, and it takes no extra turn.</li>
 <li><b>Clear or New tab</b>You pick. <b>Clear</b> goes on by itself in the same tab. <b>New tab</b>, the default, keeps the old chat open and shows you the line to type in the new one.</li>

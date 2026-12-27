@@ -55,6 +55,15 @@ picture { display: block; }
 .soft { color: var(--soft); }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin: 1.5rem 0 0; }
 .actions + .note { margin-top: 0.9rem; }
+/* the first screen of the home page: question, picture, install and example fit in 1280 by 720 */
+.first h1 { max-width: none; margin: 0.75rem 0; font-size: clamp(1.9rem, 4.4vw, 2.75rem); }
+.first p { max-width: none; margin-bottom: 0.75rem; }
+.first .lead { font-size: 1.15rem; }
+.first .shot { max-width: min(100%, 46rem); }
+.get { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 0.5rem 2rem; margin-top: 1rem; }
+.get > div { min-width: 0; }
+.get p { margin-bottom: 0.4rem; }
+.get .actions { margin-top: 0.75rem; }
 .button { padding: 0.6rem 1.1rem; background: var(--pass); border-radius: 6px; color: var(--on-pass); font-weight: 650; text-decoration: none; }
 .button:hover { text-decoration: underline; }
 

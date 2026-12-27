@@ -98,6 +98,16 @@ test('the pages name the shipped version, and the picture texts show the default
   for (const f of ['README.md', 'docs/index.html', 'docs/context-window-full.html']) assert.match(read(f), new RegExp(`threshold ${threshold}, a box with Auto \\d+${auto}[^\\d]`), f)
 })
 
+test('README and site open with the question, then show it, then say how to get and try it, and that Auto is off at first', () => {
+  for (const [f, end] of [['README.md', '\n## '], ['docs/index.html', '<h2']]) {
+    const top = read(f).split(end)[0].replace(/\s+/g, ' ')
+    const marks = ['Where were we? What happened? What is next?', 'Auto is off until you click it', 'handoff-light.webp', '/plugin marketplace add AlimKose/taskpass /plugin install taskpass@taskpass', 'https://github.com/AlimKose/taskpass-example']
+    const places = marks.map(m => top.indexOf(m))
+    assert.ok(!places.includes(-1), `${f}: no "${marks[places.indexOf(-1)]}" before the first section`)
+    assert.deepEqual(places, [...places].sort((a, b) => a - b), `${f}: order`)
+  }
+})
+
 test('every picture has a text, a size and a dark twin', () => {
   for (const p of pages)
     for (const [tag] of p.html.matchAll(/<img [^>]*>/g)) {

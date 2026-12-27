@@ -4,10 +4,28 @@
 [![Release](https://img.shields.io/github/v/release/AlimKose/taskpass)](https://github.com/AlimKose/taskpass/releases/latest)
 [![License: Apache-2.0](https://img.shields.io/github/license/AlimKose/taskpass)](LICENSE)
 
-**A Claude Code plugin that works through a long plan step by step, across as many chats as it takes.**
+**Where were we? What happened? What is next?** Every new Claude Code chat starts with these questions, and a long task takes more
+than one chat. taskpass is a plugin that keeps the plan in a Markdown file in your repository, sends Claude one step at a time, and
+starts the next chat with the answers.
 
-A big task fills a chat long before it is done. taskpass keeps the plan in a Markdown file in your repository, sends Claude one
-step at a time, and carries the work into a fresh chat before the old one gets too full.
+Auto is off until you click it. With **Auto** and **Clear** on, a chat past your limit hands over like this (scripted example):
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/handoff-dark.webp">
+  <img src="docs/handoff-light.webp" width="760" alt="A chat right after an automatic handoff: taskpass sent /clear, then the line continue from .task/s1·login·page.md with step 6 and the last answer of the chat before, and Claude goes on with step 6">
+</picture>
+
+In Claude Code:
+
+```text
+/plugin marketplace add AlimKose/taskpass
+/plugin install taskpass@taskpass
+```
+
+Then try it on [three small steps](https://github.com/AlimKose/taskpass-example) before you use it on your own project, or read the
+[first run](#first-run).
+
+## What it does
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/app-dark.webp">
@@ -15,8 +33,6 @@ step at a time, and carries the work into a fresh chat before the old one gets t
 </picture>
 
 *taskpass 0.3.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option `font_patch` on.*
-
-## What it does
 
 **1. Plans that outlive a chat.** Each piece of work is a Markdown file in `.task`: steps with the check that proves them, open
 defects, and the last handoff. You can read it, correct it and commit it. New plans are numbered and hang under one main plan, so
@@ -28,14 +44,9 @@ map of each.
 
 **3. An automatic handoff.** **Auto** sends the next open step after each answer. Past the size you set the work
 moves to a fresh context that starts with what is done, what is next and what went wrong. With **New tab**, the
-default, a tab opens and you type the line the old chat shows. With **Clear** it runs by itself:
+default, a tab opens and you type the line the old chat shows. With **Clear** it runs by itself, as in the first picture.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/handoff-dark.webp">
-  <img src="docs/handoff-light.webp" width="760" alt="A chat right after an automatic handoff: taskpass sent /clear, then the line continue from .task/s1·login·page.md with step 6 and the last answer of the chat before, and Claude goes on with step 6">
-</picture>
-
-Auto is off until you click it, and it waits when Claude asks you something or a step touches production. No second model
+Auto waits when Claude asks you something or a step touches production. No second model
 summarises the chat: the handoff is one line Claude writes at the end of its answer. The plugin makes no network calls of its own.
 
 [Website and guides](https://alimkose.github.io/taskpass/) · [Install](#install) · [First run](#first-run) · [How Auto works](#how-auto-works) · [The board](#the-board) · [Limits](#limits)
