@@ -20,10 +20,18 @@ body:
     validations:
       required: true
   - type: input
+    id: system
+    attributes:
+      label: System
+      description: With its version. Say so if Claude Code runs in WSL or over SSH.
+      placeholder: Windows 11
+    validations:
+      required: true
+  - type: input
     id: versions
     attributes:
       label: Versions
-      placeholder: taskpass 0.2.1, Claude Code 2.1.353, VS Code 1.151, Windows 11
+      placeholder: taskpass 0.2.1, Claude Code 2.1.353, VS Code 1.151
     validations:
       required: true
   - type: dropdown
