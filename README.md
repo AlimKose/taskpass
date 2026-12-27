@@ -137,6 +137,20 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 Point at an item for its explanation. Auto and what is in its box, Goal, Tasks, New chat and Clear & answer are drawn in VS
 Code only.
 
+### In a terminal
+
+The same plan and the same Auto, in one line at the right end of the status row. This is a fullscreen terminal with **Open plans**
+opened by a click on the step count:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/terminal-dark.webp">
+  <img src="docs/terminal-light.webp" width="860" alt="Claude Code in a terminal: taskpass sent step 5 of the plan by itself, the Open plans window beside the chat lists three plans with their next step, and the status row under the prompt reads 4/9 AUTO 1/10 161k/300k">
+</picture>
+
+*A real run of Claude Code 2.1.358 with taskpass 0.3.0. The project is an example and Claude's answers in it are scripted.*
+
+[Tested platforms](#tested-platforms) says what each part of the line is and what a terminal does not have.
+
 ### By typing
 
 `/taskpass` does the same without a click, at any width and also while Claude works. The answer is a short message on the screen;
@@ -180,7 +194,24 @@ out.
 A new plan is numbered under the first letter of the project: `s1`, `s2`, and `sa1` for work of the branch plan `sa·account.md`. The
 main plan, `s0·shop.md`, says in its `Goal:` line what the project is for. A plan names what it is part of in a `Parent:` line. From
 the plugin's folder, `node scripts/plan-tree.mjs --dir <project>/.task` prints the tree with the state of each plan, computed from
-its boxes, and `--check` names what is wrong: a missing parent, a double number, a wait for work that is closed.
+its boxes, and `--check` names what is wrong: a missing parent, a double number, a wait for work that is closed. The sum and one branch of an
+example project:
+
+```text
+3 of 15 plans closed. Open: 9 plans, 13 boxes free, 3 on hold, 1 waits for an answer.
+
+- sa · no steps yet · [sa·account.md](sa·account.md)
+  - Below: 3 plans open, 5 boxes free, 1 on hold, 1 waits for an answer
+  - sa1 · open · 4/7 steps · [sa1·login·page.md](sa1·login·page.md)
+    - Next: 5. Show the error for a wrong password
+  - sa2 · waits for an answer · 1/3 steps · [sa2·password·reset.md](sa2·password·reset.md)
+    - Question: ❓ [person] Should the link live 30 or 60 minutes? Suggestion: 30
+    - Next: 2. Link that works once
+  - sa3 · on hold: after sa1 7 · 0/1 steps · [sa3·two·factor.md](sa3·two·factor.md)
+  - sa4 · closed · 3/3 steps · [sa4·profile.md](sa4·profile.md)
+```
+
+The [plan map](#the-board) of the board draws the same tree.
 
 ## The board
 
@@ -191,6 +222,20 @@ with `board/board.cmd` in the plugin's folder, `~/.claude/plugins/marketplaces/t
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/board-map-dark.webp">
   <img src="docs/board-map-light.webp" width="860" alt="The plan map of the board: the main plan s0 in the middle, the branches account, checkout and search around it, and their plans as dots whose colour says open, on hold or waiting for you">
+</picture>
+
+**Work** lists the open plans of all projects:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/board-work-dark.webp">
+  <img src="docs/board-work-light.webp" width="860" alt="The Work page of the board: 14 open plans of four example projects with the next step of each, two of them marked as a question that waits for you, and a status, a private note and buttons in each row">
+</picture>
+
+**Home** shows where the time went:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/board-home-dark.webp">
+  <img src="docs/board-home-light.webp" width="860" alt="The home page of the board: you in the middle, four example projects around it, larger the more hours they took, and a heat map of the hours by project and day">
 </picture>
 
 - **Home**: the hours you and Claude spent on each project, counted from the time stamps of Claude Code's transcripts.
