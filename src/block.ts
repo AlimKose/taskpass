@@ -280,7 +280,8 @@ export function isAsk(text: unknown): boolean {
 // ts = header time of the newest block; null for a bound file that has none yet (its checkboxes still show)
 // items = the step rows of the pane (paneList); done/total count the outermost steps
 // findingRows = the Findings rows the pane shows; hidden = step rows past the MAX_TASKS cap; title = the plan's heading
-export type Block = { ts: number | null; clear: boolean; file: string; goal: string | null; items: TaskItem[]; findingRows?: TaskItem[]; hidden?: number; title?: string | null; done: number; total: number; next: string | null; anyOpen: boolean }
+// nextClosed = next starts with the id of a ticked box
+export type Block = { ts: number | null; clear: boolean; file: string; goal: string | null; items: TaskItem[]; findingRows?: TaskItem[]; hidden?: number; title?: string | null; done: number; total: number; next: string | null; nextClosed?: boolean; anyOpen: boolean }
 
 // the newest block's header time and body; the first of two with the same minute
 function newestBody(text: string): { ts: number; body: string } | null {
@@ -348,13 +349,23 @@ export function openAsk(text: string): string | null {
 }
 
 export function withItems(text: string, latest: Block): Block {
-  const { boxes } = scanPlan(text)
+  const { boxes, found } = scanPlan(text)
   const goal = GOAL_FIELD.exec(text)?.[1]?.trim() ?? ''
   const anyOpen = boxes.some(b => b.open)
   const live = goal !== '' && goal !== '-' && goal.length <= MAX_GOAL_CHARS && anyOpen
   const pane = paneList(text)
-  return { ...latest, anyOpen, goal: live ? goal : null, items: pane.steps, findingRows: pane.findings, hidden: pane.hidden, title: pane.title, done: pane.done, total: pane.total }
+  const ids = latest.next === null || anyOpen ? [] : headOf(latest.next).ids
+  const nextClosed = ids.length > 0 && [...boxes, ...found].some(b => !b.open && headOf(b.text).ids.some(id => ids.includes(id)))
+  return { ...latest, anyOpen, nextClosed, goal: live ? goal : null, items: pane.steps, findingRows: pane.findings, hidden: pane.hidden, title: pane.title, done: pane.done, total: pane.total }
 }
+
+// the same block was read before and its Next was not shown then: a box was open. When it names a box that is ticked now, that tick is
+// what it asked for. A newer block, or a chat that starts on the ticked plan, may name work left under a closed step: that one is shown
+export function nextDone(block: Block, was: Reading | null): boolean {
+  const t = was?.tasks ?? null
+  return block.nextClosed === true && t !== null && t.file === block.file && was?.blockAt === block.ts && t.said === saidOf(block) && t.handoffNext === null
+}
+export const saidOf = (block: Block): string | null => block.next?.slice(0, MAX_TASK_CHARS) ?? null
 
 // every box is checked (anyOpen looks past the MAX_TASKS the pane lists) and the newest block still names a Next: the pane shows it as one more open row
 export function handoffNext(block: Block): string | null {

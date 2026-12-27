@@ -37,8 +37,8 @@ export type Reading = {
   blockTitle: string | null
   /** the "Goal:" line of that file while an open checkbox is left, null otherwise */
   blockGoal: string | null
-  /** checkboxes of the chat's .task file (items = the step rows for the pane, open ones first, then done; findings = the rows of the Findings section, open first; 40 rows over both; hidden = step rows left out; done/total = the outermost steps), null when it has neither or the chat is unbound; handoffNext = the newest block's Next (one line, at most 120 characters) when every box is checked, null otherwise */
-  tasks: { file: string; items: TaskItem[]; done: number; total: number; handoffNext: string | null; findings: TaskItem[]; hidden: number } | null
+  /** checkboxes of the chat's .task file (items = the step rows for the pane, open ones first, then done; findings = the rows of the Findings section, open first; 40 rows over both; hidden = step rows left out; done/total = the outermost steps), null when it has neither or the chat is unbound; handoffNext = the newest block's Next (one line, at most 120 characters) when every box is checked and it is not the step just ticked, null otherwise; said = that Next as written, its first 120 characters */
+  tasks: { file: string; items: TaskItem[]; done: number; total: number; handoffNext: string | null; said: string | null; findings: TaskItem[]; hidden: number } | null
   /** the bound plan's steps as readSteps reads them, null when the chat is unbound */
   steps: Steps | null
   /** the runner's counters of the bound plan, null when the chat is unbound */

@@ -3,7 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { AutoChat, Bond, Home, Reading, Run, Steps } from '../types'
-import { boxRenewal, handoffNext, newestBlock, withItems } from './block.ts'
+import { boxRenewal, handoffNext, newestBlock, nextDone, saidOf, withItems } from './block.ts'
 import type { Block } from './block.ts'
 import { aheadOf, readSteps, sigOf } from './plan.ts'
 import { rootOf } from './text.ts'
@@ -256,7 +256,7 @@ export async function measure($: any): Promise<Reading> {
       blockTitle = block?.title ?? null
       blockGoal = block?.goal ?? null
       tasks = block && (block.items.length > 0 || (block.findingRows?.length ?? 0) > 0)
-        ? { file: block.file, items: block.items, done: block.done, total: block.total, handoffNext: handoffNext(block), findings: block.findingRows ?? [], hidden: block.hidden ?? 0 }
+        ? { file: block.file, items: block.items, done: block.done, total: block.total, handoffNext: nextDone(block, await read($, reading)) ? null : handoffNext(block), said: saidOf(block), findings: block.findingRows ?? [], hidden: block.hidden ?? 0 }
         : null
       steps = block?.steps ?? null
       sig = block?.sig ?? null
