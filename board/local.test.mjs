@@ -76,7 +76,7 @@ async function serve(t,projects,{invoke,build=async()=>({html:'<!doctype html>',
   const {server,access}=await companion(dir,{key,build,invoke,port:0})
   t.after(()=>{server.close();server.closeAllConnections();fs.rmSync(dir,{recursive:true,force:true})})
   const post=(body,{token=access.token,origin=access.origin}={})=>fetch(access.origin+'/board',{method:'POST',headers:{'content-type':'application/json','x-board':token,origin},body:JSON.stringify(body)})
-  return {dir,key,access,post,page:access.origin+'/',load:(url=access.origin+'/',dest='document',site='none')=>get(url,{'sec-fetch-dest':dest,'sec-fetch-site':site})}
+  return {dir,key,access,post,page:access.origin+'/',load:()=>post({action:'page'}),knock:(url=access.origin+'/',dest='document',site='none')=>get(url,{'sec-fetch-dest':dest,'sec-fetch-site':site})}
 }
 // the request as a browser sends it: fetch may not set these headers
 const get=(url,headers={})=>new Promise((ok,fail)=>http.get(url,{headers},async res=>{let text='';for await(const d of res)text+=d;ok({status:res.statusCode,headers:res.headers,text})}).on('error',fail))
@@ -89,19 +89,22 @@ test('the key of the page lives through a restart, a damaged one is replaced',t=
   fs.writeFileSync(path.join(dir,'key'),'../x')
   assert.match(boardKey(dir),/^[0-9a-f]{48}$/)
 })
-test('the page is made again at each load and is given by this host name only, never to another site',async t=>{
+test('the page is made again at each load, and the address answers by this host name only, never to another site',async t=>{
   let n=0
-  const {page,access,key,load}=await serve(t,[],{build:async a=>({html:'<!doctype html>'+ ++n+' '+a.token,projects:[]})})
+  const {page,access,key,load,knock}=await serve(t,[],{build:async a=>({html:'<!doctype html>'+ ++n+' '+a.token,projects:[]})})
   assert.match(page,/^http:\/\/localhost:\d+\/$/)
   const res=await load()
   assert.equal(res.status,200)
-  assert.equal(res.text,'<!doctype html>1 '+key)
-  assert.match(res.headers['content-type'],/^text\/html/)
-  for(const [k,v] of [['cache-control','no-store'],['referrer-policy','no-referrer'],['x-content-type-options','nosniff'],['content-security-policy',"frame-ancestors 'none'"],['cross-origin-resource-policy','same-origin'],['cross-origin-opener-policy','same-origin'],['access-control-allow-origin',undefined]])assert.equal(res.headers[k],v,k)
-  assert.match((await load(page,'document','cross-site')).text,/>2 /)
-  for(const url of ['/x','/?a=1','/'+key+'/','/board'])assert.equal((await load(access.origin+url)).status,403,url)
+  assert.equal(await res.text(),'<!doctype html>1 '+key)
+  assert.match(await (await load()).text(),/>2 /)
+  for(const [k,v] of [['cache-control','no-store'],['referrer-policy','no-referrer'],['x-content-type-options','nosniff'],['content-security-policy',"frame-ancestors 'none'"],['cross-origin-resource-policy','same-origin'],['cross-origin-opener-policy','same-origin'],['access-control-allow-origin',null]])assert.equal(res.headers.get(k),v,k)
+  const front=await knock(page,'document','cross-site')
+  assert.equal(front.status,200)
+  for(const h of [front.headers['content-type'],res.headers.get('content-type')])assert.match(h,/^text\/html/)
+  assert.equal(front.headers['content-security-policy'],"frame-ancestors 'none'")
+  for(const url of ['/x','/?a=1','/'+key+'/','/board'])assert.equal((await knock(access.origin+url)).status,403,url)
   // opened in a tab, by a link too, it is the person's. Embedded or read by a page it is not, nor when the request does not say
-  for(const dest of ['iframe','frame','embed','object','script','empty'])assert.equal((await load(page,dest)).status,403,dest)
+  for(const dest of ['iframe','frame','embed','object','script','empty'])assert.equal((await knock(page,dest)).status,403,dest)
   assert.equal((await get(page)).status,403)
   // a foreign name that was made to point here
   const {port}=new URL(page)
@@ -178,8 +181,8 @@ test('loads at the same time share one build, a failed one says why and the next
   bad=true
   const res=await load()
   assert.equal(res.status,503)
-  assert.match(res.headers['content-type'],/^text\/plain/)
-  assert.match(res.text,/no <b>disk/)
+  assert.match(res.headers.get('content-type'),/^text\/plain/)
+  assert.match(await res.text(),/no <b>disk/)
   bad=false
   assert.equal((await load()).status,200)
 })

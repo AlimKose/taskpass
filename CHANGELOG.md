@@ -5,6 +5,12 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- The board gives its page only to a browser that shows its key. Until now any program on the computer, also one of another user, that asked for
+  the address as a browser does got the page, with your plans and the key to open a terminal in it. After the update run `board.cmd` once: it
+  hands the key to your browser, and a bookmark works again from then on.
+
 ## [0.4.0] - 2026-12-28
 
 ### Added

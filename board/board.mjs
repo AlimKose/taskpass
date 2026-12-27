@@ -44,6 +44,10 @@ if (!live) {
   // two starts at once: the other one's helper is as good
   if (error && !(error === 'EADDRINUSE' && await ask('ping'))) throw Error('The helper could not start: '+error)
 }
-const url = origin+'/'
-console.log(url)
-if (process.argv.includes('--open')) spawn(path.join(process.env.SystemRoot,'explorer.exe'),[url],{detached:true,stdio:'ignore'}).unref()
+// The browser gets a ticket and not the key: an address stays in its history. It lies behind the #, which is sent to no server
+const {ticket} = await ask('ticket') ?? {}
+if (!/^[0-9a-f]{48}$/.test(ticket)) throw Error('The helper gave no ticket.')
+const url = origin+'/#open-'+ticket
+const open = process.argv.includes('--open')
+console.log(open ? origin+'/' : url)
+if (open) spawn(path.join(process.env.SystemRoot,'explorer.exe'),[url],{detached:true,stdio:'ignore'}).unref()

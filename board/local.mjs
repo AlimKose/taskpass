@@ -10,14 +10,17 @@ import { promisify } from 'node:util'
 import { planStat } from '../scripts/guard.mjs'
 import { isPlanFile } from '../src/plans.ts'
 import { validateBackup } from './state.mjs'
+import { door } from './door.mjs'
 
 // Fixed, so a bookmark works and the browser finds its own copy of the edits again. Under the ports Windows hands out by itself
 export const PORT = 4747
 export const originAt = port => 'http://localhost:'+port
 const MAX = 16 * 1024 * 1024
 const BUILD_MS = 60_000
+// from the launcher to the browser it opens, which may have to start first
+const TICKET_MS = 120_000
 // what this process runs. The launcher replaces a helper that runs an older text of it
-export const helperCode = () => ['local.mjs','state.mjs'].reduce((h,f) => h.update(fs.readFileSync(new URL(f,import.meta.url))),createHash('sha256')).digest('hex')
+export const helperCode = () => ['local.mjs','door.mjs','state.mjs'].reduce((h,f) => h.update(fs.readFileSync(new URL(f,import.meta.url))),createHash('sha256')).digest('hex')
 const exec = promisify(execFile)
 const fresh = () => randomBytes(24).toString('hex')
 const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === keys
@@ -145,7 +148,7 @@ export function buildPage(out,access,{file = new URL('./page.mjs',import.meta.ur
 export async function companion(out,{key,port = PORT,invoke = runTool,build = access => buildPage(out,access)}) {
   const db = storage(out)
   const code = helperCode()
-  let access, dirs, building
+  let access, dirs, building, ticket
   let lastTool = 0, running = false, idle
   const stop = () => { server.close(); server.closeIdleConnections() }
   const reset = () => {
@@ -165,21 +168,18 @@ export async function companion(out,{key,port = PORT,invoke = runTool,build = ac
       res.end(body)
     }
     const reply = (status,data = {}) => send(status,'application/json',JSON.stringify(data))
-    // The page holds the key, so it is given only to be shown in a tab of its own: not to a site that embeds or reads it
-    // (https://www.w3.org/TR/fetch-metadata/), and not under a foreign name that was made to point here
+    // The door is for a tab of its own: not for a site that embeds or reads it (https://www.w3.org/TR/fetch-metadata/), and not
+    // under a foreign name that was made to point here. Any program can send these headers, so the door has no secret in it
     const {host,port:at} = new URL(access.origin)
     const page = req.method === 'GET' && req.url === '/' && req.headers['sec-fetch-dest'] === 'document'
     if (page && req.headers.host === '127.0.0.1:'+at) { res.setHeader('Location',access.origin+'/'); return send(302,'text/plain','') }
     if (req.headers.host !== host) return reply(403)
-    if (page) {
-      reset()
-      req.socket.setTimeout(BUILD_MS+5000)
-      try { return send(200,'text/html; charset=utf-8',await load()) }
-      catch (e) { return send(503,'text/plain; charset=utf-8','The board could not be made. Reload to try again.\n\n'+e.message) }
-    }
-    // No cookie and no CORS header: only the page itself, which holds the key, may read or act.
+    if (page) return send(200,'text/html; charset=utf-8',door)
+    // No cookie and no CORS header: only who shows the key may read or act. A ticket buys the key, once.
     if (req.url !== '/board' || req.headers.origin !== access.origin) return reply(403)
-    if (req.method !== 'POST' || !same(req.headers['x-board'],key) || req.headers['content-type'] !== 'application/json') return reply(403)
+    const opens = !!ticket && Date.now() < ticket.until && same(req.headers['x-board'],ticket.word)
+    if (opens) ticket = undefined
+    if (req.method !== 'POST' || !(opens || same(req.headers['x-board'],key)) || req.headers['content-type'] !== 'application/json') return reply(403)
     if (!(Number(req.headers['content-length']) > 0 && Number(req.headers['content-length']) <= MAX)) return reply(413)
     let msg
     try {
@@ -187,10 +187,20 @@ export async function companion(out,{key,port = PORT,invoke = runTool,build = ac
       for await (const chunk of req) chunks.push(chunk)
       msg = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch { return reply(400) }
+    if (opens) return exact(msg,'action') && msg.action === 'open' ? reply(200,{key}) : reply(400)
     // A visible idle tab may check liveness. Only real work renews the helper.
     if (exact(msg,'action') && msg.action === 'ping') return reply(200,{ok:true,code})
     if (exact(msg,'action') && msg.action === 'stop') { res.setHeader('Connection','close'); reply(200,{ok:true}); return stop() }
     reset()
+    if (exact(msg,'action') && msg.action === 'ticket') {
+      ticket = {word:fresh(),until:Date.now()+TICKET_MS}
+      return reply(200,{ticket:ticket.word})
+    }
+    if (exact(msg,'action') && msg.action === 'page') {
+      req.socket.setTimeout(BUILD_MS+5000)
+      try { return send(200,'text/html; charset=utf-8',await load()) }
+      catch (e) { return send(503,'text/plain; charset=utf-8','The board could not be made. Reload to try again.\n\n'+e.message) }
+    }
     try {
       if (exact(msg,'action') && msg.action === 'read') return reply(200,db.read())
       if (exact(msg,'action,data,revision') && msg.action === 'save' && typeof msg.revision === 'string' && /^(?:[a-f0-9]{48})?$/.test(msg.revision)) {
