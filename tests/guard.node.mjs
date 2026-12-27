@@ -123,9 +123,12 @@ test('two folders that differ in case only are two projects where the disk keeps
     writeFileSync(join(d, '.task', 'w.md'), PLAN)
   }
   const kept = join(store, 'taskpass_case.json')
-  writeFileSync(kept, JSON.stringify({ [`lease:${normPath(upper)}#w.md`]: { session: 'other', token: 1, at: Date.now() } }))
+  const bond = d => ({ file: 'w.md', dir: join(d, '.task'), at: Date.now() })
+  writeFileSync(kept, JSON.stringify({ [`lease:${normPath(upper)}#w.md`]: { session: 'other', token: 1, at: Date.now() }, 'bond:c1': bond(upper), 'bond:c2': bond(lower) }))
   assert.match(inject({ cwd: upper, hook_event_name: 'SessionStart', session_id: 'c1' }) ?? '', /is driven by chat/)
-  assert.match(inject({ cwd: lower, hook_event_name: 'SessionStart', session_id: 'c2' }) ?? '', /Where: marker/)
+  const free = inject({ cwd: lower, hook_event_name: 'SessionStart', session_id: 'c2' }) ?? ''
+  assert.match(free, /Where: marker/)
+  assert.doesNotMatch(free, /is driven by chat/)
   rmSync(kept)
 })
 
