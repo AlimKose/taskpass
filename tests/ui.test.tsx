@@ -163,6 +163,39 @@ test('every box done and a Next that only says nothing is left: a finished plan 
   await band.unmount()
 })
 
+test('the last box is ticked and the handoff on disk still names that step: it is not counted again; work a newer handoff leaves under it is', async ($, on) => {
+  const at = (done: boolean, next: string, time = '10:00') => ['# w', '- [x] 1. a', `- [${done ? 'x' : ' '}] 2. b`, '', block(next, '-').replace('T10:00Z', `T${time}Z`)].join(nl)
+  const w = world({ file: at(false, 'step 2, write b') })
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  const band = await mount($, 'vscode')
+  const badge = async (file: string) => {
+    w.file = file
+    await $.turn.complete(turn)
+    return (await band.find({ type: 'Button', key: 'tasks' } as any))?.text
+  }
+  expect(await badge(at(false, 'step 2, write b'))).toBe('Tasks 1/2')
+  // twice: the second reading finds no open box before it
+  expect(await badge(at(true, 'step 2, write b'))).toBe('Tasks 2/2')
+  expect(await badge(at(true, 'step 2, write b'))).toBe('Tasks 2/2')
+  expect(await badge(at(true, 'step 2 goes out on a yes', '10:05'))).toBe('Tasks 2/3')
+  // a Next that names other work was never about the box
+  expect(await badge(at(false, 'the release, on a yes', '10:06'))).toBe('Tasks 1/2')
+  expect(await badge(at(true, 'the release, on a yes', '10:06'))).toBe('Tasks 2/3')
+  await band.unmount()
+})
+
+test('a chat that starts on a finished plan counts the work its handoff leaves under a closed step', async ($, on) => {
+  const w = world({ file: ['# w', '- [x] 1. a', '- [x] 2. b', '', block('step 2 goes out on a yes', '-')].join(nl) })
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  const band = await mount($, 'vscode')
+  expect((await band.find({ type: 'Button', key: 'tasks' } as any))?.text).toBe('Tasks 2/3')
+  await band.unmount()
+})
+
 test('an open box and a live Next: only the open box shows, no handoff row', async ($, on) => {
   const w = world({ file: ['# w', '- [x] closed one', '- [ ] open one', '', block('ship it', '-')].join(nl) })
   w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
