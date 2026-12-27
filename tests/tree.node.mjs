@@ -11,6 +11,7 @@ import { readTree } from '../scripts/plan-tree.mjs'
 import { planLinks } from '../src/plans.ts'
 import { TREE_FILE, TREE_MARK, treePage, treeView } from '../src/tree.ts'
 import { checkTree } from '../src/tree-check.ts'
+import { OLD_STEP } from '../src/legacy.mjs'
 
 const SCRIPT = fileURLToPath(new URL('../scripts/plan-tree.mjs', import.meta.url))
 let base
@@ -222,6 +223,12 @@ test('check 2, state: a wait for closed work, by plan or by step, and findings n
   assert.deepEqual(dotted('- [ ] close s3·f.md.\n'), [])
   assert.deepEqual(dotted('- [ ] close ".task/s3\\302\\267f.md"\n'), [])
   assert.equal(dotted('- [ ] close f.md\n').length, 1)
+})
+
+test('check 2, state: a number in a hold is a step only beside the word step, not a count, a date or a batch', () => {
+  const held = why => check({ 'goals.md': GOALS, 'a.md': plan('A1', 'GOAL-A', `- [x] 4. a\n- [x] 5. b\n- [ ] 6. c (on hold: ${why})\n- [ ] 7. d\n`) }).notes
+  for (const why of ['step 5', 'after step 5, a read first', 'Step 5 plus 7 days', 'steps 4 and 5', 'steps 4 to 5 first', `${OLD_STEP} 5`, `5. ${OLD_STEP}`]) has(held(why), 'a.md', '6', 'closed work', '5')
+  for (const why of ['until the repo has 5 stars', '5 days of use, count on 2026-12-28', 'batch 5 is frozen', '4 January', 'step 7', 'steps 5 and 7', 'steps 4, 5 and 7']) assert.deepEqual(held(why), [], why)
 })
 
 test('check: a plan with no Parent line is only noted, and a double Code is said', () => {
