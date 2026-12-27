@@ -171,6 +171,7 @@ nothing of it is sent to Claude.
 | --- | --- |
 | `/taskpass auto on`, `auto off` | Auto for this chat's plan |
 | `/taskpass limit 25` | The limit of the plan: 5, 10, 25, 50 or 100 |
+| `/taskpass threshold 50` | The threshold of this chat in thousands of tokens: 50, 100, 150, 200, 250, 300 or 400 |
 | `/taskpass accept on`, `accept off` | Accept for this plan |
 | `/taskpass on`, `off` | The mode of this chat |
 | `/taskpass plan`, `sound`, `help` | Opens that window |

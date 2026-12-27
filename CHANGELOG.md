@@ -8,6 +8,8 @@ All notable changes to this project are listed here. The format follows
 ### Added
 
 - A film of the example on the website: a real run in VS Code with Auto and Clear, in 29 seconds.
+- `/taskpass threshold 50` sets the threshold by typing: 50, 100, 150, 200, 250, 300 or 400, in thousands of tokens. A terminal outside
+  fullscreen had no way to set it.
 
 ### Fixed
 

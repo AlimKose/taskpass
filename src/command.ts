@@ -7,7 +7,7 @@ import type { Above, BandSettings, Check } from '../types'
 import { boundFile } from './place.ts'
 import { loadPlans } from './plans-pane.tsx'
 import { boundAuto, setAuto, setSettings } from './settings.ts'
-import { DEFAULTS, MAX_PICKS } from './store.ts'
+import { DEFAULTS, MAX_PICKS, STEPS } from './store.ts'
 import { ABOVE_TITLE, flipAccept, flipMode, pressAuto, USAGE } from './ui.tsx'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -81,6 +81,12 @@ export async function runWords($: any, args: string, shown?: { isFullscreen: boo
   if (words.length === 2 && word === 'accept' && on !== null) return setPlan($, a => ((a.accept === true) === on ? a : flipAccept(a)), file => `Accept is ${is} for .task/${file}`)
   const max = words.length === 2 && word === 'limit' ? MAX_PICKS.find(n => String(n) === value) : undefined
   if (max !== undefined) return setPlan($, a => ({ ...a, max }), file => `limit ${max} for .task/${file}`)
+  // in thousands, with or without the k the row shows
+  const size = words.length === 2 && word === 'threshold' ? STEPS.find(n => value === `${n / 1000}` || value === `${n / 1000}k`) : undefined
+  if (size !== undefined) {
+    await setSettings($, s => ({ ...s, threshold: size }))
+    return void $.ui.toast(`taskpass: threshold ${size / 1000}k in this chat`)
+  }
   const fits = shown === undefined || shown.isFullscreen || shown.columns >= USAGE.length + TOAST_EDGE
   $.ui.toast(fits ? USAGE : 'taskpass: see /taskpass help')
 }
