@@ -64,6 +64,11 @@ test('a plan name is 80 characters at most and ends in .md', () => {
   for (const ok of ['w.md', 'a-b_c.1.md', `${'a'.repeat(77)}.md`]) expect(SAFE_FILE.test(ok)).toBe(true)
   for (const bad of ['..', '.', 'w', 'w.md.exe', 'a b.md', 'a&b.md', 'a/b.md', `w.md${nl}`, `${'a'.repeat(78)}.md`]) expect(SAFE_FILE.test(bad)).toBe(false)
 })
+test('a plan name may have a middle dot, U+00B7, and no other sign outside ASCII', () => {
+  for (const ok of ['s0.md', 's36·local·full·sweep.md', `${'·'.repeat(77)}.md`]) expect(SAFE_FILE.test(ok)).toBe(true)
+  for (const bad of ['s36•local.md', 's36‧local.md', 's36·a b.md', 's36·é.md', `${'·'.repeat(78)}.md`, 's36\\302\\267local.md']) expect(SAFE_FILE.test(bad)).toBe(false)
+  expect(turnBlock('ok' + nl + '<!-- handoff .task/s36·local.md Where: x Next: y -->')?.file).toBe('s36·local.md')
+})
 
 test('a stored hand-over, Auto record or bond out of its bounds counts as none', () => {
   const h = { cwd: 'C:/repo', at: 1, text: 'continue', goal: null, file: 'w.md' }
@@ -71,25 +76,15 @@ test('a stored hand-over, Auto record or bond out of its bounds counts as none',
   for (const bad of [{ at: Infinity }, { at: -1 }, { text: '' }, { text: 'x'.repeat(40_001) }, { cwd: '' }, { cwd: 'x'.repeat(1_025) }, { cwd: `C:/a${nl}b` }]) expect(saneHandover({ ...h, ...bad })).toBeNull()
   const a = { on: true, max: 5, day: DAY, used: 1, lastAt: 1 }
   expect(saneAuto(a)?.used).toBe(1)
-  for (const bad of [{ used: 51 }, { used: -1 }, { lastAt: Infinity }, { lastAt: -1 }, { day: 'x'.repeat(9_999) }]) expect(saneAuto({ ...a, ...bad })).toBeNull()
+  for (const bad of [{ used: 101 }, { used: -1 }, { lastAt: Infinity }, { lastAt: -1 }, { day: 'x'.repeat(9_999) }]) expect(saneAuto({ ...a, ...bad })).toBeNull()
   expect(saneBond({ file: 'w.md', at: Infinity })).toBeNull()
-})
-
-test('a total of today that is no count holds Auto at the limit, it does not start it over', async ($, on) => {
-  const w = planWorld()
-  w.store.autoTotal = { day: new Date(w.now).toISOString().slice(0, 10), used: -1_000 }
-  engine(on, w)
-  await start($, w)
-  await $.turn.complete(turn)
-  await drain()
-  expect([clears(w), logOf(w)]).toEqual([0, [['none', 'daylimit']]])
-  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
 })
 
 test('only the chat URL reaches cmd, whatever a caller hands over', () => {
   const url = 'vscode://anthropic.claude-code/open'
   expect(chatUrl(null, null)).toBe(url)
   expect(chatUrl('continue from .task/w.md', null)).toBe(url + '?prompt=continue+from+.task/w.md')
+  expect(chatUrl('continue from .task/s36·local.md', null)).toBe(url + '?prompt=continue+from+.task/s36·local.md')
   expect(chatUrl(null, 4)).toBe(url + '?windowId=4')
   for (const bad of ['', 'a&calc', 'a b%PATH%', 'a"b', 'a^b', `a${nl}b`, 'x'.repeat(201)]) expect(chatUrl(bad, null)).toBeNull()
   for (const bad of [0, 10_000, 1.5, -1, NaN]) expect(chatUrl(null, bad)).toBeNull()

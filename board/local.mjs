@@ -1,0 +1,227 @@
+// The board's helper on this machine alone: it serves the page at one fixed address, keeps the personal state and opens what a
+// button names. The directories come from the scan, never from a web request.
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createServer } from 'node:http'
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { spawn, execFile, fork } from 'node:child_process'
+import { promisify } from 'node:util'
+import { planStat } from '../scripts/guard.mjs'
+import { isPlanFile } from '../src/plans.ts'
+import { validateBackup } from './state.mjs'
+
+// Fixed, so a bookmark works and the browser finds its own copy of the edits again. Under the ports Windows hands out by itself
+export const PORT = 4747
+export const originAt = port => 'http://localhost:'+port
+const MAX = 16 * 1024 * 1024
+const BUILD_MS = 60_000
+// what this process runs. The launcher replaces a helper that runs an older text of it
+export const helperCode = () => ['local.mjs','state.mjs'].reduce((h,f) => h.update(fs.readFileSync(new URL(f,import.meta.url))),createHash('sha256')).digest('hex')
+const exec = promisify(execFile)
+const fresh = () => randomBytes(24).toString('hex')
+const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === keys
+const safe = file => {
+  const stat = fs.lstatSync(file, { throwIfNoEntry:false })
+  if (stat && (!stat.isFile() || stat.size > MAX + 2048)) throw Error('Unsafe file')
+  return !!stat
+}
+function atomic(file, bytes) {
+  safe(file)
+  const tmp = file + '.' + fresh() + '.tmp'
+  fs.writeFileSync(tmp, bytes, {flag:'wx', mode:0o600, flush:true})
+  fs.renameSync(tmp,file)
+}
+
+const KEY = /^[0-9a-f]{48}$/
+const same = (a,b) => { const [x,y] = [a ?? '',b].map(v => Buffer.from(v)); return x.length === y.length && timingSafeEqual(x,y) }
+// What the page shows to be allowed to change something, kept so that an open page lives through a restart of the helper
+export function boardKey(dir) {
+  const file = path.join(dir,'key')
+  if (safe(file)) { const key = fs.readFileSync(file,'utf8'); if (KEY.test(key)) return key }
+  const key = fresh()
+  atomic(file,key)
+  return key
+}
+
+export function storage(dir) {
+  const main = path.join(dir,'personal.json')
+  const backup = path.join(dir,'personal.backup.json')
+  const previous = path.join(dir,'personal.previous.json')
+  function read() {
+    let damaged = false
+    for (const f of [main,backup,previous]) {
+      try {
+        if (!safe(f)) continue
+        const doc = JSON.parse(fs.readFileSync(f,'utf8'))
+        if (!exact(doc,'data,revision') || !/^[0-9a-f]{48}$/.test(doc.revision)) throw Error()
+        validateBackup(doc.data)
+        return { ...doc, recovered: f !== main }
+      } catch { damaged = true }
+    }
+    if (damaged) throw Error('Damaged state')
+    return {revision:'',data:{version:1,items:[]},recovered:false}
+  }
+  function write(revision, data) {
+    validateBackup(data)
+    const lock = main + '.lock'
+    const fd = fs.openSync(lock,'wx',0o600)
+    try {
+      const current = read()
+      if (revision !== current.revision) return { conflict:true }
+      if (revision) atomic(previous, JSON.stringify({revision,data:current.data}))
+      const doc = { revision:fresh(), data }
+      const bytes = JSON.stringify(doc)
+      atomic(main, bytes)
+      atomic(backup, bytes)
+      return {revision:doc.revision}
+    } finally { fs.closeSync(fd); fs.unlinkSync(lock) }
+  }
+  return {read,write}
+}
+
+const system = path.join(process.env.SystemRoot || 'C:\\Windows','System32')
+const powershell = path.join(system,'WindowsPowerShell','v1.0','powershell.exe')
+const commands = new Map([
+  ['location','(Get-Location).Path'],
+  ['plans',"Get-ChildItem -LiteralPath .task -Filter *.md -File | Sort-Object LastWriteTime -Descending | Select-Object -First 15 LastWriteTime,Name | Format-Table -AutoSize | Out-String -Width 160"],
+  ['time','Get-Date -Format "yyyy-MM-dd HH:mm:ss K"']
+])
+// A plan the project really has: a plain file in its own .task, by a name that needs no quoting
+export function planFile(dir,file) {
+  if (!isPlanFile(file) || !planStat(path.join(dir,'.task',file))) throw Error('Bad plan')
+  return file
+}
+const find = list => list.find(p => p && fs.lstatSync(p,{throwIfNoEntry:false}))
+const claudeExe = () => find([path.join(os.homedir(),'.local','bin','claude.exe'),...(process.env.PATH ?? '').split(';').filter(p => path.isAbsolute(p)).map(p => path.join(p,'claude.exe'))])
+const codeExe = () => find([process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA,'Programs','Microsoft VS Code','Code.exe'),process.env.ProgramFiles && path.join(process.env.ProgramFiles,'Microsoft VS Code','Code.exe')])
+// A console program started straight from this helper gets its empty input, reads the end of it and closes at once. Start-Process
+// gives it a console of its own. The host is the classic one: every Windows Terminal window is one process, so a crash there
+// would close the chats already open in it. The script never changes, what differs travels in the environment.
+const START = "$ErrorActionPreference = 'Stop'; Start-Process -FilePath $env:BOARD_HOST -ArgumentList $env:BOARD_ARGS -WorkingDirectory $env:BOARD_DIR"
+// what the chat or editor that ran the launcher left behind would make the new one think it is part of it
+const INHERITED = /^(?:CLAUDECODE$|CLAUDE_CODE_|CLAUDE_PID$|CLAUDE_EFFORT$|ELECTRON_RUN_AS_NODE$|VSCODE_)/i
+export function launch(action,dir,file,{claude,code,env = process.env} = {}) {
+  const clean = Object.fromEntries(Object.entries(env).filter(([k]) => !INHERITED.test(k)))
+  if (action === 'plan') return {exe:code,args:[dir,path.join(dir,'.task',file)],env:clean}
+  const inside = action === 'continue' ? `"${claude}" "continue from .task/${file}"` : `"${powershell}" -NoLogo -NoProfile -NoExit`
+  return {exe:powershell,args:['-NoLogo','-NoProfile','-NonInteractive','-Command',START],
+    env:{...clean,BOARD_HOST:path.join(system,'conhost.exe'),BOARD_ARGS:inside,BOARD_DIR:dir}}
+}
+const opened = {terminal:'PowerShell opened',continue:'Claude opened on the plan',plan:'Opened in VS Code'}
+export async function runTool(action,dir,file) {
+  if (!path.isAbsolute(dir) || !fs.lstatSync(dir).isDirectory() || !fs.lstatSync(path.join(dir,'.task')).isDirectory()) throw Error('Bad directory')
+  if (Object.hasOwn(opened,action)) {
+    const tools = {claude:claudeExe(),code:codeExe()}
+    if ((action === 'continue' && !tools.claude) || (action === 'plan' && !tools.code)) throw Error('Not installed')
+    const {exe,args,env} = launch(action,dir,action === 'terminal' ? undefined : planFile(dir,file),tools)
+    if (action === 'plan') {
+      const child = spawn(exe,args,{cwd:dir,env,detached:true,stdio:'ignore',shell:false})
+      await new Promise((ok,fail) => {child.once('spawn',ok); child.once('error',fail)})
+      child.unref()
+    } else await exec(exe,args,{cwd:dir,env,windowsHide:true,timeout:9000,maxBuffer:32768,shell:false})
+    return opened[action]
+  }
+  if (!commands.has(action)) throw Error('Unknown command')
+  const script = "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); $ErrorActionPreference = 'Stop'; " + commands.get(action)
+  const {stdout} = await exec(powershell,['-NoLogo','-NoProfile','-NonInteractive','-Command',script],{cwd:dir,windowsHide:true,timeout:6000,maxBuffer:32768,shell:false})
+  return stdout.trim()
+}
+
+// One load of the page: a scan in a process of its own. The helper stays small and answers meanwhile
+export function buildPage(out,access,{file = new URL('./page.mjs',import.meta.url),limit = BUILD_MS} = {}) {
+  return new Promise((ok,fail) => {
+    const child = fork(file,[],{windowsHide:true,stdio:['ignore','ignore','pipe','ipc']})
+    let said = ''
+    const timer = setTimeout(() => { fail(Error('The scan took longer than '+limit/1000+' seconds.')); child.kill() },limit)
+    child.stderr.on('data',d => { said = (said+d).slice(-4000) })
+    child.once('error',e => { clearTimeout(timer); fail(e) })
+    child.once('close',code => { clearTimeout(timer); fail(Error(said.trim() || 'The scan stopped with code '+code+'.')) })
+    child.once('message',msg => { clearTimeout(timer); ok(msg) })
+    child.send({out,access},() => {}) // a child that is gone already is told by close
+  })
+}
+
+export async function companion(out,{key,port = PORT,invoke = runTool,build = access => buildPage(out,access)}) {
+  const db = storage(out)
+  const code = helperCode()
+  let access, dirs, building
+  let lastTool = 0, running = false, idle
+  const stop = () => { server.close(); server.closeIdleConnections() }
+  const reset = () => {
+    clearTimeout(idle)
+    idle = setTimeout(stop, 8*60*60*1000)
+    idle.unref()
+  }
+  // loads at the same time wait for one build
+  const load = () => building ??= build(access).then(page => {
+    if (typeof page?.html !== 'string' || !Array.isArray(page.projects)) throw Error('The scan gave no page.')
+    dirs = new Map(page.projects.map(p => [p.name,p.dir]))
+    return page.html
+  }).finally(() => { building = undefined })
+  const server = createServer({requestTimeout:10000,headersTimeout:5000,maxHeaderSize:16384}, async (req,res) => {
+    const send = (status,type,body) => {
+      res.writeHead(status,{'Content-Type':type,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Cross-Origin-Resource-Policy':'same-origin','Cross-Origin-Opener-Policy':'same-origin','Content-Security-Policy':"frame-ancestors 'none'"})
+      res.end(body)
+    }
+    const reply = (status,data = {}) => send(status,'application/json',JSON.stringify(data))
+    // The page holds the key, so it is given only to be shown in a tab of its own: not to a site that embeds or reads it
+    // (https://www.w3.org/TR/fetch-metadata/), and not under a foreign name that was made to point here
+    const {host,port:at} = new URL(access.origin)
+    const page = req.method === 'GET' && req.url === '/' && req.headers['sec-fetch-dest'] === 'document'
+    if (page && req.headers.host === '127.0.0.1:'+at) { res.setHeader('Location',access.origin+'/'); return send(302,'text/plain','') }
+    if (req.headers.host !== host) return reply(403)
+    if (page) {
+      reset()
+      req.socket.setTimeout(BUILD_MS+5000)
+      try { return send(200,'text/html; charset=utf-8',await load()) }
+      catch (e) { return send(503,'text/plain; charset=utf-8','The board could not be made. Reload to try again.\n\n'+e.message) }
+    }
+    // No cookie and no CORS header: only the page itself, which holds the key, may read or act.
+    if (req.url !== '/board' || req.headers.origin !== access.origin) return reply(403)
+    if (req.method !== 'POST' || !same(req.headers['x-board'],key) || req.headers['content-type'] !== 'application/json') return reply(403)
+    if (!(Number(req.headers['content-length']) > 0 && Number(req.headers['content-length']) <= MAX)) return reply(413)
+    let msg
+    try {
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      msg = JSON.parse(Buffer.concat(chunks).toString('utf8'))
+    } catch { return reply(400) }
+    // A visible idle tab may check liveness. Only real work renews the helper.
+    if (exact(msg,'action') && msg.action === 'ping') return reply(200,{ok:true,code})
+    if (exact(msg,'action') && msg.action === 'stop') { res.setHeader('Connection','close'); reply(200,{ok:true}); return stop() }
+    reset()
+    try {
+      if (exact(msg,'action') && msg.action === 'read') return reply(200,db.read())
+      if (exact(msg,'action,data,revision') && msg.action === 'save' && typeof msg.revision === 'string' && /^(?:[a-f0-9]{48})?$/.test(msg.revision)) {
+        try { validateBackup(msg.data) } catch { return reply(400) }
+        const result = db.write(msg.revision,msg.data)
+        return reply(result.conflict ? 409 : 200,result)
+      }
+      const onPlan = msg?.action === 'plan' || msg?.action === 'continue'
+      if (!exact(msg,onPlan ? 'action,file,project' : 'action,project') || !(onPlan || commands.has(msg.action) || msg.action === 'terminal')) return reply(400)
+      // a page that was open before this helper started
+      if (!dirs) { req.socket.setTimeout(BUILD_MS+5000); await load() }
+      if (!dirs.has(msg.project)) return reply(400)
+      const dir = dirs.get(msg.project)
+      if (onPlan) try { planFile(dir,msg.file) } catch { return reply(400) }
+      if (running || Date.now()-lastTool < 1000) return reply(429)
+      running = true
+      lastTool = Date.now()
+      try { return reply(200,{output:await invoke(msg.action,dir,...(onPlan ? [msg.file] : []))}) }
+      finally { running = false }
+    } catch { return reply(503) }
+  })
+  server.maxConnections = 8
+  server.setTimeout(12000, socket => socket.destroy())
+  await new Promise((ok,fail) => {server.once('error',fail);server.listen(port,'127.0.0.1',ok)})
+  access = {origin:originAt(server.address().port),token:key}
+  reset()
+  return {server,access}
+}
+
+if (process.send && process.argv[2] === 'serve') process.once('message',async ({out}) => {
+  let said
+  try { await companion(out,{key:boardKey(out)}); said = {ok:true} } catch (e) { said = {error:e.code ?? e.message} }
+  process.send(said,() => process.disconnect())
+})

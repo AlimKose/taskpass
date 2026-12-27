@@ -119,10 +119,9 @@ Goal: people can sign in with e-mail and password.
 <ul>
 <li>every step is closed, after it asked once for defects nobody wrote down,</li>
 <li>no step was closed in 3 turns, or the last step it sent changed nothing,</li>
-<li>it sent as many steps without a prompt from you as the limit you picked: 20 by default, 50 at most,</li>
-<li>the plan opened that many new chats in a day.</li>
+<li>it sent as many steps without a prompt from you as the limit you picked: 10 by default, 50 at most.</li>
 </ul>
-<p>It <b>waits</b> when Claude asks you something, when the next step mentions production or a deploy, or while something still runs. The README has <a href="https://github.com/AlimKose/taskpass#how-auto-works">the full list</a>.</p>
+<p>It <b>waits</b> when Claude asks you something, when the next step mentions production or a deploy, or while something still runs. A plan that opened as many new chats in a day as that limit waits for the next UTC day. The README has <a href="https://github.com/AlimKose/taskpass#how-auto-works">the full list</a>.</p>
 <p>It does not handle usage limits: it will not wait for a reset and go on.</p>
 
 <h2>Before you leave it alone</h2>

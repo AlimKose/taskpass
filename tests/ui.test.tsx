@@ -29,7 +29,7 @@ test('the box flips oto and the ceiling steps through its bounds', async ($, on)
   expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
   await ui.press({ key: 'max' } as any)
   expect((w.store[AUTO] as { max: number }).max).toBe(10)
-  for (const m of [20, 30, 40, 50, 5]) {
+  for (const m of [25, 50, 100, 5, 10]) {
     await ui.press({ key: 'max' } as any)
     expect((w.store[AUTO] as { max: number }).max).toBe(m)
   }
@@ -229,7 +229,7 @@ test('every item of taskpass has a hover hint and [?] opens the same text in a p
   expect(opened).toEqual(['help'])
   await band.unmount()
   const pane = await $.ui.mount({ plugin: 'taskpass', surface: 'vscode', component: 'Pane', requestId: 'help', props: { title: 'taskpass help', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} } } as any)
-  expect((await pane.find({ type: 'Text', text: /continues from the handoff/ }))?.text).toContain('This chat stays open')
+  expect((await pane.find({ type: 'Text', text: /Opens an empty tab/ }))?.text).toContain('No answer, goal or settings are sent')
   // a quarter cell between the items, was half
   expect(((await pane.find({ type: 'Box', key: 'help-ctx' } as any)) as any)?.props.marginBottom).toBe(0.25)
   await pane.unmount()
@@ -265,7 +265,7 @@ test('a fresh chat shows only its own: Tasks with no count, a grey Auto with no 
   // the grey Auto stays on the row and a press only says what it needs: no folder's or file's Auto moves
   expect((await band.find({ type: 'Button', key: 'oto' } as any))?.text).toBe('Auto')
   await band.press({ key: 'oto' } as any)
-  expect(w.toasts.at(-1)).toContain('Auto needs a handoff file')
+  expect(w.toasts.at(-1)).toContain('Auto did not start')
   await band.unmount()
   expect(w.opened.length).toBe(0)
   expect(w.store[folder]).toEqual({ on: true, max: 10, day: DAY, used: 7, lastAt: 0 })
@@ -337,7 +337,7 @@ test('a background call stays after it returns and its notification ends it', as
   await band.unmount()
 })
 
-test('one green gear turns with n in its hole, sits last on the row, and its hover row names the work', async ($, on) => {
+test('a red dotted count draws top to bottom in two seconds and holds for one, sits last on the row, and its hover row names the work', async ($, on) => {
   const w = world()
   engine(on, w)
   w.tool = () => ({ result: { backgroundTaskId: 'b1' } })
@@ -348,19 +348,13 @@ test('one green gear turns with n in its hole, sits last on the row, and its hov
   const buttons = await band.findAll({ type: 'Button' } as any)
   expect(buttons.at(-1)!.text).toBe('?')
   const badge = JSON.stringify((await band.findAll({ type: 'Svg' } as any)).at(-1))
-  expect(badge).toContain('<animateTransform')
-  expect(badge).toContain('>1</text>')
-  expect(badge).toContain('fill-rule')
-  expect(badge).not.toContain('<rect')
-  expect(badge).toContain('font-size=\\"10\\"')
   expect(badge).toContain('running 1')
-  // taskpass's own mark in its own green, under the webview's size limit for an image
-  expect(badge).toContain('#3FB950')
-  for (const paint of ['#D97757', '#8B949E', '#3794FF']) expect(badge).not.toContain(paint)
+  expect(badge).toContain('#E5484D')
+  expect(badge).toContain('<circle')
+  expect(badge).toContain('0.666667')
+  expect(badge).toContain('dur=\\"3s\\"')
+  expect(badge).not.toContain('<animateTransform')
   expect(badge.length).toBeLessThan(131072)
-  // one turn in 6 s, the count does not turn: the text is outside the turning path
-  expect(badge).toContain('dur=\\"6s\\"')
-  expect(badge).toMatch(/<\/path><text/)
   const hint = JSON.stringify(await band.find({ type: 'Box', key: 'hint-busy' } as any))
   expect(hint).toContain('1. long')
   expect(hint).toMatch(/\d+s/)
@@ -368,6 +362,20 @@ test('one green gear turns with n in its hole, sits last on the row, and its hov
   const row = (await band.findAll({ type: 'Text' } as any)).filter((t: { text: string }) => !t.text.startsWith('Running:'))
   expect(JSON.stringify(row)).not.toContain('Running')
   await band.unmount()
+})
+
+test('the count includes a shell beside a subagent without counting that agent twice', async ($, on) => {
+  const w = world()
+  engine(on, w)
+  await start($, w)
+  w.agents = [{ id: 'a', status: 'running' }]
+  await $.turn.complete(turn)
+  for (const rows of [[{ id: 'b', type: 'shell' }], [{ id: 'b', type: 'shell' }, { id: 'a', type: 'agent' }]]) {
+    await stop($, 'done', rows.map(x => ({ ...x, status: 'running' })))
+    const band = await mount($, 'vscode')
+    expect(JSON.stringify((await band.findAll({ type: 'Svg' } as any)).at(-1))).toContain('running 2')
+    await band.unmount()
+  }
 })
 
 test('the pane titles the running list in green and numbers its rows, only the numbers green', async ($, on) => {
@@ -399,7 +407,6 @@ test('the logo opens the row on VS Code with its hint, the terminal has no Svg a
   await band.unmount()
   const terminal = await mount($, 'terminal')
   expect(await terminal.find({ type: 'Svg' } as any)).toBeUndefined()
-  expect(await terminal.find({ type: 'Text', text: /m 160k/ })).toBeDefined()
   await terminal.unmount()
 })
 
@@ -484,10 +491,15 @@ test('[✓] stays hidden with no question at the end, while the turn runs and on
   const w = world()
   engine(on, w)
   await start($, w)
-  await stop($, ['Question: an old one', '', 'Then one more paragraph.'].join(nl))
+  await stop($, ['Done.', '', '```', 'Question: a quoted one', '```', '', 'Then one more paragraph.'].join(nl))
   const none = await mount($, 'vscode')
   expect(await none.find({ type: 'Button', key: 'ok' } as any)).toBeUndefined()
   await none.unmount()
+  // text under a question does not hide it
+  await stop($, ['Question: one', '', 'Then one more paragraph.'].join(nl))
+  const under = await mount($, 'vscode')
+  expect(await under.find({ type: 'Button', key: 'ok' } as any)).toBeDefined()
+  await under.unmount()
   await stop($, ASK('a'))
   const working = await $.ui.mount({ plugin: 'taskpass', surface: 'vscode', component: 'AbovePrompt', props: { hasSurvey: false, isWorking: true, maxRows: 10 } } as any)
   expect(await working.find({ type: 'Button', key: 'ok' } as any)).toBeUndefined()
@@ -511,7 +523,7 @@ test('a task notification keeps the button: nobody answered the question', async
   await band.unmount()
 })
 
-test('two digits sit smaller in the gear; past 99 the gear is empty and 99+ stands beside it', async ($, on) => {
+test('two dot digits keep their size, past 99 the count has a plus', async ($, on) => {
   const w = world()
   engine(on, w)
   await start($, w)
@@ -524,14 +536,12 @@ test('two digits sit smaller in the gear; past 99 the gear is empty and 99+ stan
     return { text: JSON.stringify(svg), width: svg.props.width }
   }
   const twelve = await badgeOf(12)
-  // every band font 1 px smaller
-  expect(twelve.text).toContain('font-size=\\"8\\"')
-  expect(twelve.text).toContain('>12</text>')
-  expect(twelve.width).toBe(18)
+  expect(twelve.text).toContain('running 12')
+  expect(twelve.width).toBe(30)
   const many = await badgeOf(100)
-  expect(many.text).toContain('>99+</text>')
-  expect(many.text).toContain('text-anchor=\\"end\\"')
-  expect(many.width).toBe(41)
+  expect(many.text).toContain('running 100')
+  expect(many.width).toBe(45)
+  expect(many.text).toContain('<circle')
 })
 
 // the badge counts the plan steps as readSteps does and the open findings apart
@@ -655,4 +665,15 @@ test('a plan whose boxes are all findings still shows the badge and the pane', a
   await pane.press({ key: 'fold-findings' } as any)
   expect(await pane.find({ type: 'Button', key: 'finding-0' } as any)).toBeDefined()
   await pane.unmount()
+})
+
+test('the Auto button of VS Code shows one number against the limit, as the terminal row does; a limit of an older version stands until a click', async ($, on) => {
+  const w = world({ msg: 40_000 })
+  w.store[AUTO] = { on: true, max: 20, day: DAY, used: 2, lastAt: 0, acts: [[Math.floor(w.now / 3_600_000), 6]] }
+  engine(on, w)
+  await start($, w)
+  const band = await mount($, 'vscode')
+  expect((await band.find({ type: 'Button', key: 'oto' } as any))?.text).toBe('Auto 2/20')
+  await band.press({ key: 'max' } as any)
+  expect((w.store[AUTO] as { max: number }).max).toBe(25)
 })

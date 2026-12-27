@@ -1,5 +1,5 @@
 // The test world: a folder, a store, git, a window and a clock in memory, beneath the plugin. Shared by the hook tests.
-import { saidCode, SANE_CODE } from '../src/names.mjs'
+import { mainThere, planTwin, projectLetter, saidCode, SANE_CODE, topNumbers } from '../src/names.mjs'
 import { codeAt } from '../src/title.ts'
 
 const BLOCK_AT = Date.parse('2026-10-30T10:00:00Z')
@@ -10,7 +10,11 @@ export const block = (next: string, open: string) => ['# w', '', '## HANDOFF 202
 
 export type World = {
   usageGate?: Promise<void>
+  // the MessageDisplay hook beneath the plugin throws
+  displayFails?: boolean
   // the next store call of this kind on this key waits: a get has read its value by then, a set has written nothing yet
+  omitVersion?: boolean
+  sessionGate?: Promise<void>
   storeGate?: { op: 'get' | 'set'; key: string; until: Promise<void> }
   tool?: (e: any) => unknown
   afters?: { ms: number; fire: () => void }[]
@@ -28,6 +32,11 @@ export type World = {
   windowId: string
   // the second line of the window script: the open windows of the same VS Code run, space-separated
   live?: string
+  // the start times of the processes that run now, for the list a held clear asks for; none = no list
+  procs?: number[]
+  // those of them another program that still runs started
+  theirs?: number[]
+  lists?: number
   startedAt: number
   session: string
   now: number
@@ -56,6 +65,8 @@ export type World = {
   runs?: string[][]
   // a store write of this key rejects, as one whose lock was not got in time (~0.2% under load)
   refuse?: string
+  // the first session.id after a renewal asked for the surfaces throws
+  failsRead?: boolean
   // this many store deletes reject first, the same way
   refuseDeletes?: number
   // calls of this name that throw before the next one works
@@ -69,21 +80,33 @@ export type World = {
   codes?: { exitCode: number; stdout: string } | 'throws'
   codesOf?: string[]
   lists?: number
+  // git's common folder of the repo; what scripts/top-number.mjs answers in place of it and the numbers in the names of `files`
+  common?: string
+  // plan names of the repo's other worktrees
+  farPlans?: string[]
+  tops?: { exitCode: number; stdout: string } | 'throws'
   // what session.info answers; unset platform = windows
   platform?: string
   transcriptPath?: string
+  // what the session does, as session.info tells it; unset = idle
+  state?: string
   // paths that are links
   links?: RegExp
   // the .task folders on disk; unset = every folder has one
   taskDirs?: string[]
   // the .task folder the files lie in; a stat of one in another folder finds nothing
   filesIn?: string
+  // plans in other projects' .task folders, full path to text; every folder but C:/repo/.task is then read from here alone
+  others?: Record<string, string>
   // the folder each process.run of `runs` ran in, same order: init.cwd, else the session's current one
   runCwds?: string[]
 }
 
 // the one hand-over or carry in flight: its own key, else the bare key a chat with older code writes
-export const slot = (w: World, name: 'handover' | 'carry'): unknown => w.store[Object.keys(w.store).find(k => k.startsWith(`${name}:`)) ?? name] ?? null
+export const slot = (w: World, name: 'handover' | 'carry'): unknown => {
+  const value = w.store[Object.keys(w.store).find(k => k.startsWith(`${name}:`)) ?? name] ?? null
+  return value !== null && typeof value === 'object' && 'clear' in value ? value.clear : value
+}
 export const AUTO = 'autoChat:c:/repo#w.md'
 // a chat with no key of its own starts from its folder's key; taskpass's own default is off
 export const PROJECT = 'project:c:/repo'
@@ -143,9 +166,18 @@ export function engine(on: any, w: World) {
       },
     }
   })
-  on('session.id', () => ({ value: w.session }))
+  on('session.id', async () => {
+    breaks('session.id')
+    const id = w.session
+    if (w.sessionGate) {
+      const gate = w.sessionGate
+      w.sessionGate = undefined
+      await gate
+    }
+    return { value: id }
+  })
   on('agent.list', () => ({ value: w.agents }))
-  on('session.info', () => ({ value: { transcriptPath: w.transcriptPath ?? `D:/config/projects/C--repo/${w.session}.jsonl`, platform: w.platform ?? 'windows' } }))
+  on('session.info', () => ({ value: { transcriptPath: w.transcriptPath ?? `D:/config/projects/C--repo/${w.session}.jsonl`, platform: w.platform ?? 'windows', state: { status: w.state ?? 'idle' } } }))
   on('clock.now', () => ({ value: w.now }))
   // versions as the engine's store keeps them (compare-and-set with ifVersion, an unset key at 0); a test that changes
   // w.store directly moves the version too, as another chat's write would
@@ -168,7 +200,7 @@ export function engine(on: any, w: World) {
     await gate.until
   }
   on('store.get', async (_: unknown, e: { key: string; isVersioned?: true }) => {
-    const got = e.isVersioned === true ? { value: w.store[e.key], version: version(e.key) } : { value: w.store[e.key] }
+    const got = e.isVersioned === true && !(w.omitVersion && e.key.startsWith('handover:')) ? { value: w.store[e.key], version: version(e.key) } : { value: w.store[e.key] }
     await gated('get', e.key)
     return got
   })
@@ -194,13 +226,18 @@ export function engine(on: any, w: World) {
   })
   on('session.start', (_: unknown, e: { cwd: string }) => ({ cwd: e.cwd }))
   on('session.cwd', () => ({ value: w.cwd }))
-  on('session.surfaces', () => ({ value: w.surfaces }))
+  on('session.surfaces', () => {
+    if (w.failsRead === true) w.breaks = { ...w.breaks, 'session.id': 1 }
+    return { value: w.surfaces }
+  })
   // off Windows C:/repo is a relative path, so the host puts the plugin's folder before it: that part goes
   const slashed = (p: string) => p.split(String.fromCharCode(92)).join('/').replace(/^\/.*\/(?=[A-Za-z]:\/)/, '')
   on('fs.exists', (_: unknown, e: { path: string }) => ({ value: w.taskDirs !== undefined ? w.taskDirs.includes(slashed(e.path)) : slashed(e.path).endsWith('/.task') }))
   const sum = (text: string) => [...text].reduce((n, c) => n + (c.codePointAt(0) ?? 0), 0)
   const base = (p: string) => p.split(/[\\/]/).pop() ?? ''
   const inTask = (p: string) => /[\\/]\.task[\\/][^\\/]+$/.test(p)
+  // undefined = not one of the other folders, null = no such file there
+  const other = (p: string): string | null | undefined => (w.others !== undefined && inTask(p) && !slashed(p).startsWith('C:/repo/.task/') ? (w.others[slashed(p)] ?? null) : undefined)
   on('fs.list', () => (w.lists = (w.lists ?? 0) + 1, {
     value: w.files
       ? Object.entries(w.files).map(([name, text]) => ({ name, kind: 'file', size: 100, mtimeMs: sum(text), isLink: false }))
@@ -223,6 +260,11 @@ export function engine(on: any, w: World) {
       if (w.transcript === undefined) throw new Error('ENOENT')
       return { value: w.transcript }
     }
+    const far = other(e.path)
+    if (far !== undefined) {
+      if (far === null) throw new Error('ENOENT')
+      return { value: far }
+    }
     if (!w.files) return { value: w.file }
     const text = w.files[base(e.path)]
     if (text === undefined) throw new Error('ENOENT')
@@ -233,6 +275,9 @@ export function engine(on: any, w: World) {
     const git = gitAt(e.path)
     if (git === null) throw new Error('ENOENT')
     if (git !== undefined) return { value: { kind: typeof git === 'number' && /\/\.git$/.test(slashed(e.path)) ? 'dir' : 'file', size: typeof git === 'string' ? git.length : 1, mtimeMs: typeof git === 'number' ? git : 1, isLink } }
+    const far = other(e.path)
+    if (far === null) throw new Error('ENOENT')
+    if (far !== undefined) return { value: { kind: 'file', size: far.length, mtimeMs: sum(far), isLink } }
     if (inTask(e.path)) {
       if (w.filesIn !== undefined && slashed(e.path).replace(/\/[^/]+$/, '') !== w.filesIn) throw new Error('ENOENT')
       const text = w.files ? w.files[base(e.path)] : base(e.path) === w.fileName ? w.file : undefined
@@ -243,6 +288,10 @@ export function engine(on: any, w: World) {
   })
   on('fs.write', (_: unknown, e: { path: string; text: string }) => {
     w.writes.push(base(e.path))
+    if (other(e.path) !== undefined) {
+      w.others![slashed(e.path)] = e.text
+      return { value: undefined }
+    }
     if (w.files) w.files[base(e.path)] = e.text
     else w.file = e.text
     return { value: undefined }
@@ -252,8 +301,12 @@ export function engine(on: any, w: World) {
     w.beneath = w.opened.length
     return {}
   })
-  on('classic.MessageDisplay', () => ({}))
+  on('classic.MessageDisplay', () => {
+    if (w.displayFails === true) throw new Error('beneath failed')
+    return {}
+  })
   on('classic.SessionStart', () => ({}))
+  on('classic.PostCompact', () => ({}))
   on('prompt.compose', () => ({ sections: [{ id: 'engine', text: 'x', scope: 'session' }] }))
   on('clock.every', () => ({ value: undefined }))
   // a one-shot timer fires only when the test says so
@@ -278,12 +331,32 @@ export function engine(on: any, w: World) {
       ;(w.sounds ??= []).push(`${e.argv[4]} ${e.init?.env?.TASKPASS_WAV ?? ''}`)
       return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
+    if (w.procs !== undefined && (e.argv[0] === 'ps' || (e.argv[0] === 'powershell' && (e.argv[4] ?? '').includes("'listed'")))) {
+      w.lists = (w.lists ?? 0) + 1
+      const two = (n: number) => String(n).padStart(2, '0')
+      const etime = (t: number) => {
+        const s = Math.floor((w.now - t) / 1_000)
+        return s >= 86_400 ? `${Math.floor(s / 86_400)}-${two(Math.floor(s / 3_600) % 24)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : s >= 3_600 ? `${two(Math.floor(s / 3_600))}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}` : `${two(Math.floor(s / 60))}:${two(s % 60)}`
+      }
+      // 8 = a program from long before; the parent of what a command left, 999, is gone
+      const rows = [`8 1 ${w.now - 86_400_000}`, ...w.procs.map((t, i) => `${100 + i} ${w.theirs?.includes(t) ? 8 : 999} ${t}`)]
+      const stdout = e.argv[0] === 'ps' ? [...w.procs, w.now].map(etime).join(nl) : [...rows, 'listed'].join(String.fromCharCode(13, 10))
+      return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     if (e.argv[0] === 'powershell') return { value: { exitCode: w.windowId === '' ? 1 : 0, stdout: w.windowId + String.fromCharCode(13, 10) + (w.live ?? '') + String.fromCharCode(13, 10), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[1]?.endsWith('/scripts/top-code.mjs')) {
       ;(w.codesOf ??= []).push(slashed(e.argv[3] ?? ''))
       if (w.codes === 'throws') throw new Error('timed out')
       const said = Object.values(w.files ?? { [w.fileName]: w.file }).map(saidCode).filter(c => c !== undefined && SANE_CODE.test(c))
       return { value: { stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...(w.codes ?? { exitCode: 0, stdout: `${JSON.stringify([...new Set(said)])}${nl}` }) } }
+    }
+    if (e.argv[1]?.endsWith('/scripts/top-number.mjs')) {
+      if (w.tops === 'throws') throw new Error('timed out')
+      const repo = w.common ?? 'C:/repo/.git'
+      const names = [...Object.keys(w.files ?? { [w.fileName]: '' }), ...(w.farPlans ?? [])]
+      const tops = topNumbers(names, projectLetter(repo) ?? '')
+      const twin = e.argv[4] === '--name' ? planTwin(names, e.argv[5] ?? '') : null
+      return { value: { stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...(w.tops ?? { exitCode: 0, stdout: `${JSON.stringify({ repo, tops, twin, main: mainThere(names, projectLetter(repo) ?? '') })}${nl}` }) } }
     }
     ;(w.runs ??= []).push([...e.argv])
     ;(w.runCwds ??= []).push(ranIn)
@@ -313,6 +386,7 @@ export function engine(on: any, w: World) {
     w.toasts.push(e.text)
     return { value: undefined }
   })
+  on('turn.start', (_: unknown, e: { turnId: string }) => ({ turnId: e.turnId }))
   on('turn.complete', (_: unknown, e: { answer: string }) => ({ text: e.answer }))
 }
 
@@ -323,7 +397,9 @@ export const autoWorld = () => {
   return w
 }
 
-export const turn = { answer: 'ok', durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' } as const
+// an answer as Claude ends it when the run may go on: Auto acts on nothing else
+export const goOn = <T,>(text: T): T => (typeof text === 'string' && !/Auto: (?:go|wait) -->\s*$/.test(text) ? (`${text}\n<!-- Auto: go -->` as T) : text)
+export const turn = { answer: goOn('ok'), durationMs: 1, isAborted: false, turnId: 't', reason: 'answer' } as const
 // a renewal carries the last answer word for word, with or without a handoff line
 export const LAST_SEED = "The previous chat's last answer, word for word:"
 export const OK = (seed: string) => [seed, LAST_SEED, 'ok'].join(nl)
@@ -344,7 +420,7 @@ export const COUNT = 'chatCount:c:/repo/.task#w.md'
 export const FIRST = codeAt(1)!
 
 export const stop = ($: any, last: string, tasks?: unknown[]) =>
-  $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: last, ...(tasks !== undefined ? { background_tasks: tasks } : {}) })
+  $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: goOn(last), ...(tasks !== undefined ? { background_tasks: tasks } : {}) })
 export const notify = ($: any, id: string) => $.prompt.submit({ text: `<task-notification>${nl}<task-id>${id}</task-id>${nl}<status>completed</status>${nl}</task-notification>`, origin: { kind: 'task-notification' } })
 
 export const ASK = (q: string) => ['Finding here.', '', `Question: I recommend: ${q} — do you approve?`].join(nl)
@@ -352,7 +428,7 @@ export const ASK = (q: string) => ['Finding here.', '', `Question: I recommend: 
 const HOME_TRANSCRIPT = 'C:/Users/a/.claude/projects/p/s.jsonl'
 export const LINE = '<!-- handoff .task/w.md Where: a  b Next: c, first ls Pitfall: - Open question: - -->'
 export const stopWith = ($: any, last: string, transcript = HOME_TRANSCRIPT) =>
-  $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: transcript, cwd: 'C:/repo', last_assistant_message: last })
+  $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: transcript, cwd: 'C:/repo', last_assistant_message: goOn(last) })
 export const shown = ($: any, delta: string) =>
   $.classic.MessageDisplay({ hook_event_name: 'MessageDisplay', session_id: 's', transcript_path: 't', cwd: 'C:/repo', turn_id: 't', message_id: 'm', index: 0, final: true, delta })
 
@@ -384,7 +460,7 @@ export const SEED = 'continue from .task/w.md: 2. b wrapped'
 export const cleared = async ($: any, w: World) => {
   w.session = 's2'
   w.startedAt = w.now + 1_000
-  await $.classic.SessionStart({ source: 'clear', cwd: 'C:/repo' } as any)
+  await $.classic.SessionStart({ source: 'clear', session_id: w.session, cwd: 'C:/repo' } as any)
   await drain()
 }
 export const press = async ($: any, key: string, isWorking = false) => {

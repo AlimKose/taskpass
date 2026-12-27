@@ -1,7 +1,7 @@
 // One chat drives a plan: the lease, its token and its loss.
 import { expect, test } from 'claude-code/testing'
 import type { World } from './world.ts'
-import { asChat, block, engine, LEASE, lineFor, mount, nl, PLAN, runWorld, saves, sent, settle, start, STEP, stopWith, turn, work, world } from './world.ts'
+import { asChat, block, engine, LEASE, lineFor, mount, nl, PLAN, runWorld, saves, sent, settle, start, STEP, stopWith, turn, typedPrompt, work, world } from './world.ts'
 
 type Lease = { session: string; token: number; at: number }
 const lease = (w: World) => w.store[LEASE] as Lease | undefined
@@ -165,7 +165,7 @@ test('I1 I4: a reload of the driver keeps its lease and token; a chat that names
   expect(lease(w)?.token).toBe(first?.token)
 })
 
-test('I1: a hand-over is taken by one chat, which drives; the chat that handed over neither saves nor sends', async ($, on) => {
+test('I1: neither an unaddressed tab nor a concurrent chat takes the lease or prompt', async ($, on) => {
   const w = world()
   engine(on, w)
   await start($, w)
@@ -178,10 +178,15 @@ test('I1: a hand-over is taken by one chat, which drives; the chat that handed o
   asChat(w, 'tab', w.now + 1_000)
   w.now += 2_000
   await start($, w)
-  expect(w.submitted).toHaveLength(1)
+  expect(w.submitted).toEqual([])
   const takers = ['hand', 'tab'].filter(s => (w.store[`bond:${s}`] as { file?: string } | undefined)?.file === 'w.md')
-  expect(takers).toHaveLength(1)
-  expect(lease(w)?.session).toBe(takers[0])
+  expect(takers).toEqual([])
+  expect(lease(w)?.session).not.toBe('hand')
+  expect(lease(w)?.session).not.toBe('tab')
+  // Only an explicit prompt names the new driver.
+  await typedPrompt($, 'continue from .task/w.md')
+  await settle()
+  expect(lease(w)?.session).toBe('tab')
   // the chat that handed over ends one more turn
   asChat(w, 's1', 1)
   w.now += 60_000

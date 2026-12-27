@@ -101,6 +101,18 @@ export function planStat(p) {
   }
 }
 
+// the project of the plan `file` that a press of Auto bound this chat to in another project than the one it started in (Bond.other,
+// types/index.d.ts), or null
+export function otherRoot(all, sid, file) {
+  if (sid === '') return null
+  for (const s of all) {
+    const b = s[`bond:${sid}`]
+    if (b === null || typeof b !== 'object' || b.other !== true || b.file !== file) continue
+    if (typeof b.dir === 'string' && b.dir.length <= MAX_PATH_CHARS && !CONTROL.test(b.dir) && path.isAbsolute(b.dir) && path.basename(b.dir) === '.task') return path.dirname(b.dir)
+  }
+  return null
+}
+
 // the plugin store's files as objects, {0..3} of them; an unreadable one is left out
 export function stores() {
   const out = []

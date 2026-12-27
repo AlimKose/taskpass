@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { arrowNext, lastAnswer, lastTurnAnswer } from '../src/block.ts'
 import { OLD_BLOCK, OLD_GOAL, OLD_LINE, OLD_LIVE, OLD_WRITER } from '../src/legacy.mjs'
 import { shQuote } from '../src/text.ts'
-import { aSaid, AUTO, block, engine, jl, LINE, mount, NAMED, nl, NOW, OK, PROJECT, prompt, runWorld, SAVED, sent, settle, shown, slot, start, stopWith, T42, turn, world, WRITER } from './world.ts'
+import { aSaid, AUTO, block, engine, jl, LINE, mount, NAMED, nl, NOW, OK, PROJECT, prompt, runWorld, SAVED, sent, settle, shown, slot, start, stopWith, T42, turn, world, WRITER, goOn } from './world.ts'
 
 test('an answer ending on the block line saves it before the hooks beneath, one field a line, through handoff-write', async ($, on) => {
   const w = world()
@@ -23,7 +23,7 @@ test('old format: the turn-end line, the block, the goal line and a step that go
   expect(w.argv).toEqual(['node', expect.stringMatching(WRITER), '.task/w.md', '--supersede'])
   expect(w.stdin.split(nl).length).toBe(4)
   expect(await shown($, OLD_LINE)).not.toEqual({ displayContent: OLD_LINE })
-  await $.turn.complete({ ...turn, answer: 'done' })
+  await $.turn.complete({ ...turn, answer: goOn('done') })
   await settle()
   expect(sent(w)).toEqual(['continue from .task/w.md: two'])
 })
@@ -32,7 +32,7 @@ test('old format: a step that names the live system in the old words is not sent
   const w = runWorld({ file: ['# w', `- [ ] ${OLD_LIVE[0]} x`, ''].join(nl) })
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: 'done' })
+  await $.turn.complete({ ...turn, answer: goOn('done') })
   await settle()
   expect(sent(w)).toEqual([])
 })
@@ -107,6 +107,66 @@ test('the block line leaves the screen for the file it went to; a delta without 
   expect(await shown($, `Done.${nl}`)).toEqual({})
   // an archive line is not saved, so it is hidden with no label
   expect(await shown($, `Done.${nl}${LINE.replace('w.md', 'handoff-archive.md')}`)).toEqual({ displayContent: `Done.${nl}` })
+})
+
+// a MessageDisplay hook that fails makes the engine show the delta as it came, the line with it (2.1.357 logs "MessageDisplay
+// hook flush … failed; displaying original delta"), so the hook answers with the line cut whatever fails around it
+test('the block line leaves the screen also when the usage reading or the hook beneath fails', async ($, on) => {
+  const w = world()
+  engine(on, w)
+  await start($, w)
+  // no usage: the label is the plain one
+  w.usageGate = Promise.reject(new Error('no usage'))
+  expect(await shown($, LINE)).toEqual({ displayContent: 'saved: .task/w.md' })
+  // the hook beneath throws: what it would have added is lost, the line is cut all the same
+  w.displayFails = true
+  expect(await shown($, `Done.${nl}${LINE}`)).toEqual({ displayContent: `Done.${nl}${nl}🔴 **saved: .task/w.md**` })
+  expect(await shown($, `Done.${nl}`)).toEqual({})
+})
+
+// MessageDisplay changes the stream only: the stored answer keeps the line, and a chat drawn anew (a window reload, a resume,
+// a reopened chat) is drawn from the stored answer. Seen in VS Code 2.1.357: 6 of 6 answers showed the line after a reload
+test('an answer drawn anew is drawn without the block line, on every surface', async ($, on) => {
+  const w = world()
+  engine(on, w)
+  const drawn: string[] = []
+  on('ui.render', { component: 'AssistantMessage' }, (_: unknown, e: any, next: any) => {
+    drawn.push(e.props.text)
+    return next(e)
+  })
+  await start($, w)
+  const draw = async (surface: string, text: string, more: object = {}) => {
+    const row = await $.ui.mount({ plugin: 'taskpass', surface, component: 'AssistantMessage', props: { text, isFirstOfReply: true, ...more } } as any)
+    await row.unmount()
+    return drawn.pop()
+  }
+  for (const surface of ['vscode', 'terminal', 'desktop']) {
+    expect(await draw(surface, `Done.${nl}${nl}${LINE}`)).toBe(`Done.${nl}${nl}handoff: .task/w.md`)
+    // past the threshold too the label of an old answer is the plain one: no usage is read while drawing
+    expect(await draw(surface, LINE)).toBe('handoff: .task/w.md')
+    expect(await draw(surface, `Done.${nl}`)).toBe(`Done.${nl}`)
+    expect(await draw(surface, `Done.${nl}${LINE.replace('w.md', 'handoff-archive.md')}`)).toBe(`Done.${nl}`)
+    // a line that is not the end of the block stays: only the answer's last block carries a handoff line
+    expect(await draw(surface, `${LINE}${nl}Done.`)).toBe(`${LINE}${nl}Done.`)
+  }
+})
+
+// the stored answer does not say if its line was saved, and no store is read while drawing: the label names the file and claims no save
+test('an answer drawn anew does not say saved for a line that was not', async ($, on) => {
+  const w = world({ files: { 'w.md': block('a', '-') }, msg: 60_000 })
+  delete w.store['bond:s1']
+  engine(on, w)
+  const drawn: string[] = []
+  on('ui.render', { component: 'AssistantMessage' }, (_: unknown, e: any, next: any) => {
+    drawn.push(e.props.text)
+    return next(e)
+  })
+  await start($, w)
+  // no prompt named the file, so this chat is not bound and the stream says "not saved"
+  expect(((await shown($, LINE)) as any).displayContent).toContain('not saved')
+  const row = await $.ui.mount({ plugin: 'taskpass', surface: 'terminal', component: 'AssistantMessage', props: { text: LINE, isFirstOfReply: true } } as any)
+  await row.unmount()
+  expect(drawn.pop()).toBe('handoff: .task/w.md')
 })
 
 test('a handoff-write call that moves the block says where it went; one that leaves it says nothing', async ($, on) => {
@@ -200,7 +260,7 @@ test("the turn end keeps the answer under seen:<session>; a prompt deletes it", 
   w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: SAVED })
+  await $.turn.complete({ ...turn, answer: goOn(SAVED) })
   await settle()
   expect(w.store['seen:s1']).toEqual({ last: SAVED, next: 'X-S41 red test — grep -n "queryStore"', asks: [], at: w.now })
   await $.prompt.submit({ text: 'go on' })
@@ -232,7 +292,7 @@ test('the mid-turn note: a subagent call gets none and spends none, an unbound c
   engine(on, w)
   await start($, w)
   expect(((await readCall($, { agentId: 'a1' })) as any).context).toBe(undefined)
-  expect(((await readCall($)) as any).context[0]).toContain('Write .task/<short-kebab-name>.md')
+  expect(((await readCall($)) as any).context[0]).toContain('Write .task/<p>_·<words>.md')
 })
 
 test('Off: no mid-turn note', async ($, on) => {
@@ -282,4 +342,15 @@ test('the notes past the threshold name the writer by the plugin root, quoted fo
 test('shQuote: one shell word, whatever the folder is called', () => {
   expect(shQuote('C:/a b/x.mjs')).toBe("'C:/a b/x.mjs'")
   expect(shQuote("/home/o'neil/$(id)/x.mjs")).toBe("'/home/o'\\''neil/$(id)/x.mjs'")
+})
+
+// seen 2026-12-23: the screen said "saved" while the toast beside it said the block was not saved
+test('an unbound chat whose line names an existing file is told on the screen that it was not saved', async ($, on) => {
+  const w = world({ files: { 'w.md': block('a', '-') }, msg: 60_000 })
+  delete w.store['bond:s1']
+  engine(on, w)
+  await start($, w)
+  expect(await shown($, `Done.${nl}${LINE}`)).toEqual({ displayContent: `Done.${nl}${nl}not saved: this chat is not bound to .task/w.md. Name that file in a prompt` })
+  await stopWith($, `Done.${nl}${LINE}`)
+  expect(w.argv).toEqual([])
 })

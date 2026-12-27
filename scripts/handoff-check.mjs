@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { ARCHIVE, FINDINGS, HEAD, TAG } from '../src/legacy.mjs';
 import { normPath, SAFE_FILE } from '../src/names.mjs';
-import { folderOf, planStat, readGit, readInput, repoRoot, sessionOf, stateDir, stores, taskDir } from './guard.mjs';
+import { folderOf, otherRoot, planStat, readGit, readInput, repoRoot, sessionOf, stateDir, stores, taskDir } from './guard.mjs';
 
 const ARCHIVE_NAME = new RegExp(ARCHIVE, 'i');
 const WRITER = fileURLToPath(new URL('./handoff-write.mjs', import.meta.url));
@@ -82,8 +82,15 @@ const clean = (s, max) => {
   return one.length > max ? `${one.slice(0, max - 1)}…` : one;
 };
 
+// Older Node versions cannot load the TypeScript plan reader. Keep their step-only fallback.
+const reader = await import('../src/plan.ts').catch(() => null);
+
 // the first outermost open box outside Findings and handoff blocks whose text carries no (on hold: …) marker; its first line
 function nextBox(t) {
+  if (reader) {
+    const next = reader.nextBoxLine(t);
+    return next === null ? null : clean(next, MAX_NEXT);
+  }
   const lines = t.replace(/\r\n/g, '\n').split('\n');
   let skip = false;
   for (let i = 0; i < lines.length; i++) {
@@ -106,7 +113,7 @@ function nextBox(t) {
 function main() {
   const j = readInput();
   if (j.stop_hook_active) return;
-  const cwd = repoRoot(folderOf(j.cwd));
+  let cwd = repoRoot(folderOf(j.cwd));
   const sid = sessionOf(j.session_id);
   const kept = stateDir(true);
   const running = runningCount(j);
@@ -122,6 +129,7 @@ function main() {
   const all = stores();
   const file = boundFile(all, sid);
   if (file === null) return;
+  cwd = otherRoot(all, sid, file) ?? cwd;
   const dir = taskDir(cwd);
   if (dir === null) return;
   const abs = path.join(dir, file);

@@ -1,6 +1,6 @@
 // The home folder and the plan folder of a chat that moves around, and what tells whether its handoff block is up to date.
 import { expect, test } from 'claude-code/testing'
-import { asChat, AUTO, bash, block, bondOf, engine, hasButton, LEASE, lineFor, NEW_TAB, nl, NOW, PROJECT, runWorld, saves, sent, settle, slot, start, STEP, stopWith, TAB, turn, work, world } from './world.ts'
+import { drain as drainForDelivery, asChat, AUTO, bash, block, bondOf, engine, hasButton, LEASE, lineFor, NEW_TAB, nl, NOW, PROJECT, runWorld, saves, sent, settle, slot, start, STEP, stopWith, TAB, turn, work, world } from './world.ts'
 
 test('a turn that ends while the chat stands outside the project still renews, in the project', async ($, on) => {
   const w = world({ repo: 'C:/repo', taskDirs: ['C:/repo/.task'] })
@@ -10,7 +10,7 @@ test('a turn that ends while the chat stands outside the project still renews, i
   w.cwd = 'C:/tmp/sim'
   await $.turn.complete(turn)
   expect(w.opened).toEqual([NEW_TAB])
-  expect((slot(w, 'handover') as { cwd: string }).cwd).toBe('C:/repo')
+  expect(slot(w, 'handover')).toBeNull()
 })
 
 test('a chat that moves to a subfolder with its own .task keeps its plan, block, lease and Auto switch', async ($, on) => {
@@ -74,7 +74,8 @@ test('a /clear from outside the project still takes the hand-over', async ($, on
   expect(w.goals).toEqual(['clear: '])
   asChat(w, 's2', w.now + 1_000)
   w.now += 2_000
-  await $.classic.SessionStart({ source: 'clear', cwd: 'C:/tmp/sim' } as any)
+  await $.classic.SessionStart({ source: 'clear', session_id: w.session, cwd: 'C:/tmp/sim' } as any)
+  await drainForDelivery()
   expect(slot(w, 'handover')).toBeNull()
   expect(w.store['bond:s2']).toEqual({ ...bondOf('w.md'), at: w.now })
   expect(w.submitted).toHaveLength(1)

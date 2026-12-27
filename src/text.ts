@@ -1,7 +1,7 @@
 // Shared by every module: the checks on names, paths and numbers, and short display text. Pure.
 import { ARCHIVE } from './legacy.mjs'
 import { normPath } from './names.mjs'
-export { normPath, SAFE_FILE } from './names.mjs'
+export { asksNumber, isNewName, MAX_NO, MAX_TITLE_CHARS, NAME_CHARS, nameId, namesPlan, normPath, numberedName, planName, projectLetter, SAFE_FILE, SANE_TITLE, TASK_REF, taskRefs, unescapeDots } from './names.mjs'
 
 export const NL = '\n'
 export const ARCHIVE_NAME = new RegExp(ARCHIVE, 'i')
@@ -45,7 +45,27 @@ export function cutWords(s: string, max: number): string {
   const sp = head.lastIndexOf(' ')
   return `${(sp >= max / 2 ? head.slice(0, sp) : head).trimEnd()}…`
 }
+// a row of a status line: SGR colours and OSC 8 links take no cell, a wide sign takes two
+const MARKS = /\u001b\[[0-9;:]*m|\u001b\]8;[^\u0007\u001b]*(?:\u0007|\u001b\\)/
+const NO_CELL = /[\p{M}\u200d]/u
+const TWO_CELLS = /[\p{Extended_Pictographic}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60\uffe0-\uffe6]/u
+const cellOf = (c: string) => (NO_CELL.test(c) ? 0 : TWO_CELLS.test(c) ? 2 : 1)
+export const cellsOf = (s: string): number => [...s.replace(new RegExp(MARKS, 'g'), '')].reduce((n, c) => n + cellOf(c), 0)
+// cut at that many cells, … as the last one; a colour or a link that is open there is closed
+export function cutCells(s: string, max: number): string {
+  if (cellsOf(s) <= max) return s
+  if (max < 1) return ''
+  let out = ''
+  let left = max - 1
+  for (const part of s.match(new RegExp(`${MARKS.source}|.`, 'gsu')) ?? []) {
+    if (!MARKS.test(part) && (left -= cellOf(part)) < 0) break
+    out += part
+  }
+  return `${out}…${out.includes('\u001b]8;') ? '\u001b]8;;\u0007' : ''}${out.includes('\u001b[') ? '\u001b[0m' : ''}`
+}
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10)
 export const samePath = (a: string, b: string) => normPath(a) === normPath(b)
+// the project a .task folder is in
+export const rootOf = (dir: string) => dir.replace(/[\\/]\.task$/, '')
 export const isUint = (v: unknown, max: number) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max
 export const count = (v: unknown, max: number): number | null => (Number.isInteger(v) && (v as number) >= 0 && (v as number) <= max ? (v as number) : null)

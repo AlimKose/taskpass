@@ -1,19 +1,22 @@
-// The handoff block and the turn-end line as text: read, cut out of the answer, shown; the questions an answer ends on. Pure.
-import type { Reading, Seen, TaskItem } from '../types'
-import { GOAL, HEAD, LIVE, NEXT, PITFALL, QUESTION, TAG } from './legacy.mjs'
-import { MAX_STEP_CHARS, MAX_TASK_CHARS, paneList, scanPlan } from './plan.ts'
-import { ARCHIVE_NAME, SAFE_FILE } from './text.ts'
+// The handoff block and the turn-end line as text: read, cut out of the answer, shown; the questions at an answer's end. Pure.
+import type { Reading, Seen, Steps, TaskItem } from '../types'
+import { GOAL, HEAD, LIVE, NEXT, NO_ASK, PITFALL, QUESTION, TAG } from './legacy.mjs'
+import { FENCE, headOf, holdOf, wholeOf, MAX_STEP_CHARS, MAX_TASK_CHARS, paneList, scanPlan } from './plan.ts'
+import { ARCHIVE_NAME, NAME_CHARS, namesPlan, SAFE_FILE } from './text.ts'
 
 const HEADER = new RegExp(`^## (?:${HEAD}) (\\d{4}-\\d{2}-\\d{2})(?:T(\\d{2}):(\\d{2})Z)?`, 'gm')
 // a header carries the minute it was written and its commit lands after it: a block this close to HEAD's move is its own
 const FRESH_SLACK_MS = 3 * 60_000
 // the last line of an answer, nothing after it: a block quoted in the text is not a block. A comment, so a surface that shows the
 // raw answer before the hook runs renders nothing
-const TURN_HEAD = new RegExp(`<!--\\s*(?:${TAG})\\s+\\.task[\\\\/]([A-Za-z0-9._-]{1,80}\\.md)\\s+(?=\\S)`, 'g')
+const TURN_HEAD = new RegExp(`<!--\\s*(?:${TAG})\\s+\\.task[\\\\/]([${NAME_CHARS}]{1,80}\\.md)\\s+(?=\\S)`, 'g')
 const MAX_BODY_CHARS = 6_000
 const NEXT_FIELD = new RegExp(`^(?:${NEXT}):[ \\t]*(.*)$`, 'm')
 const QUESTION_FIELD = new RegExp(`^(?:${QUESTION}):[ \\t]*(.*)$`, 'm')
-const GOAL_FIELD = new RegExp(`^(?:${GOAL}):[ \\t]*(.*)$`, 'm')
+// a question field that says there is none: '-' or the word, alone or with one note in brackets behind it, or the word and a sentence.
+// A '?' in the note, or an option such as (a), makes it a question
+const NO_QUESTION = new RegExp(`^(?:(?:-|${NO_ASK})[ \\t]*(?:$|\\((?![a-z0-9]\\))[^?]*\\)\\.?$)|(?:${NO_ASK})[.;][^?]*$)`, 'i')
+export const GOAL_FIELD = new RegExp(`^(?:${GOAL}):[ \\t]*(.*)$`, 'm')
 // "Next step" is read on this line alone: in the handoff line the field is "Next:", which the writer script asks for by that name
 const NEXT_LINE = new RegExp(`^[ \\t]*(?:\\u27a1\\ufe0f?\\s*)?(?:Next step|${NEXT}):[ \\t]*(.+)$`, 'gmu')
 const MAX_BLOCK_CHARS = 7_000
@@ -54,7 +57,7 @@ function signOf(line: string): { person: boolean; rest: string } | null {
   const hit = signs.find(s => s.sign !== '' && text.startsWith(s.sign))
   return hit === undefined ? null : { person: hit.person, rest: text.slice(hit.sign.length) }
 }
-// the tail an answer's questions fit in; the question protocol keeps them last
+// the tail an answer's questions fit in, code blocks not counted; the question protocol keeps them last
 const MAX_ASK_CHARS = 4_000
 // a false hit only hides the button; prod-approve.js wants the word in the person's own sentence, so this text can never pass that gate
 const PROD_WORD = new RegExp(`prod|${LIVE}|deploy`, 'i')
@@ -83,7 +86,7 @@ const MAX_LAST_CHARS = 6_000
 export function lastAnswer(answer: unknown, file: string | null, anyEnd = false): string | null {
   if (file === null || typeof answer !== 'string') return null
   const named = turnBlock(answer)?.file
-  if (anyEnd ? named !== undefined && named !== file : named !== file) return null
+  if (named === undefined ? !anyEnd : !namesPlan(named, file)) return null
   const shown = withoutBlock(answer).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]+/g, ' ').trim()
   if (shown === '') return null
   return shown.length > MAX_LAST_CHARS ? `…${shown.slice(-(MAX_LAST_CHARS - 1))}` : shown
@@ -101,7 +104,7 @@ export function saneSeen(v: any): Seen | null {
 export function seenOf(answer: unknown, file: string | null): Seen | null {
   if (file === null || typeof answer !== 'string') return null
   const named = turnBlock(answer)?.file
-  if (named !== undefined && named !== file) return null
+  if (named !== undefined && !namesPlan(named, file)) return null
   const last = lastAnswer(answer, file, true) ?? ''
   const next = nextOf(answer, file) ?? (last !== '' ? arrowNext(answer) : null)
   return saneSeen({ last, next, asks: askLines(withoutBlock(answer)).reverse() })
@@ -134,6 +137,8 @@ export function lastTurnAnswer(text: unknown): string | null {
       continue
     }
     if (id !== null && mid !== id) break
+    // the word alone, asked for after the answer: the answer stands before it
+    if (id === null && texts.every((t: string) => withoutBlock(t).trim() === '' && turnBlock(t) === null)) continue
     id = mid
     parts.unshift(...texts)
   }
@@ -153,9 +158,38 @@ function endBlock(text: string): { at: number; file: string; body: string } | nu
   }
   return null
 }
+// the one sign Auto reads: `Auto: go` or `Auto: wait` at the very end, inside the handoff comment or in a comment of its own. English in
+// every chat, and never on the screen. text = what is left without it, the same string where there is none
+export type AutoWord = 'go' | 'wait'
+const MAX_WORD_CHARS = 40
+function tailWord(text: string): { word: AutoWord | null; text: string } {
+  const none = { word: null, text }
+  const all = text.trimEnd()
+  const at = all.lastIndexOf('Auto:')
+  if (at < 0 || all.length - at > MAX_WORD_CHARS) return none
+  const word = /^Auto:\s*(go|wait)\s*-->$/.exec(all.slice(at))?.[1] as AutoWord | undefined
+  if (word === undefined) return none
+  const head = all.slice(0, at).trimEnd()
+  if (head.endsWith('<!--')) return { word, text: head.slice(0, -4).trimEnd() }
+  return head.lastIndexOf('<!--') > head.lastIndexOf('-->') ? { word, text: `${head} -->` } : none
+}
+// also where the word's own comment stands before the handoff line
+export function autoWord(text: unknown): AutoWord | null {
+  if (typeof text !== 'string') return null
+  const last = tailWord(text).word
+  const block = last === null ? endBlock(text) : null
+  return block === null ? last : tailWord(text.slice(0, block.at)).word
+}
 export function withoutBlock(text: string): string {
-  const block = endBlock(text)
-  return block === null ? text : text.slice(0, block.at)
+  const bare = tailWord(text).text
+  const block = endBlock(bare)
+  return block === null ? bare : tailWord(bare.slice(0, block.at)).text
+}
+// an answer sent back for its word (wordAsk in auto.ts) comes in two parts: the answer the person read, then a line that mostly holds
+// the word alone
+export function joined(first: string, second: string): string {
+  if (withoutBlock(second).trim() !== '') return `${withoutBlock(first)}\n\n${second}`
+  return `${turnBlock(second) !== null ? withoutBlock(first) : first}\n${second}`
 }
 // what the screen shows where the line was: the file it went to, so a saved handoff is never silent. "saved", not "handover":
 // the line saves a block and the chat goes on
@@ -163,20 +197,27 @@ export const HANDOVER_LABEL = (file: string) => `saved: .task/${file}`
 // displayContent is plain markdown with no colour: a red mark and bold are what it can carry, and only past the threshold,
 // where a new chat is due; below it the label stays plain. A line saved to another file than the bound one leaves the bond: the
 // screen says both files
-const HANDOVER_SHOWN = (file: string, loud: boolean, held: string | null = null) => {
+const HANDOVER_SHOWN = (file: string, loud: boolean, held: string | null = null, kept = true) => {
+  // an unbound chat's line naming an existing plan is not saved (saveBlock): the screen must not say it was
+  if (!kept) return `not saved: this chat is not bound to .task/${file}. Name that file in a prompt`
   const label = held !== null && held !== file && SAFE_FILE.test(held) ? `${HANDOVER_LABEL(file)}, this chat stays on .task/${held}` : HANDOVER_LABEL(file)
   return loud ? `🔴 **${label}**` : label
 }
-export function shownWithout(text: string, loud: boolean, held: string | null = null): string {
+export function shownWithout(text: string, loud: boolean, held: string | null = null, kept = true): string {
+  return relabel(text, file => HANDOVER_SHOWN(file, loud, held, kept))
+}
+// an answer drawn anew: nothing there says if its line was saved, so the label names the file and claims no save
+export const redrawn = (text: string): string => relabel(text, file => `handoff: .task/${file}`)
+function relabel(text: string, label: (file: string) => string): string {
   const block = turnBlock(text)
   const rest = withoutBlock(text)
   if (block === null) return rest
   const body = rest.trimEnd()
-  return `${body}${body === '' ? '' : '\n\n'}${HANDOVER_SHOWN(block.file, loud, held)}`
+  return `${body}${body === '' ? '' : '\n\n'}${label(block.file)}`
 }
 export function turnBlock(text: unknown): { file: string; body: string } | null {
   if (typeof text !== 'string') return null
-  const block = endBlock(text)
+  const block = endBlock(tailWord(text).text)
   if (block === null || !SAFE_FILE.test(block.file) || ARCHIVE_NAME.test(block.file)) return null
   return { file: block.file, body: block.body.replace(/\s+/g, ' ').trim().split(BLOCK_FIELD).join('\n') }
 }
@@ -185,7 +226,7 @@ export function turnBlock(text: unknown): { file: string; body: string } | null 
 // goes before the first open box. One line, control characters out, MAX_STEP_CHARS at most; '-' or empty is none
 export function nextOf(answer: unknown, file: string): string | null {
   const block = turnBlock(answer)
-  if (block === null || block.file !== file) return null
+  if (block === null || !namesPlan(block.file, file)) return null
   const next = NEXT_FIELD.exec(block.body)?.[1] ?? ''
   const one = next.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/ {2,}/g, ' ').trim()
   if (one === '' || one === '-') return null
@@ -202,16 +243,33 @@ export function arrowNext(answer: unknown): string | null {
   return one.length > MAX_STEP_CHARS ? `${one.slice(0, MAX_STEP_CHARS - 1)}…` : one
 }
 
-// the question lines the answer ends on, last first. A next-step line under them is stepped over: it must not hide a question from Auto
-export function askLines(text: unknown): string[] {
-  if (typeof text !== 'string') return []
-  const all = text.slice(-MAX_ASK_CHARS).split('\n').map(l => l.trim()).filter(l => l !== '').reverse()
-  const lines = all.slice(Math.max(0, all.findIndex(l => l.search(NEXT_LINE) === -1)))
-  const end = lines.findIndex(l => signOf(l) === null)
-  return end === -1 ? lines : lines.slice(0, end)
+// the lines outside code blocks. A block that never closes is read as text to the end, and so is all after it: it must not hide a
+// question. Backticks after the opening ones make it inline code (CommonMark 0.31, 4.5)
+function outsideCode(lines: string[]): string[] {
+  const out: string[] = []
+  let fence: string | null = null
+  let from = 0
+  lines.forEach((line, i) => {
+    const f = FENCE.exec(line)?.[1]
+    if (fence !== null) {
+      if (f !== undefined && f[0] === fence[0] && f.length >= fence.length && line.trim() === f) fence = null
+    } else if (f !== undefined && !(f[0] === '`' && line.trim().slice(f.length).includes('`'))) {
+      fence = f
+      from = i
+    } else out.push(line)
+  })
+  return fence === null ? out : out.concat(lines.slice(from))
 }
 
-// the answer ends on question lines and none of them names prod
+// the question lines in the answer's tail, last first. What stands under a question (a command, a link, text, the next-step line)
+// must not hide it: a question missed here lets Auto go on over it, one too many only makes it wait
+export function askLines(text: unknown): string[] {
+  if (typeof text !== 'string') return []
+  const tail = outsideCode(text.split('\n')).join('\n').slice(-MAX_ASK_CHARS)
+  return tail.split('\n').map(l => l.trim()).filter(l => signOf(l) !== null).reverse()
+}
+
+// the answer asks at its end and no question names prod
 export function isAsk(text: unknown): boolean {
   const asks = askLines(text)
   return asks.length > 0 && !asks.some(l => PROD_WORD.test(l))
@@ -246,10 +304,45 @@ export function newestBlock(text: string, file: string): Block | null {
   return withItems(text, { ts: latest.ts, clear: named && open === '-', file, goal: null, items: [], done: 0, total: 0, next: named ? next : null, anyOpen: false })
 }
 
-// the question the newest block leaves open, as written; null for none, an empty one or '-'
+// A later approval stays in the file. Only explicit, unique IDs of held boxes qualify.
+// Counts in prose are not step numbers. An unknown or mixed reference keeps the hold.
+const REFERENCES = /(?<![\p{L}\p{N}_-])([A-Z]{1,3}(?:-[A-Z]{1,3})?-?\d{1,4}(?:\.\d{1,3}){0,3}[a-z]?|\d{1,4}(?=\.[ \t]))(?![\p{L}\p{N}_-]|\.\d)/gu
+export function boxRenewal(text: string, block: Block, steps: Steps | null): Reading['boxOnly'] {
+  if (block.clear || block.ts === null || !steps?.next) return
+  const body = newestBody(text)?.body ?? ''
+  const question = QUESTION_FIELD.exec(body)?.[1]?.trim()
+  if (block.next === null) {
+    // Plain blocks written before Findings were included have a literal dash.
+    if (question === '-' && NEXT_FIELD.exec(body)?.[1]?.trim() === '-' &&
+        /^Where: plain block by the Stop hook, no model turn: HEAD [a-f0-9]{4,64} /m.test(body) &&
+        (steps.findings?.open ?? 0) > 0 && block.findingRows?.some(row => row.now)) return { next: null }
+    return
+  }
+  if (!question || question.length > 500 || /[?❗❓]/.test(question) || !steps.held || block.next.length > MAX_STEP_CHARS) return
+  const current = headOf(steps.next).ids[0]
+  if (!current || headOf(block.next).ids[0] !== current) return
+  const refs = new Set(Array.from(question.matchAll(REFERENCES), m => m[1]!))
+  for (const m of question.matchAll(/\bstep[ \t]+(\d{1,4}(?:\.\d{1,3}){0,3}[a-z]?)\b/gi)) refs.add(m[1]!)
+  if (!refs.size || refs.size > 12 || refs.has(current)) return
+  const { boxes, found, lines } = scanPlan(text)
+  const held = new Set<string>()
+  let matches = 0
+  for (const box of [...boxes, ...found]) {
+    for (const id of headOf(box.text).ids) {
+      if (id === current) matches++
+      if (!refs.has(id)) continue
+      if (held.has(id) || !box.open || !(holdOf(box.text) ?? holdOf(wholeOf(lines, box)))) return
+      held.add(id)
+    }
+  }
+  if (matches === 1 && held.size === refs.size) return { next: block.next }
+}
+
+// the question the newest block leaves open, as written; null for an empty field and one that says there is none. For what is shown and
+// listed: Auto goes on at a bare '-' alone (newestBlock)
 export function openAsk(text: string): string | null {
   const ask = QUESTION_FIELD.exec(newestBody(text)?.body ?? '')?.[1]?.trim() ?? ''
-  return ask === '' || ask === '-' ? null : ask
+  return ask === '' || NO_QUESTION.test(ask) ? null : ask
 }
 
 export function withItems(text: string, latest: Block): Block {

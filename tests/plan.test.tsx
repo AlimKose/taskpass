@@ -3,7 +3,7 @@ import { expect, test } from 'claude-code/testing'
 import { blockSection } from '../src/handoff.ts'
 import { OLD_STEP } from '../src/legacy.mjs'
 import { aheadOf, readSteps } from '../src/plan.ts'
-import { AUTO, autoWorld, block, drain, engine, mount, nl, PROJECT, runWorld, said, sent, settle, slot, start, turn, typedPrompt, world, write } from './world.ts'
+import { AUTO, autoWorld, block, drain, engine, mount, nl, PROJECT, runWorld, said, sent, settle, slot, start, turn, typedPrompt, world, write, goOn } from './world.ts'
 import type { World } from './world.ts'
 
 const MODE_ON = 'taskpass is on in this chat'
@@ -25,6 +25,10 @@ test('the section tells how a plan is made, its order, both signs, the suggestio
     '`➡️ Next step: <job> — <first command or file>`',
     '(on hold: <reason>)',
     '`## Findings`',
+    // the three rules that keep plans short and work between two of them from getting lost
+    'the fewest steps that meet the goal',
+    '`(on hold: after <plan> <id>)`',
+    'work for another plan goes there as a box',
   ])
     expect([part, text.includes(part)]).toEqual([part, true])
   // the text is one for every chat and in English, but for the signs
@@ -115,7 +119,7 @@ for (const next of ['step 3, c', 'P1.4 d'])
     const w = runWorld({ file: STEPS })
     engine(on, w)
     await start($, w)
-    await $.turn.complete({ ...turn, answer: said('w.md', next) })
+    await $.turn.complete({ ...turn, answer: goOn(said('w.md', next)) })
     await settle()
     expect(sent(w)).toEqual(['continue from .task/w.md: 2. b'])
   })
@@ -125,7 +129,7 @@ test('a renewal keeps the order too', async ($, on) => {
   w.file = [block('x', '-'), STEPS].join(nl)
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: said('w.md', 'step 3, c') })
+  await $.turn.complete({ ...turn, answer: goOn(said('w.md', 'step 3, c')) })
   await drain()
   expect((slot(w, 'handover') as { text: string }).text.split(nl)[0]).toBe('continue from .task/w.md: 2. b')
 })
@@ -148,7 +152,7 @@ test('a plan the main chat writes runs from the first box to the last, in order'
   w.store[AUTO.replace('w.md', 'page.md')] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
   for (let done = 0; done < 4; done++) {
     w.files!['page.md'] = plan(done)
-    await $.turn.complete({ ...turn, answer: said('page.md', 'step 4, part 4') })
+    await $.turn.complete({ ...turn, answer: goOn(said('page.md', 'step 4, part 4')) })
     await settle()
   }
   expect(sent(w)).toEqual([1, 2, 3, 4].map(n => (n === 4 ? 'continue from .task/page.md: step 4, part 4' : `continue from .task/page.md: ${n}. part ${n}`)))
@@ -306,6 +310,7 @@ test('a file that lists no work holds nothing, Auto off says nothing, and past t
   await start($, w)
   await $.turn.complete(turn)
   await drain()
-  expect(slot(w, 'handover')).not.toBeNull()
+  expect(slot(w, 'handover')).toBeNull()
+  expect(w.opened).toHaveLength(1)
   expect(w.toasts.filter(t => t.includes('no `- [ ]` step'))).toEqual([])
 })

@@ -30,7 +30,7 @@
   "applicationCategory": "DeveloperApplication",
   "operatingSystem": "Windows",
   "softwareRequirements": "Claude Code, Node.js, git",
-  "softwareVersion": "0.2.1",
+  "softwareVersion": "0.3.0",
   "license": "https://www.apache.org/licenses/LICENSE-2.0",
   "isAccessibleForFree": true,
   "offers": {
@@ -51,6 +51,9 @@
 <div class="wrap">
 <header class="top">
 <a class="mark" href="./"><svg width="32" height="22" viewBox="1.5 4.85 21 14.3" aria-hidden="true"><path d="M1.5 4.851L14.138 4.851L11.432 7.864L8.572 7.864L8.572 11.081L6.887 9.523L5.355 11.055L5.355 7.864L1.5 7.864ZM5.355 13.915L8.572 17.03L8.572 19.149L5.355 19.149ZM15.415 4.851L17.381 4.851A5.119 5.119 0 0 1 17.381 15.089L14.828 15.089L14.828 19.149L11.636 19.149L11.636 14.017L13.398 12.102L18.938 12.102A0.357 0.357 0 0 0 19.296 11.745L19.296 10.877A0.906 0.906 0 0 1 19.296 9.064L19.296 8.221A0.357 0.357 0 0 0 18.938 7.864L13.321 7.864L13.321 9.013L14.215 9.804L8.726 15.804L5.279 12.511L6.887 10.826L8.649 12.46Z" fill="#EF1826"/></svg> taskpass</a>
+<a href="./#plans">Plans</a>
+<a href="./#handoff">Handoff</a>
+<a href="./#board">Board</a>
 <a href="./#guides">Guides</a>
 <a href="./#install">Install</a>
 <a href="https://github.com/AlimKose/taskpass">GitHub</a>
@@ -59,49 +62,58 @@
 <h1>Finish a long plan across Claude Code chats</h1>
 <p class="lead">A big task fills a chat long before it is done. taskpass keeps the plan in a Markdown file, has Claude work through it one step at a time, and carries the work into a fresh chat before the old one gets too full.</p>
 <p class="actions"><a class="button" href="#install">Install taskpass</a> <a href="https://github.com/AlimKose/taskpass">View on GitHub</a></p>
-<p class="note">Version 0.2.1, free and open source under Apache-2.0. <a href="https://github.com/AlimKose/taskpass/blob/main/CHANGELOG.md">What is new</a></p>
+<p class="note">Version 0.3.0, free and open source under Apache-2.0. <a href="https://github.com/AlimKose/taskpass/blob/main/CHANGELOG.md">What is new</a></p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="app-dark.webp">
 <img class="shot wide" src="app-light.webp" width="1280" height="800" alt="VS Code with a Claude Code chat: taskpass sent step 5 of the plan by itself, Claude works on it, the taskpass row stands above the prompt, and the Tasks window beside the chat shows 4 of 9 steps done">
 </picture>
-<p class="note">taskpass 0.2.1 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option <code>font_patch</code> on.</p>
+<p class="note">taskpass 0.3.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option <code>font_patch</code> on.</p>
 
 <h2>How it works</h2>
 <ol class="steps">
-<li><b>Claude writes the plan</b>Ask for work of more than one step. Claude puts it in <code>.task/&lt;name&gt;.md</code>: ordered steps, each with the check that proves it is done.</li>
+<li><b>Claude writes the plan</b>Ask for work of more than one step. Claude puts it in <code>.task</code> as a Markdown file: ordered steps, each with the check that proves it is done.</li>
 <li><b>You press Auto</b>Claude first checks the plan against the code. Then taskpass sends the next open step after each answer, in the order of the file.</li>
 <li><b>A fresh chat takes over</b>Past the size you set, the next step goes out in a new chat. It starts with a short handoff: where the work stands, what is next, what went wrong.</li>
 </ol>
 
-<h2>The plan is a file you can read</h2>
-<div class="split">
-<div>
+<h2 id="plans">Plans that outlive a chat</h2>
 <p>Everything taskpass knows about the work is plain text in your repository. You can read it, correct it and commit it.</p>
-<p><b>Steps</b> are checkboxes. A step that needs you, such as a deploy, ends in <code>(on hold: reason)</code> and Auto goes past it.</p>
-<p><b>Findings</b> are defects met on the way. Auto works them after the steps, so they do not disappear with the chat.</p>
-<p><b>The handoff</b> is one line Claude writes at the end of its answer. taskpass saves it as the block you see here. No second model summarises the chat.</p>
-</div>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="plan-file-dark.webp">
-<img class="shot" src="plan-file-light.webp" width="510" height="604" loading="lazy" alt="The plan file login-page.md in VS Code: nine steps with checkboxes, four of them ticked, one finding, and the handoff block taskpass wrote at the end">
+<img class="shot" src="plan-file-light.webp" width="728" height="461" loading="lazy" alt="The plan file s1·login·page.md in VS Code: nine steps with checkboxes, five of them ticked, one finding, and the handoff block taskpass wrote at the end">
 </picture>
-</div>
+<ul class="does">
+<li><b>Steps with a check</b>Each box says how you see that it is done. A step that needs you, such as a deploy, ends in <code>(on hold: reason)</code> and Auto goes past it.</li>
+<li><b>Findings</b>Defects met on the way. Auto works them after the steps, so they do not disappear with the chat.</li>
+<li><b>One name</b>New plans are numbered. <code>s1·login·page.md</code> and its chats <code>s1·login·page·1</code>, <code>·2</code> are easy to match.</li>
+<li><b>One tree</b>Each plan hangs under the project's main plan or a branch of it. What is open, on hold or waiting is computed from the boxes, so no status line goes stale.</li>
+</ul>
 
-<h2>One row above the prompt</h2>
+<h2 id="handoff">The automatic handoff</h2>
+<p>A long chat runs towards a compaction. With Auto on and <b>Clear</b> picked, taskpass does not wait for that. When the conversation passes your limit, 300k tokens by default, it saves the handoff, starts a clean context and sends the next step there.</p>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="handoff-dark.webp">
+<img class="shot wide" src="handoff-light.webp" width="844" height="284" loading="lazy" alt="A chat right after an automatic handoff: taskpass sent /clear, then the line continue from .task/s1·login·page.md with step 6 and the last answer of the chat before, and Claude goes on with step 6">
+</picture>
+<ul class="does">
+<li><b>One line, no summariser</b>Claude writes the handoff at the end of its answer. No second model rewrites the chat, and it takes no extra turn.</li>
+<li><b>Clear or New tab</b>You pick. <b>Clear</b> goes on by itself in the same tab. <b>New tab</b>, the default, keeps the old chat open and shows you the line to type in the new one.</li>
+<li><b>By hand too</b>Click <b>New chat</b>, or type <code>continue from .task/s1·login·page.md</code> in any chat of the repository.</li>
+<li><b>The old chat stays</b>It is still on disk, and <code>/resume</code> opens it again.</li>
+</ul>
+
+<h2 id="interface">See where everything stands</h2>
+<p>One row above the prompt, for the chat you are in.</p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="row-dark.webp">
-<img class="shot wide" src="row-light.webp" width="832" height="52" loading="lazy" alt="The taskpass row above the Claude Code prompt: context 182k, messages 160k, handoff under a minute old, a box with mode On and threshold 300k, a box with Auto 0/20, New tab and a green Accept, then Goal, Tasks 4/9 with 1 open finding, New chat, sound and help">
+<img class="shot wide" src="row-light.webp" width="832" height="52" loading="lazy" alt="The taskpass row above the Claude Code prompt: context 182k, messages 160k, handoff under a minute old, a box with mode On and threshold 300k, a box with Auto 1/10, New tab and a green Accept, then Goal, Tasks 4/9 with 1 open finding, New chat, sound and help">
 </picture>
 <ul class="does">
 <li><b>How full the chat is</b><code>c</code> is the whole context, <code>m</code> the conversation, <code>h</code> the age of the handoff. A warning colour shows past your limit.</li>
-<li><b>Your limit</b>300k conversation tokens by default. Click it to pick another, from 50k to 400k.</li>
-<li><b>Auto</b>Off until you click it. The number is how many chats it opened today and how many it may.</li>
+<li><b>Auto</b>Off until you click it. The number counts the steps sent without you, or today's new chats if there are more, against the limit you picked.</li>
 <li><b>Accept</b>Lets Auto take Claude's suggestion on questions whose answer can be undone. Off by default.</li>
 <li><b>Tasks</b>The steps done, the current one, what waits for you, and open findings.</li>
-<li><b>New chat</b>The same move by hand: a chat that continues this one, with this one left open.</li>
 </ul>
-
-<h2>Several plans at once</h2>
 <div class="split">
 <div>
 <p><b>Open plans</b> lists every plan of the project that still has work in it, the ones that wait for your answer first. Click one to put it in the prompt box.</p>
@@ -109,9 +121,17 @@
 </div>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="plans-dark.webp">
-<img class="shot" src="plans-light.webp" width="366" height="278" loading="lazy" alt="The Open plans window: login-page at 4 of 9 steps in this chat, order-emails at 2 of 3 and search-page at 1 of 3, each with its next step">
+<img class="shot" src="plans-light.webp" width="366" height="278" loading="lazy" alt="The Open plans window: s1·login·page at 4 of 9 steps in this chat, s2·order·emails at 2 of 3 and s3·search·page at 1 of 3, each with its next step">
 </picture>
 </div>
+
+<h2 id="board">A board for all your projects</h2>
+<p>On Windows, a page on your own computer shows the open plans of every project, which of them wait for you, and the hours each project took. The map shows how the plans of one project hang together.</p>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="board-map-dark.webp">
+<img class="shot wide" src="board-map-light.webp" width="1241" height="760" loading="lazy" alt="The plan map of the board: the main plan s0 in the middle, the branches account, checkout and search around it, and their plans as dots whose colour says open, on hold or waiting for you">
+</picture>
+<p class="note">The board with example projects. It runs on your machine only and needs Node.js 24. <a href="https://github.com/AlimKose/taskpass#the-board">How to start it</a></p>
 
 <h2>When Auto stops</h2>
 <p>Auto is made to be left alone, so most of its rules are about when not to go on. It <b>waits</b> when Claude asks you something, when the next step mentions production or a deploy, and while a command or subagent still runs. It <b>turns itself off</b> when the plan is done, when three turns close no step, and at the limit you picked.</p>
@@ -144,9 +164,9 @@
 
 <h2>Questions</h2>
 <h3>Does it send my code anywhere?</h3>
-<p>No. The plugin makes no network calls of its own. Plans stay in your repository, settings and counters in Claude Code's plugin store on your computer.</p>
+<p>No. The plugin makes no network calls of its own. Plans stay in your repository, settings and counters in Claude Code's plugin store on your computer, and the board keeps its notes in Claude Code's folder.</p>
 <h3>Does it save tokens?</h3>
-<p>That has not been measured, so there is no claim here. It adds about 3,800 characters to the system prompt of every chat.</p>
+<p>That has not been measured, so there is no claim here. It adds up to 4,500 characters to the system prompt of every chat.</p>
 <h3>Can I use it without Auto?</h3>
 <p>Yes. The row, the Tasks window, the handoff and <b>New chat</b> all work with Auto off.</p>
 <h3>What happens to my plans if I remove it?</h3>

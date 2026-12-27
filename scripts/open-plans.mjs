@@ -9,7 +9,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isPlanFile, planRow, topPlans } from '../src/plans.ts'
+import { isPlanFile, planRow, saneDay, topPlans, waits } from '../src/plans.ts'
 import { planStat } from './guard.mjs'
 
 // about twice the largest folder measured (1,126 plan files, 21 MB): names looked at {1..10,000}, files read {1..2,000}, bytes read
@@ -38,8 +38,15 @@ function parseArgs(argv) {
   return out
 }
 
-// newest first, so a cap drops the plans nobody touched for longest. Throws when dir is no real .task folder
-export function readPlans({ dir, mine = null, maxNames = MAX_NAMES, maxFiles = MAX_FILES, maxBytes = MAX_BYTES, maxMs = MAX_MS, readFile = (p) => fs.readFileSync(p, 'utf8') }) {
+// the day of this machine's own clock and zone, YYYY-MM-DD: a note's "come back on" day is the person's day, not UTC's
+const localDay = (ms) => {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+// hands each plan file's text to each(name, text, at), newest first, so a cap drops the plans nobody touched for longest. Throws when
+// dir is no real .task folder
+export function walkPlans({ dir, maxNames = MAX_NAMES, maxFiles = MAX_FILES, maxBytes = MAX_BYTES, maxMs = MAX_MS, readFile = (p) => fs.readFileSync(p, 'utf8') }, each) {
   const at = Date.now()
   const late = () => Date.now() - at > maxMs
   if (path.basename(dir) !== '.task' || !fs.lstatSync(dir).isDirectory()) throw new Error('not a .task folder')
@@ -59,8 +66,6 @@ export function readPlans({ dir, mine = null, maxNames = MAX_NAMES, maxFiles = M
   files.sort((a, b) => b.at - a.at)
   let read = 0
   let bytes = 0
-  let plans = 0
-  const rows = []
   for (const f of files) {
     if (read >= maxFiles || bytes + f.size > maxBytes || late()) {
       cut = true
@@ -75,15 +80,26 @@ export function readPlans({ dir, mine = null, maxNames = MAX_NAMES, maxFiles = M
     }
     read++
     bytes += f.size
-    const plan = planRow(f.name, text, f.at)
-    if (plan === null) continue
-    plans++
-    if (plan.row !== null) rows.push(plan.row)
+    each(f.name, text, f.at)
   }
-  return { at, rows: topPlans(rows, mine), open: rows.length, waiting: rows.filter((r) => r.ask !== undefined).length, plans, files: names.length, read, bad, cut }
+  return { at, files: names.length, read, bad, cut }
 }
 
-// run as a program only: the tests import readPlans()
+export function readPlans({ mine = null, today = null, ...from }) {
+  const day = today ?? localDay(Date.now())
+  if (!saneDay(day)) throw new Error('today is no day')
+  let plans = 0
+  const rows = []
+  const { at, files, read, bad, cut } = walkPlans(from, (name, text, changed) => {
+    const plan = planRow(name, text, changed, day)
+    if (plan === null) return
+    plans++
+    if (plan.row !== null) rows.push(plan.row)
+  })
+  return { at, rows: topPlans(rows, mine, at), open: rows.length, waiting: rows.filter(waits).length, plans, files, read, bad, cut }
+}
+
+// run as a program only: the tests and plan-tree.mjs import from here
 if (process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = parseArgs(process.argv.slice(2))
   try {

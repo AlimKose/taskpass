@@ -3,15 +3,18 @@
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { readPlans } from '../scripts/open-plans.mjs'
+import { OLD_NO_ASK } from '../src/legacy.mjs'
 import { MAX_PLAN_ROWS, MAX_WAITING_ROWS, plansLabel, sanePlans } from '../src/plans.ts'
+import * as P from '../src/plans.ts'
 
 const SCRIPT = fileURLToPath(new URL('../scripts/open-plans.mjs', import.meta.url))
-const T0 = Date.parse('2026-12-01T00:00:00Z') / 1000
+// a day ago: a plan nobody changed for 7 days is put aside, and these are plans in work
+const T0 = Math.floor(Date.now() / 1000) - 86_400
 let base
 let n = 0
 before(() => (base = mkdtempSync(join(tmpdir(), 'open-plans-'))))
@@ -52,6 +55,15 @@ test('order: a plan that waits for the person, then this chat\'s, then the newes
 test('only the newest block asks: a question a later block closed waits for no one', () => {
   const dir = folder({ 'a.md': `${open('old one?')}${block('-', '11')}` })
   assert.equal(readPlans({ dir }).rows[0].ask, undefined)
+})
+
+test('a field that says there is none, with a note behind it, asks nothing; a question in the note, or options, still do', () => {
+  const none = ['- (Ali said yes 2026-12-01)', '-  (two spaces, a (nested) note).', 'none', 'None.', 'none (the release waits)', 'none; the next job is the test', ...OLD_NO_ASK]
+  const asks = ['- (done, but ship it?)', '- (a) or (b)', '- which one', 'none of the two fits, pick one', 'none; or ship it?', 'nonexistent file', '(a) (b) with you']
+  const dir = folder(Object.fromEntries([...none.map((q, i) => [`none-${i}.md`, open(q)]), ...asks.map((q, i) => [`asks-${i}.md`, open(q)])]))
+  const r = readPlans({ dir })
+  assert.deepEqual(r.rows.filter(x => x.ask !== undefined).map(x => x.ask).sort(), [...asks].sort())
+  assert.equal(r.waiting, asks.length)
 })
 
 test('open is a step or a finding with no [x]; a closed plan counts as a plan, a report and an archive as none', () => {
@@ -161,4 +173,82 @@ test('the label of the entry carries the count once it is known', () => {
   assert.equal(plansLabel(null), 'Open plans')
   assert.equal(plansLabel({ open: 6, error: null }), 'Open plans 6')
   assert.equal(plansLabel({ open: 0, error: 'x' }), 'Open plans')
+})
+
+test('a Note line in the head of a plan is read: its text, its date, and whether the date has come', () => {
+  const head = note => `# p\n\n${note}\n\n## Steps\n- [x] 1. a\n- [ ] 2. do it\n${block('-')}`
+  const dir = folder({
+    'none.md': open(),
+    'low.md': '# p\n\n## Steps\n- [ ] 1. a\n\n## Notes\nNote: under a heading\n',
+    'two.md': head('Note: first\nNote: second'),
+    'long.md': head(`Note: ${'word '.repeat(60)}`),
+    'bad.md': head('Note: 2026-13-45 · never'),
+    'old.md': head('Note: 2019-12-31 · before the bounds'),
+    'bare.md': head('Note: 2026-12-27'),
+    'plain.md': head('Note: after the `audit`\u0007'),
+    'today.md': head('Note: 2026-12-23 call the bank'),
+    'due.md': head('Note: 2026-12-20: send the papers'),
+    'later.md': head('Note: 2026-12-27 · wait for the supplier'),
+  })
+  const r = readPlans({ dir, today: '2026-12-23' })
+  const by = Object.fromEntries(r.rows.map(x => [x.file, [x.note, x.due, x.came]]))
+  assert.deepEqual(by['later.md'], ['wait for the supplier', '2026-12-27', undefined])
+  assert.deepEqual(by['due.md'], ['send the papers', '2026-12-20', true])
+  assert.deepEqual(by['today.md'], ['call the bank', '2026-12-23', true])
+  assert.deepEqual(by['plain.md'], ['after the audit', undefined, undefined])
+  assert.deepEqual(by['bare.md'], [undefined, '2026-12-27', undefined])
+  assert.deepEqual(by['bad.md'], ['2026-13-45 · never', undefined, undefined])
+  assert.deepEqual(by['old.md'], ['2019-12-31 · before the bounds', undefined, undefined])
+  assert.ok(by['long.md'][0].length <= 120 && by['long.md'][0].endsWith('…'))
+  assert.deepEqual(by['two.md'], ['first', undefined, undefined])
+  assert.deepEqual(by['low.md'], [undefined, undefined, undefined])
+  assert.deepEqual(by['none.md'], [undefined, undefined, undefined])
+  // a plan whose date has come stands with the ones that wait for the person, the newest first; a later day puts its plan aside
+  assert.deepEqual(names(r).slice(0, 2), ['due.md', 'today.md'])
+  assert.ok(names(r).indexOf('later.md') > names(r).indexOf('none.md'))
+  assert.equal(r.waiting, 2)
+  const v = sanePlans(JSON.parse(JSON.stringify(r)))
+  assert.deepEqual(v.rows.find(x => x.file === 'due.md'), r.rows.find(x => x.file === 'due.md'))
+})
+
+test('sanePlans refuses a note, a date or a mark out of its bounds', () => {
+  const row = { file: 'a.md', done: 1, total: 2, at: 5, next: '2. x' }
+  const view = over => ({ at: 9, rows: [{ ...row, ...over }], open: 1, waiting: 0, plans: 1, files: 1, read: 1, bad: 0, cut: false })
+  assert.notEqual(sanePlans(view({ note: 'n', due: '2026-12-27' })), null)
+  assert.notEqual(sanePlans(view({ due: '2026-12-20', came: true })), null)
+  for (const over of [{ note: '' }, { note: 'x'.repeat(121) }, { note: 'a\nb' }, { note: 5 }, { due: '2026-13-45' }, { due: '2019-12-31' }, { due: '2101-01-01' }, { due: '26-12-27' }, { due: 20261227 }, { came: 'yes' }, { came: true }])
+    assert.equal(sanePlans(view(over)), null, JSON.stringify(over))
+})
+
+// seen on a real machine: ~/.claude/package.json said {"type":"commonjs"}, the installed plugin sits under it, and Node.js took
+// src/plans.ts for CommonJS, so the window said "Could not read the plans" with a Node.js that was new enough
+test('the program runs from a folder whose parent calls its files CommonJS', () => {
+  const home = join(base, 'home')
+  const plugin = join(home, 'plugins', 'taskpass')
+  for (const d of ['scripts', 'src']) cpSync(fileURLToPath(new URL(`../${d}`, import.meta.url)), join(plugin, d), { recursive: true })
+  writeFileSync(join(home, 'package.json'), '{"type":"commonjs"}')
+  const dir = folder({ 'a.md': open() })
+  const r = spawnSync(process.execPath, [join(plugin, 'scripts', 'open-plans.mjs'), '--dir', dir], { encoding: 'utf8', timeout: 20_000 })
+  assert.equal(r.status, 0, r.stderr.split('\n').slice(0, 4).join(' | '))
+  assert.equal(sanePlans(JSON.parse(r.stdout)).open, 1)
+})
+
+test('a plan with a note, or one nobody changed for 7 days, stands after the others; this chat\'s plan and a day that has come do not', () => {
+  const head = note => `# p\n\n${note}\n\n## Steps\n- [ ] 1. a\n`
+  const dir = folder({ 'old.md': open(), 'noted.md': head('Note: wait'), 'later.md': head('Note: 2026-12-27 · x'), 'due.md': head('Note: 2026-12-20 · y'), 'fresh.md': open(), 'mine.md': head('Note: mine') })
+  const now = Date.now() / 1000 - 60
+  for (const f of ['noted.md', 'later.md', 'due.md', 'mine.md']) utimesSync(join(dir, f), now, now)
+  utimesSync(join(dir, 'old.md'), now - 8 * 86_400, now - 8 * 86_400)
+  // older than the two with a note, and still before them
+  utimesSync(join(dir, 'fresh.md'), now - 3600, now - 3600)
+  assert.deepEqual(names(readPlans({ dir, mine: 'mine.md', today: '2026-12-23' })), ['due.md', 'mine.md', 'fresh.md', 'later.md', 'noted.md', 'old.md'])
+})
+test('the window puts the plan of a live chat first and the plans put aside under a fold', () => {
+  const now = 1e12
+  const day = 86_400_000
+  const row = (file, over = {}) => ({ file, done: 0, total: 1, at: now - 3_600_000, ...over })
+  const rows = [row('ask.md', { ask: 'q' }), row('mine.md', { note: 'n' }), row('live-old.md', { at: now - 30 * day, live: true, chat: 'c' }), row('noted.md', { note: 'n' }), row('came.md', { due: '2026-12-01', came: true }), row('old.md', { at: now - 7 * day }), row('week.md', { at: now - 7 * day + 1 })]
+  const r = P.splitPlans?.(rows, now, 'mine.md') ?? { main: [], aside: [] }
+  assert.deepEqual(r.main.map(x => x.file), ['live-old.md', 'ask.md', 'mine.md', 'came.md', 'week.md'])
+  assert.deepEqual(r.aside.map(x => x.file), ['noted.md', 'old.md'])
 })

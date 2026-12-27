@@ -227,7 +227,7 @@ const paneAt = { plugin: 'taskpass', surface: 'vscode', component: 'Pane', reque
 test('the c figure is a button: nothing is read until it is pressed, then the pane lists the context and sends nothing', async ($, on) => {
   const seen = engine(on)
   await $.session.start({ cwd: '/repo', surface: 'vscode', isInteractive: true })
-  for (const surface of ['terminal', 'vscode']) {
+  for (const surface of ['desktop', 'vscode']) {
     const ui = await band($, surface)
     expect(await ui.find({ type: 'Button', key: 'ctx' } as any)).toBeDefined()
     await ui.unmount()

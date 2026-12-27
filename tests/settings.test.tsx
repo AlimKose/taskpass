@@ -95,7 +95,7 @@ test("a chat's stored values outlive a reload; an out-of-bound one falls back to
 })
 
 // renew rides with mode and threshold; none stored, or an unknown one, reads as a new tab
-test('renew: a value stored without it or with an unknown one reads tab; a click keeps a stored clear; a carry passes it on', async ($, on) => {
+test('renew: a value stored without it or with an unknown one reads tab; a click keeps a stored clear; no tab inherits it', async ($, on) => {
   const w = world()
   w.store[PROJECT] = { at: 1, mode: 'off', threshold: 150_000 }
   engine(on, w)
@@ -110,12 +110,12 @@ test('renew: a value stored without it or with an unknown one reads tab; a click
   await start($, w)
   await $.turn.complete(turn)
   expect(w.opened.length).toBe(1)
-  expect((slot(w, 'carry') as { settings: unknown }).settings).toEqual({ mode: 'all', threshold: 100_000, renew: 'clear' })
+  expect(slot(w,'carry')).toBeNull()
   w.session = 's2'
   w.startedAt = NOW + 1_000
   w.now = NOW + 5_000
   await start($, w)
-  expect(w.store[CHAT('s2')]).toEqual({ mode: 'all', threshold: 100_000, renew: 'clear', at: NOW + 5_000 })
+  expect(w.store[CHAT('s2')]).toBeUndefined()
 })
 
 test("a /clear renewal carries the sender's values to the cleared chat", async ($, on) => {
@@ -127,7 +127,7 @@ test("a /clear renewal carries the sender's values to the cleared chat", async (
   await $.turn.complete(turn)
   await drain()
   expect(clears(w)).toBe(1)
-  expect(slot(w, 'carry')).toEqual({ cwd: 'C:/repo', at: w.now, from: 's1', settings: { mode: 'all', threshold: 50_000, renew: 'clear' } })
+  expect(slot(w,'carry')).toBeNull()
   await cleared($, w)
   expect(w.submitted).toEqual([OK(SEED)])
   expect(w.store[CHAT('s2')]).toEqual({ mode: 'all', threshold: 50_000, renew: 'clear', at: w.now })
@@ -135,7 +135,7 @@ test("a /clear renewal carries the sender's values to the cleared chat", async (
   expect(await label($, 'mode')).toBe('On')
 })
 
-test("a new tab and [Clear & answer] carry the sender's values; a stale or foreign carry is not taken", async ($, on) => {
+test("only [Clear & answer] can carry the sender's values; a stale or foreign carry is not taken", async ($, on) => {
   const w = world()
   w.store[PROJECT] = { at: 1, mode: 'off', threshold: 150_000 }
   w.store[CHAT('s1')] = { mode: 'over', threshold: 100_000, at: 1 }
@@ -143,16 +143,16 @@ test("a new tab and [Clear & answer] carry the sender's values; a stale or forei
   await start($, w)
   await $.turn.complete(turn)
   expect(w.opened.length).toBe(1)
-  expect(slot(w, 'carry')).toEqual({ cwd: 'C:/repo', at: NOW, from: 's1', settings: { mode: 'over', threshold: 100_000, renew: 'tab' } })
+  expect(slot(w,'carry')).toBeNull()
   // the sender itself, restarted, does not take its own carry
   await start($, w)
   expect(w.store[CHAT('s1')]).toEqual({ mode: 'over', threshold: 100_000, at: 1 })
-  expect(slot(w, 'carry')).not.toBeNull()
+  expect(slot(w,'carry')).toBeNull()
   w.session = 's2'
   w.startedAt = NOW + 1_000
   w.now = NOW + 5_000
   await start($, w)
-  expect(w.store[CHAT('s2')]).toEqual({ mode: 'over', threshold: 100_000, renew: 'tab', at: NOW + 5_000 })
+  expect(w.store[CHAT('s2')]).toBeUndefined()
   expect(slot(w, 'carry')).toBeNull()
   // past the TTL, or in another folder, the carry is left and the chat reads the default
   for (const carry of [{ cwd: 'C:/repo', at: 0, from: 's1', settings: { mode: 'all', threshold: 50_000 } }, { cwd: 'C:/other', at: NOW, from: 's1', settings: { mode: 'all', threshold: 50_000 } }]) {

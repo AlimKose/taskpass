@@ -8,8 +8,8 @@
 // what fills the chat item by item and what could be cut, read on that press only. A click on the mode or the threshold changes
 // what that button shows. Auto stays on the row with no file, grey: a press says what is missing. Text size: see
 // patch-font.mjs. A green moving mark and n show only while something runs and open the list on top of the Tasks pane:
-// tool.call adds and ends a row, a background task ends with its task-notification, classic.Stop's background_tasks is the
-// truth at each turn's end. [✓] shows when the answer ended on a question: one click approves the recommendation. A prod
+// tool.call adds and ends a row, a background task ends with the task-notification that says so, classic.Stop's background_tasks
+// is the truth at each turn's end. [✓] shows when the answer ended on a question: one click approves the recommendation. A prod
 // question is typed, never clicked.
 //
 // Numbers. ctx = status line's total_input_tokens; msg = the /context "Messages" row (local estimate, no API call), the part
@@ -35,13 +35,11 @@
 // Panes. [Tasks d/t · ⚠n] opens the checklist of that file: plan steps done/total, open findings apart. [Goal], or an open task
 // in that pane, puts /goal in the prompt box to finish and send; the pane shows the chat's goal on top.
 //
-// New chat, VS Code only: opens a tab with "continue" typed in (the person presses Enter; the old chat stays). A "Goal:
-// <condition>" line in the file, with an open checkbox left, makes the new chat run /goal instead. A goal's whole loop is one
-// turn.complete, so Auto cannot fire while a goal runs.
+// New chat opens an empty tab in VS Code. Only a verified clear can carry a prompt or goal automatically.
 //
 // Auto, off by default, acts under the guards in handOver(). On a plan file (one with "- [ ]" steps) it is the runner: under
 // the threshold carryOn() sends the next open step after each answer; past it handOver() renews the chat as the project's [New
-// tab]/[Clear] says: a new tab seeded with that step (default), or a /clear of the same chat (a new tab still when a cron or a
+// tab]/[Clear] says: an empty tab with a hint in the source chat (default), or a /clear of the same chat (a new tab still when a cron or a
 // detached process could outlive the clear). The run stops at the last step or a cap. What holds a run with a step left (a question,
 // an unwritten block, a cooldown) shows in the Auto hover row and one toast; a press of Auto on an idle chat acts as
 // its turn end. Files the chat left uncommitted ride in the seed, named, and pass to the next chat as its own; only changes
@@ -49,35 +47,42 @@
 // question waits in the prompt box for the person's answer. The switch, limit and count belong to the bound file
 // (autoChat:<folder>#<file>).
 //
-// Title: <code>-<stem>-<n>: the plan's 2-character code (its "Code: p7" line, written once if missing, or the T number of an
-// old "ID: T234-..." line), the file name without .md and a trailing date, and which chat of that file this is. Made where the
+// Title: <file name>·<n> for a plan named the new way (s36·local.md, isNewName). An old plan's is <code>-<stem>-<n>:
+// the plan's 2-character code (its "Code: p7" line, written once if missing, or the T number of an old "ID: T234-..." line),
+// the file name without .md and a trailing date, and which chat of that file this is. Made where the
 // chat binds: a named prompt returns it as sessionTitle; every other bind runs /rename, from an event that holds no turn: the
 // host refuses a command from a tool.call hook. Once per chat. A title already on the chat, a person's above all, is kept: an
-// automatic title fills no session_title, so a filled one on a prompt or a resume, or a person's /rename, stays.
+// automatic title fills no session_title, so a filled one on a prompt or a resume, or a person's /rename, stays. taskpass's own that a
+// /clear left on the chat follows the plan the new chat binds.
 //
 // Nothing is asked, toasted or opened while a subagent or a background call of this chat runs. Gap: a process a command starts
 // by itself (&, nohup) is no task.
 //
 // Files. This one only wires events to src/, where each file imports only from the ones before it: text, plan, gone, block, title,
-// plans (pure); store, place, bind, handoff; platform, sound, settings, running, own, log, send, auto; context, icons, plans-pane,
-// ui. The host follows $ into another file only through a function declaration, so a helper there that takes $ is never a const.
+// plans (pure); store, place, bind, number, handoff; platform, sound, settings, running, own, log, send, auto; context, icons, plans-pane,
+// ui, corner, command. The host follows $ into another file only through a function declaration, so a helper there that takes $ is
+// never a const.
 import { atom, read, update } from 'claude-code'
 import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
-import { actAuto, backHere, focusNote, judgeQueued, overtake, personFirst, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeOver, untaken } from '../src/auto.ts'
-import { bindNamed, bindShell, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedFile, putTitle, releaseLease, takeDue } from '../src/bind.ts'
-import { askLines, askMark, isAsk, personMark, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
+import { beginSession, cancelRetry, revokeClear, actAuto, backHere, finishingTurn, focusNote, forgetFirst, judgeQueued, noteBroken, noteReady, noteWord, overtake, personFirst, personSpoke, rearm, rememberTurn, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeOver, untaken, wholeAnswer, wordAsk } from '../src/auto.ts'
+import { bindNamed, bindShell, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedPlan, putTitle, releaseLease, takeDue, watchFar } from '../src/bind.ts'
+import { askKind, askLines, askMark, isAsk, personMark, redrawn, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { bindAsked, checkTool, dropCheck, judgeCheck } from '../src/check.ts'
-import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock } from '../src/handoff.ts'
+import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock, willSave } from '../src/handoff.ts'
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
-import { boundFile, homeDir, measure, setHome } from '../src/place.ts'
+import { boundFile, homeDir, measure, noteCompacted, past, priorSession, reloaded, setHome } from '../src/place.ts'
+import { leaving } from '../src/left.ts'
 import { patchFont } from '../src/platform.ts'
-import { detaches, detachesPs, NOTE_ID, MAX_RUNNING, setRunning, taskRow, trackRun } from '../src/running.ts'
+import { detaches, detachesPs, MAX_RUNNING, noteRun, setRunning, taskRow, trackRun } from '../src/running.ts'
 import { loadSettings } from '../src/settings.ts'
 import { owe, turnSound } from '../src/sound.ts'
-import { AUTO_DEFAULTS, DEFAULTS, markDetached, MAX_GOAL_ARGS, sweepChats, takeCarry } from '../src/store.ts'
-import { drawPlans } from '../src/plans-pane.tsx'
+import { AUTO_DEFAULTS, DEFAULTS, MAX_GOAL_ARGS, sweepChats } from '../src/store.ts'
+import { isNoteLine, writeNote } from '../src/note.ts'
+import { drawPlans, reloadPlans } from '../src/plans-pane.tsx'
+import { drawCorner, drawStatus, pressCorner, stopStatusBlink } from '../src/corner.tsx'
+import { noteTurn, runWords } from '../src/command.ts'
 import { drawContext, drawHelp, drawRow, drawSound, drawTasks } from '../src/ui.tsx'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -94,9 +99,13 @@ const reading = atom({ plugin: 'taskpass', key: 'reading' } as const, null)
 const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
 const autoChat: Atom<AutoChat> = atom({ plugin: 'taskpass', key: 'autoChat' } as const, AUTO_DEFAULTS)
 const lastSeen: Atom<Seen | null> = atom({ plugin: 'taskpass', key: 'lastSeen' } as const, null)
-// the text of the prompt a person just sent, taken by its UserPromptSubmit: the focus line rides on a person's prompt alone
+// the bind of the prompt sent last. One that spells a folder out may bind the chat to a plan of another project, and until that has
+// landed every reading goes by the start folder: the prompt's own notes and title wait for it
+let landing: Promise<void> = Promise.resolve()
+const SPELLS_FOLDER = /[\\/]\.task[\\/]/
 // what the screen says in place of the step
-const QUEUE_BLOCK = 'taskpass: this step waits, the answer above ended on a question'
+const QUEUE_BLOCK = 'taskpass: your prompt came before this one, so it does not start. Auto looks at the plan again and sends what is next, or waits for you'
+// the text of the prompt a person just sent, taken by its UserPromptSubmit: the focus line rides on a person's prompt alone
 const typed: Atom<string | null> = atom({ plugin: 'taskpass', key: 'typed' } as const, null)
 // a prompt a person sent; every other origin (taskpass, a notification, a schedule, a peer, a plugin) leaves the counters
 const PERSON_ORIGINS = new Set(['composer', 'bridge', 'sdk', 'slack-ping'])
@@ -106,20 +115,31 @@ const GOAL_OFF = new Set(['clear', 'stop', 'off', 'reset', 'none', 'cancel'])
 export const register: Register = (on, options) => {
   setAskMarks(options?.question_mark, options?.person_mark)
   on('session.start', async ($, e, next) => {
+    const session = beginSession()
     try {
-      await setHome($, e.cwd, 'start')
+      await $.command.register({
+        name: 'taskpass',
+        description: 'Auto, its limit, Accept, the mode and the windows',
+        argumentHint: 'auto on|off · limit 5-100 · accept on|off · on|off · plan · sound · help',
+        immediate: true,
+      })
+    } catch {}
+    const was = await reloaded($).catch(() => null)
+    try {
+      await setHome($, e.cwd, 'start', undefined, session.active)
       await loadSettings($)
-      await takeCarry($, await homeDir($))
       if (options?.font_patch === true) void patchFont($).catch(() => {})
     } catch {}
     await measure($).catch(() => {})
-    await takeOver($, await homeDir($).catch(() => e.cwd), 'start').catch(() => {})
+    if (session.active() && was !== null) rearm($, await $.session.id(), was.headAt)
     void sweepChats($).catch(() => {})
     return next(e)
   })
 
   // a chat that ends (exit, /clear, resume) frees its plan's lease, within session.end's short bound
   on('session.end', async ($, e, next) => {
+    cancelRetry()
+    stopStatusBlink()
     try {
       const file = await boundFile($)
       if (file !== null) await releaseLease($, file)
@@ -129,17 +149,34 @@ export const register: Register = (on, options) => {
 
   // a /clear raises no session.start (2.1.333 typings): the cleared session takes its hand-over here
   on('classic.SessionStart', async ($, e, next) => {
-    // a resumed chat that carries a title keeps it
-    if (e.session_title !== undefined && e.session_title !== '') await keepTitle($, e.session_title).catch(() => {})
-    if (e.source === 'clear') {
-      // a /clear is a new session id with no session.start: its values are its own key's, or what the clear carried. Each step on
-      // its own: one that fails must not keep the seed from the chat
-      for (const step of [() => setHome($, e.cwd, 'clear'), () => dropCheck($), () => backHere($), () => loadSettings($), async () => takeCarry($, await homeDir($)), () => measure($)]) {
-        try {
-          await step()
-        } catch {}
+    const clear = e.source === 'clear'
+    // Startup is handled by session.start. Compaction keeps the same session.
+    const { active, receipt } = clear || e.source === 'resume'
+      ? beginSession(clear ? e.session_id : undefined)
+      : { active: () => true, receipt: null }
+    const matches = async () => !!e.session_id && e.session_id === await $.session.id().catch(() => null) && active()
+    if (!(await matches())) {
+      if (active()) revokeClear()
+      return next(e)
+    }
+    const keep = async () => {
+      if (e.session_title !== undefined && e.session_title !== '') await keepTitle($, e.session_title)
+    }
+    // a clear's title is looked up in the chat's .task folder, so it waits for setHome
+    if (!clear) await keep().catch(() => {})
+    if (clear) {
+      const prior = await priorSession($).catch(() => null)
+      if (!active()) return next(e)
+      const valid = receipt !== null && !!prior && prior === receipt.h.from
+      if (!valid) revokeClear()
+      for (const step of [() => setHome($, e.cwd, 'clear', valid ? receipt.h.cwd : undefined, active), keep, () => dropCheck($), () => backHere($), () => loadSettings($), () => measure($)]) {
+        if (!(await matches())) return next(e)
+        await step().catch(() => {})
       }
-      await takeOver($, await homeDir($).catch(() => e.cwd), 'clear').catch(() => {})
+      if (valid && active()) await takeOver($, receipt).catch(() => {})
+    } else if (e.source === 'resume' && await matches()) {
+      await setHome($, e.cwd, 'start', undefined, active).catch(() => {})
+      if (await matches()) await loadSettings($).catch(() => {})
     }
     return next(e)
   })
@@ -153,10 +190,17 @@ export const register: Register = (on, options) => {
   // the first prompt that names one .task file binds the chat to it; a later mention of another file is a read, not a move
   on('prompt.submit', ($, e, next) => {
     if (e.origin?.kind === 'task-notification') {
-      const id = NOTE_ID.exec(e.text)?.[1]
-      if (id !== undefined) void setRunning($, rows => rows.filter(x => x.id !== id)).catch(() => {})
+      void noteRun($, e.text).catch(() => {})
       return next(e)
     }
+    // the person's note line for a plan: UserPromptSubmit writes it and blocks it, so it is no prompt of the chat and nothing of
+    // the turn moves: no question is dropped, no run starts over
+    if (PERSON_ORIGINS.has(e.origin?.kind ?? '') && e.command === undefined && isNoteLine(e.text))
+      return update($, typed, () => e.text)
+        .catch(() => {})
+        .then(() => next(e))
+    // /taskpass is a press, no prompt: the open question and what Auto waits for stay
+    if (e.command?.name === 'taskpass') return next(e)
     void owe($).catch(() => {})
     void update($, asked, () => false)
     void update($, asks, () => [])
@@ -169,9 +213,12 @@ export const register: Register = (on, options) => {
       void update($, botTurn, () => false)
       void update($, ringing, () => false)
       // a slash command may run no turn, so it takes no boundary
-      if (e.command === undefined) personFirst()
+      if (e.command === undefined) {
+        personFirst()
+        void personSpoke($).catch(() => {})
+      }
     }
-    void (person ? resetRun($, e.text) : bindNamed($, e.text, false)).catch(() => {})
+    landing = (person ? resetRun($, e.text) : bindNamed($, e.text, false)).catch(() => {})
     if (e.command === undefined) void backHere($).catch(() => {})
     // set before next: next runs the UserPromptSubmit hooks. A slash command is no prompt to the model
     const mark = person && e.command === undefined ? e.text : null
@@ -194,13 +241,14 @@ export const register: Register = (on, options) => {
 
   // a turn's end: no tool of the main loop is left, the engine's own list replaces ours and the answer says whether it asked
   on('classic.Stop', async ($, e, next) => {
+    if (e.stop_hook_active !== true) forgetFirst()
+    const last = wholeAnswer(e.last_assistant_message)
     try {
-      const last = e.last_assistant_message
       const bare = typeof last === 'string' ? withoutBlock(last) : last
       await update($, asked, () => isAsk(bare))
       const lines = askLines(bare).reverse()
       await update($, asks, () => lines)
-      await judgeQueued($, lines.length > 0)
+      await judgeQueued($)
       const cr = e.session_crons
       if (Array.isArray(cr)) await update($, crons, () => cr.length)
       const tasks = e.background_tasks
@@ -213,27 +261,62 @@ export const register: Register = (on, options) => {
     } catch {}
     // before next(e): the plugin's own Stop hook (hooks.json) beneath reads the block
     try {
-      await bindAsked($, e.last_assistant_message)
+      await bindAsked($, last)
       const block = turnBlock(e.last_assistant_message)
       if (block !== null) await saveBlock($, block)
     } catch {}
-    await turnSound($, 'stop', e.background_tasks, await read($, asked).catch(() => true))
+    // an answer that does not say if Auto may go on goes back once; the turn is not over then, so no sound
+    const ask = e.stop_hook_active === true ? null : await wordAsk($, last).catch(() => null)
+    if (ask !== null) {
+      // as context: it asks for one more reply as a block does (measured on 2.1.357 and 2.1.358), and a terminal shows a block as a problem
+      const r = await next(e)
+      if (r.block === undefined) return { ...r, additionalContext: [...(r.additionalContext ?? []), ask] }
+      forgetFirst()
+      return r
+    }
+    // a question only the person answers; one that Accept takes sends Auto on, so nobody waits
+    let waits = false
+    try {
+      const kind = askKind(await read($, asks))
+      const a = await read($, autoChat)
+      waits = kind !== null && !(kind === 'reversible' && a.on && a.accept === true)
+    } catch {}
+    await turnSound($, 'stop', e.background_tasks, await read($, asked).catch(() => true), waits)
     return next(e)
   })
 
   // a permission or idle wait: the person is needed. taskpass's own notify (plugin_notification) is no wait
+  // Claude Code compacted the chat by itself: the next turn end renews it. One the person asked for is their own choice, and a
+  // subagent's context is its own
+  on('classic.PostCompact', async ($, e: any, next) => {
+    if (e?.trigger === 'auto' && e?.agent_id === undefined && e?.agentId === undefined) await noteCompacted($).catch(() => {})
+    return next(e)
+  })
+
   on('classic.Notification', async ($, e, next) => {
     if (e.notification_type !== 'plugin_notification') await turnSound($, 'notify')
     return next(e)
   })
 
   // display only: the model and the transcript keep the line; the screen gets the label in its place
+  // nothing here may throw: a MessageDisplay hook that fails makes the engine show the delta as it came, the line with it
+  // (2.1.357: "MessageDisplay hook flush … failed; displaying original delta"). A failure beneath counts as no change beneath
   on('classic.MessageDisplay', async ($, e, next) => {
-    const r = await next(e)
-    // usage is read only for the delta that carries the line, not on every streamed flush
-    const line = turnBlock(e.delta) !== null
-    const text = shownWithout(e.delta, line && (await isOver($)), line ? await boundFile($).catch(() => null) : null)
-    return text === e.delta ? r : { ...r, displayContent: text }
+    let r: Awaited<ReturnType<typeof next>> | undefined
+    try {
+      r = await next(e)
+    } catch {}
+    try {
+      // usage is read only for the delta that carries the line, not on every streamed flush
+      const line = turnBlock(e.delta) !== null
+      const loud = line && (await isOver($).catch(() => false))
+      const file = turnBlock(e.delta)?.file
+      const kept = file === undefined || (await willSave($, file))
+      const text = shownWithout(e.delta, loud, line ? await boundFile($).catch(() => null) : null, kept)
+      return text === e.delta ? (r ?? {}) : { ...r, displayContent: text }
+    } catch {
+      return r ?? {}
+    }
   })
 
   on('prompt.compose', async ($, e, next) => {
@@ -243,8 +326,16 @@ export const register: Register = (on, options) => {
 
   // session_title is set once the chat has a custom title, a person's or an earlier one of ours
   on('classic.UserPromptSubmit', async ($, e, next) => {
-    // Auto's own step, behind a question asked meanwhile: it does not start. The hold on the row says what Auto waits for
+    // the person's own note line: written into the plan, never sent to Claude
+    if (isNoteLine(e.prompt) && (await read($, typed)) === e.prompt) {
+      await update($, typed, () => null).catch(() => {})
+      const said = await writeNote($, e.prompt)
+      void reloadPlans($).catch(() => {})
+      return { block: said }
+    }
+    // Auto's own prompt, overtaken by the person's: it does not start. That turn's end decides what goes next
     if ((await read($, typed)) !== e.prompt && (await startQueued($, e.prompt))) return { block: QUEUE_BLOCK }
+    if (SPELLS_FOLDER.test(e.prompt)) await landing
     const r0 = await next(e)
     // a person's prompt, the one prompt.submit just marked; taskpass's own continue skips that hook and gets no line
     let mark: string | null = null
@@ -261,14 +352,13 @@ export const register: Register = (on, options) => {
     await planBefore($, e.prompt)
     const notes = [focus ?? mode, gone, await overNote($)].filter((n): n is string => n !== null)
     const r = notes.length > 0 ? { ...r0, additionalContext: [...(r0.additionalContext ?? []), ...notes] } : r0
-    if (e.session_title !== undefined && e.session_title !== '') {
-      await keepTitle($, e.session_title).catch(() => {})
-      return r
-    }
+    const has = e.session_title !== undefined && e.session_title !== ''
+    // taskpass's own goes on: after a /clear it still names the plan of the chat before
+    if (has && !(await keepTitle($, e.session_title).catch(() => false))) return r
     try {
-      // a title a bind left with no turn end after it goes with this prompt
-      const due = await takeDue($)
-      const file = due === null ? ((await boundFile($)) ?? namedFile(e.prompt)) : null
+      // a title a bind left with no turn end after it goes with this prompt; a chat that has one gets it at the turn end
+      const due = has ? null : await takeDue($)
+      const file = due === null ? ((await boundFile($)) ?? (await namedPlan($, e.prompt))) : null
       const title = due ?? (file !== null ? await chatTitle($, file) : null)
       if (title !== null) await markOwn($, title)
       return title !== null ? { ...r, sessionTitle: title } : r
@@ -285,13 +375,13 @@ export const register: Register = (on, options) => {
   // the block this chat writes is its own: a handoff-write call binds to that file. While Auto is on, the status entries the
   // command added are this chat's paths
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    if (detaches(e.command ?? '')) await markDetached($)
     const written = e.agentId === undefined ? HANDOFF_WRITE.exec(e.command ?? '')?.[1] : undefined
-    return written !== undefined ? handedOver($, e, next, written) : bindShell($, e, e2 => bashTouched($, e2, next))
+    const run = () => watchFar($, e, e1 => (written !== undefined ? handedOver($, e1, next, written) : bindShell($, e1, e2 => bashTouched($, e2, next))))
+    return detaches(e.command ?? '') ? leaving($, run) : run()
   })
   on('tool.call', { tool: 'PowerShell' }, async ($, e, next) => {
-    if (detachesPs(e.command ?? '')) await markDetached($)
-    return bindShell($, e, e2 => bashTouched($, e2, next))
+    const run = () => watchFar($, e, e1 => bindShell($, e1, e2 => bashTouched($, e2, next)))
+    return detachesPs(e.command ?? '') ? leaving($, run) : run()
   })
 
   // a /rename that is not taskpass's, a person's above all (typed, or with no name so the engine makes one): taskpass never
@@ -300,6 +390,12 @@ export const register: Register = (on, options) => {
     const band = e.origin?.kind === 'plugin' && e.origin.name === 'taskpass'
     if (!band) await keepTitle($).catch(() => {})
     return next(e)
+  })
+
+  // /taskpass, typed by the person; from any other origin it does nothing. It answers no text: that would go into Claude's context
+  on('command.run', { command: 'taskpass' }, async ($, e) => {
+    if (PERSON_ORIGINS.has(e.origin?.kind ?? '')) await runWords($, e.args, e.presentation).catch(() => {})
+    return {}
   })
 
   // no event says a goal ended: the args are all a mod sees, and an empty one only asks for the status
@@ -314,14 +410,29 @@ export const register: Register = (on, options) => {
     return next(e)
   })
 
+  on('turn.start', async ($, e, next) => {
+    if (e.agentId === undefined) {
+      noteTurn(true)
+      await rememberTurn($, e.turnId)
+    }
+    return next(e)
+  })
+
   on('turn.complete', async ($, e, next) => {
-    if (options?.font_patch === true && e.agentId === undefined) void patchFont($).catch(() => {})
     const since = sendCount()
+    const owner = e.agentId === undefined ? await finishingTurn($, e.turnId) : null
+    if (e.agentId === undefined && owner === null) return next(e)
+    if (e.agentId === undefined) noteTurn(false)
+    if (options?.font_patch === true && e.agentId === undefined) void patchFont($).catch(() => {})
+    const answer = e.agentId === undefined ? wholeAnswer(e.answer) : e.answer
+    if (e.agentId === undefined) forgetFirst()
     // read at a stopped turn too, or the mark would hold back the turn after it
     const queued = e.agentId === undefined && (await stillQueued($))
     const r = await measure($)
+    if (e.agentId === undefined && owner !== await $.session.id().catch(() => null)) return next(e)
     // a stopped turn too, and before Auto sends the next prompt, which carries the note
-    if (e.agentId === undefined && (await planAfter($))) await sayFindings($, r.steps).catch(() => {})
+    const plan = e.agentId === undefined ? await planAfter($) : { closed: false, wrote: false }
+    if (plan.closed) await sayFindings($, r.steps).catch(() => {})
     // the title a bind of this turn made: a turn end holds no turn, so the command may run
     if (e.agentId === undefined) await putTitle($).catch(() => {})
     // the bound chat's lease is renewed at each of its turn ends, or taken when free
@@ -329,10 +440,11 @@ export const register: Register = (on, options) => {
       const bound = await boundFile($).catch(() => null)
       if (bound !== null) await claimLease($, bound)
     }
+    if (e.agentId === undefined) await noteBroken($, e.reason !== 'answer').catch(() => {})
     if (e.agentId !== undefined || e.reason !== 'answer') return next(e)
     let seen: Seen | null = null
     try {
-      seen = seenOf(e.answer, r.blockFile)
+      seen = seenOf(answer, r.blockFile)
       await update($, lastSeen, () => seen)
       await keepSeen($, seen)
     } catch {}
@@ -347,14 +459,37 @@ export const register: Register = (on, options) => {
     try {
       held = await untaken($)
     } catch {}
-    const lines = askLines(typeof e.answer === 'string' ? withoutBlock(e.answer) : e.answer).reverse()
-    if (!queued) await judgeCheck($, r, lines.length > 0, r.msg !== null && r.msg >= s.threshold).catch(() => {})
-    if (!held && !queued) await actAuto($, r, s, lines, since, seen)
+    const lines = askLines(typeof answer === 'string' ? withoutBlock(answer) : answer).reverse()
+    const stopped = await noteWord($, answer).catch(() => true)
+    if (plan.wrote && !stopped && lines.length === 0) await noteReady($, r.steps).catch(() => {})
+    if (!queued) await judgeCheck($, r, lines.length > 0 || stopped, past(r, s)).catch(() => {})
+    if (!held && !queued && owner && owner === await $.session.id()) await actAuto($, owner, r, s, lines, since, seen)
     return next(e)
+  })
+
+  // an answer drawn from the stored message, as on a window reload, a resume or a reopened chat: the stored message keeps the
+  // line, MessageDisplay changed the stream only. Drawing only, as there. No $ call and no state read: one pass over the
+  // block's end, so a long chat drawn anew costs one hop a block; the label names the file and does not say saved, which nothing here tells
+  on('ui.render', { component: 'AssistantMessage' }, ($, e, next) => {
+    let text: string = e.props.text
+    try {
+      text = redrawn(e.props.text)
+    } catch {}
+    return text === e.props.text ? next(e) : next({ ...e, props: { ...e.props, text } })
   })
 
   // a pane's id is written out: the plugin scan does not follow an imported const. The same ids open the panes in src/ui.tsx
   on('ui.render', { component: 'AbovePrompt' }, ($, e, next) => drawRow($, e, next))
+
+  on('ui.render', { component: 'BesidePrompt' }, ($, e, next) => drawCorner($, e, next))
+
+  on('ui.render', { component: 'StatusLine' }, ($, e, next) => drawStatus($, e, next))
+
+  // the corner's own module says which part was clicked: a word of a fixed list, nothing else is taken
+  on('ui.message', { element: 'status-cursor' }, async ($, e, next) => {
+    await pressCorner($, e.data).catch(() => {})
+    return next(e)
+  })
 
   on('ui.render', { component: 'Pane', requestId: 'sound' }, ($, e) => drawSound($, e))
 

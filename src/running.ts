@@ -3,7 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { Busy, Reading, Running } from '../types'
-import { LIVE_AGENT } from './place.ts'
+import { LIVE_AGENT, showAgents } from './place.ts'
 import { oneLine } from './text.ts'
 
 const running: Atom<Running[]> = atom({ plugin: 'taskpass', key: 'running' } as const, [])
@@ -14,7 +14,11 @@ const crons: Atom<number> = atom({ plugin: 'taskpass', key: 'crons' } as const, 
 // & in a quoted string, a here-document body, a $(...) or backtick body or a comment is data, not a job. bash(1) "Lists": a
 // command ended by a lone & runs in the background; && and the redirections >& &> <& |& are not that. "Here Documents": the
 // body up to the delimiter line is input.
-const DETACHED = /\b(?:nohup|setsid|disown|start-process)\b/i
+const DETACHED = /\b(?:setsid|disown|start-process)\b/i
+// nohup(1) only ignores SIGHUP, the shell waits for it as for any command: it leaves something behind with a lone & beside it, or
+// with the script of a shell, whose text is not read here (on 2026-12-25 one with neither held a terminal chat)
+const NOHUP = /\bnohup\b/i
+const NOHUP_JOB = /(?<![&<>|])&(?![&>])|\bnohup\s+(?:\S*\/)?(?:ba|da|z|k)?sh(?:\.exe)?\s+(?:-\w+\s+)*-\w*c\b/i
 // what decides whether an & job outlives its command: the operators, a wait, the end of a compound (piped on, it ran in a
 // subshell of its own), the start of a loop body, and a word that can end the shell before the wait. wait and exit count only
 // where a command starts: after && or || a wait may not run
@@ -22,7 +26,7 @@ const JOB = new RegExp(
   [
     /&&|\|\|?|[();\n]/,
     /(?<![&<>|])&(?![&>])/,
-    /\bwait\b(?<=(?:^|[;\n(]|(?<!&)&|\s\{)\s*wait)/,
+    /\bwait\b(?<=(?:^|[;\n(]|(?<!&)&|\s\{)\s*(?:time\s+)?wait)/,
     /\b(?:done|fi|esac)\b|(?<=\s)\}/,
     /\bdo\b(?<=[;\n]\s*do)/,
     /\b(?:exit|exec|return)\b(?<=(?:^|[;&|\n({]|\b(?:then|do|else))\s*\w+)/,
@@ -135,7 +139,7 @@ type Job = { name: string | null }
 type Shell = { jobs: Job[]; latest: Job | null; loops: number[]; risk: boolean; part: boolean }
 export function detaches(command: string): boolean {
   const s = shellLevel(command)
-  if (DETACHED.test(s)) return true
+  if (DETACHED.test(s) || (NOHUP.test(s) && NOHUP_JOB.test(s))) return true
   // one entry per open subshell: the jobs no wait has joined yet, and where the open loops started among them. risk = a command
   // that can fail ran beside an open job; part = the list being read has such a command, an & at its end sends it all back
   const shell = (): Shell => ({ jobs: [], latest: null, loops: [], risk: false, part: false })
@@ -272,10 +276,12 @@ export function taskRow(t: any, i: number, now: number): Running {
 // the elapsed times move every 5 s, only while something runs: 12 state writes a minute at most, none on an idle chat
 const TICK_MS = 5_000
 // measured, claude -p: <task-notification><task-id>b7p8p6vof</task-id>...
-export const NOTE_ID = /<task-id>([^<\s]{1,100})<\/task-id>/
+const NOTE_ID = /<task-id>([^<\s]{1,100})<\/task-id>/
+// the engine's own part of a notification: what a task says itself, in the summary and the event, comes after it
+const noteHead = (text: string) => text.split(/<(?:summary|event)>/, 1)[0] ?? ''
 
 // the id a call left running in the background: a shell's, a monitor's or a workflow's task, an async agent's own
-function backgroundId(result: any): string | null {
+export function backgroundId(result: any): string | null {
   const id = result?.backgroundTaskId ?? result?.taskId ?? (result?.status === 'async_launched' ? result.agentId : undefined)
   return typeof id === 'string' && id !== '' ? id : null
 }
@@ -296,6 +302,13 @@ export async function setRunning($: any, fn: (rows: Running[]) => Running[]): Pr
   }
 }
 
+// Agent calls can also appear in the host's subagent list. Count the larger
+// agent count once, plus the shell commands, monitors and workflows.
+export function runningCount(rows: Running[], agents: number): number {
+  const calls = rows.filter(row => /agent/i.test(row.kind)).length
+  return rows.length - calls + Math.max(calls, agents)
+}
+
 // idle = no subagent and no running call, foreground or background, of this chat
 export async function idle($: any, r: Reading): Promise<boolean> {
   return r.agents === 0 && (await read($, running)).length === 0
@@ -312,8 +325,42 @@ export async function busyNow($: any): Promise<Busy> {
   return { agents: cap(live.length), waiting: cap(live.filter(a => a.status === 'waiting').length), calls: cap((await read($, running)).length) }
 }
 
+// the subagents at work; null = the list could not be read, which says nothing about them
+async function liveAgents($: any): Promise<any[] | null> {
+  const all: unknown = await $.agent.list().catch(() => null)
+  return Array.isArray(all) ? all.filter(a => LIVE_AGENT.has(a?.status)) : null
+}
+
+// A notification takes its task off the list only when the task is over. Measured on 2.1.358: an event of a monitor that goes on has
+// no <status>, and a subagent that waits for a command of its own reports `completed` while the engine lists it as `waiting`
+export async function noteRun($: any, text: string): Promise<void> {
+  const head = noteHead(text)
+  const id = NOTE_ID.exec(head)?.[1]
+  if (id === undefined || !head.includes('<status>')) return
+  const live = await liveAgents($)
+  if (live?.some(a => a.id === id)) return
+  await setRunning($, rows => rows.filter(x => x.id !== id))
+  if (live !== null) await showAgents($, live.length)
+}
+
+// a message wakes a subagent that had ended, under its old id and in the background, with no Agent call; one to another chat has no pin
+async function trackWoken($: any, result: any): Promise<void> {
+  const id: unknown = result?.resumedAgentId ?? result?.pin?.id
+  if (typeof id !== 'string') return
+  const agent = (await liveAgents($))?.find(a => a.id === id)
+  if (agent === undefined) return
+  const startedAt: number = await $.clock.now()
+  const row: Running = { id, kind: 'Agent', label: oneLine(agent.description) || 'Agent', startedAt, background: true }
+  await setRunning($, rows => (rows.some(x => x.id === id) ? rows : [...rows, row]))
+}
+
 // a broken list never stops a tool: every write here is caught
 export async function trackRun($: any, e: any, next: (e: any) => Promise<any>): Promise<any> {
+  if (e.agentId === undefined && e.tool === 'SendMessage') {
+    const sent: any = await next(e)
+    await trackWoken($, sent?.result).catch(() => {})
+    return sent
+  }
   if (e.agentId !== undefined || !RUN_TOOLS.has(e.tool)) return next(e)
   const startedAt: number = await $.clock.now().catch(() => 0)
   const id: string = e.tool_use_id ?? `${e.tool}-${startedAt}`

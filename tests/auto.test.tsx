@@ -4,10 +4,10 @@ import { focusText } from '../src/auto.ts'
 import { OLD_DOC_READS, OLD_DOC_RUN, OLD_DOC_RUNS } from '../src/legacy.mjs'
 import { namesProd } from '../src/send.ts'
 import { autoLastText, saneAutoLog } from '../src/log.ts'
-import { ASK, AUTO, autoHint, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world } from './world.ts'
+import { ASK, AUTO, autoHint, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world, goOn } from './world.ts'
 import type { World } from './world.ts'
 
-const DAY_TOAST = 'taskpass: Auto held: 50 new chats were opened today over all projects; it goes on by itself when the UTC day changes'
+const DAY_TOAST = 'taskpass: Auto held: this plan opened as many new chats today as the number on its Auto button; it goes on by itself when the UTC day changes'
 
 test('Auto holds while a background call of this chat runs', async ($, on) => {
   const w = autoWorld()
@@ -32,7 +32,7 @@ test('oto holds on every guard', async ($, on) => {
     ['open question', () => (w.file = block('x', 'hangi yol?')), () => (w.file = block('x', '-'))],
     ['no next step', () => (w.file = block('-', '-')), () => (w.file = block('x', '-'))],
     ['git fails', () => (w.gitFails = true), () => (w.gitFails = false)],
-    ['not VS Code', () => (w.surfaces = ['terminal']), () => (w.surfaces = ['vscode'])],
+    ['not VS Code and no terminal', () => (w.surfaces = ['desktop']), () => (w.surfaces = ['vscode'])],
   ]
   for (const [, set, unset] of cases) {
     set()
@@ -46,7 +46,7 @@ test('oto holds on every guard', async ($, on) => {
   expect(w.opened.length).toBe(0)
 })
 
-test('oto keeps the cooldown, then stops itself at the daily ceiling', async ($, on) => {
+test('oto keeps the cooldown, then waits at the daily ceiling of its plan and stays on', async ($, on) => {
   const w = world()
   w.store[AUTO] = { on: true, max: 5, day: DAY, used: 4, lastAt: NOW - 60_000 }
   engine(on, w)
@@ -61,8 +61,8 @@ test('oto keeps the cooldown, then stops itself at the daily ceiling', async ($,
   w.now = NOW + 22 * 60_000
   await $.turn.complete(turn)
   expect(w.opened.length).toBe(1)
-  expect((w.store[AUTO] as { on: boolean }).on).toBe(false)
-  expect(w.toasts.some(t => t.includes('limit'))).toBe(true)
+  expect(w.store[AUTO]).toMatchObject({ on: true, used: 5 })
+  expect(w.toasts.filter(t => t.includes('UTC day'))).toEqual([DAY_TOAST])
 })
 
 test('Auto belongs to its project: another folder stays off and leaves the count alone', async ($, on) => {
@@ -77,21 +77,20 @@ test('Auto belongs to its project: another folder stays off and leaves the count
   expect(w.store['autoChat:c:/other#w.md']).toBeUndefined()
 })
 
-test('the ceiling over all projects holds Auto, leaves it on, and every open counts toward it', async ($, on) => {
+test('what other plans opened today holds nothing: each plan has its own number and no count over all projects is kept', async ($, on) => {
   const w = world()
-  w.store.autoTotal = { day: DAY, used: 49 }
+  const total = { day: DAY, used: 50 }
+  const other = { on: true, max: 50, day: DAY, used: 50, lastAt: NOW - 60_000 }
+  w.store.autoTotal = total
+  w.store['autoChat:c:/other#w.md'] = other
   engine(on, w)
   await start($, w)
   await $.turn.complete(turn)
   expect(w.opened.length).toBe(1)
-  expect(w.store.autoTotal).toEqual({ day: DAY, used: 50 })
-
-  w.store[AUTO] = { on: true, max: 5, day: DAY, used: 0, lastAt: 0 }
-  w.now = NOW + 11 * 60_000
-  await $.turn.complete(turn)
-  expect(w.opened.length).toBe(1)
-  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
-  expect(w.toasts.filter(t => t.includes('all projects'))).toEqual([DAY_TOAST])
+  expect(w.store[AUTO]).toMatchObject({ on: true, day: DAY, used: 1 })
+  expect(w.store.autoTotal).toEqual(total)
+  expect(w.store['autoChat:c:/other#w.md']).toEqual(other)
+  expect(w.toasts.filter(t => t.includes('held'))).toEqual([])
 })
 
 test('under the threshold taskpass sends the first open step once a turn, framed as its own', async ($, on) => {
@@ -115,8 +114,8 @@ test('nothing is sent with Auto off, unbound, under Off, with no open step, afte
     ['all done', w => (w.file = ['- [x] 1. a', '- [x] 2. b'].join(nl)), turn],
     ['no boxes', w => (w.file = block('x', '-')), turn],
     ['fenced only', w => (w.file = ['```', '- [ ] 1. a', '```'].join(nl)), turn],
-    ['question', () => {}, { ...turn, answer: `done${nl}Question: I recommend: A — do you approve?` }],
-    ['prod question', () => {}, { ...turn, answer: `done${nl}Question: PROD: x → prod. I recommend: A — ship it to prod?` }],
+    ['question', () => {}, { ...turn, answer: goOn(`done${nl}Question: I recommend: A — do you approve?`) }],
+    ['prod question', () => {}, { ...turn, answer: goOn(`done${nl}Question: PROD: x → prod. I recommend: A — ship it to prod?`) }],
     ['aborted', () => {}, { ...turn, reason: 'aborted', isAborted: true }],
     ['subagent', () => {}, { ...turn, agentId: 'a1' }],
     ['prod step', w => (w.file = ['- [ ] 1. deploy taskpass to prod'].join(nl)), turn],
@@ -213,7 +212,7 @@ test('three turn ends in a row with the open count unchanged stop the run: Auto 
 test('the number on the Auto button is also the limit of continues with no person\'s prompt', async ($, on) => {
   const w = runWorld()
   engine(on, w)
-  for (const max of [5, 20, 50]) {
+  for (const max of [5, 20, 50, 100]) {
     Object.assign(w, runWorld())
     w.store[AUTO] = { on: true, max, day: '', used: 0, lastAt: 0 }
     w.store[RUN] = { sent: max - 1, same: 0, open: 5, why: null }
@@ -290,7 +289,7 @@ test('the T2 sequence: money question, the person defers, the chat marks the ste
   const w = runWorld({ file: ['# w', '', '- [x] 5. a', '- [ ] 6. Domain + site', ''].join(nl) })
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: `x${nl}Question: [money] I recommend: wait — will you buy it?` })
+  await $.turn.complete({ ...turn, answer: goOn(`x${nl}Question: [money] I recommend: wait — will you buy it?`) })
   await settle()
   await person($, 'I will wait')
   await settle()
@@ -316,7 +315,7 @@ test('a held step between open ones is skipped; the hover row counts it', async 
   await $.turn.complete(turn)
   await settle()
   expect(sent(w)).toEqual(['continue from .task/w.md: 3. c'])
-  expect(await heldHint($)).toContain('Step 2/3, 1 on hold. ')
+  expect(await heldHint($)).toContain('Step 2/3, 1 on hold · 1 of 5 steps sent with no prompt of yours. ')
   w.file = HELD
   // the first turn end asks for unwritten defects, the next one says what holds the plan
   await $.turn.complete(turn)
@@ -447,7 +446,7 @@ test('a session cron holds the continue as a running job does; the turn end afte
   const w = runWorld()
   engine(on, w)
   await start($, w)
-  const stopped = (crons: unknown[]) => $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: 'ok', background_tasks: [], session_crons: crons } as any)
+  const stopped = (crons: unknown[]) => $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: goOn('ok'), background_tasks: [], session_crons: crons } as any)
   await stopped([{ id: 'c1' }])
   await $.turn.complete(turn)
   await drain()
@@ -485,7 +484,7 @@ test("a question answer holds the run with one toast and names it in the hover r
   const w = runWorld()
   engine(on, w)
   await start($, w)
-  const q = { ...turn, answer: ASK('A') }
+  const q = { ...turn, answer: goOn(ASK('A')) }
   await $.turn.complete(q)
   await drain()
   await $.turn.complete(q)
@@ -506,13 +505,13 @@ test('past the threshold each hold is named once: an open question in the block,
   await $.turn.complete(turn)
   await drain()
   w.file = [block('x', '-'), PLAN].join(nl)
-  await $.turn.complete({ ...turn, answer: ASK('A') })
+  await $.turn.complete({ ...turn, answer: goOn(ASK('A')) })
   await drain()
   w.store[AUTO] = { on: true, max: 5, day: utcDay(w.now), used: 1, lastAt: w.now - 60_000 }
   await $.turn.complete(turn)
   await drain()
   w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
-  w.surfaces = ['terminal']
+  w.surfaces = ['desktop']
   await $.turn.complete(turn)
   await drain()
   expect(clears(w)).toBe(0)
@@ -521,7 +520,7 @@ test('past the threshold each hold is named once: an open question in the block,
     'taskpass: Auto held: the handoff block is old, or names an open question or no Next',
     'taskpass: Auto waiting for you: a question',
     'taskpass: Auto held: a renewal ran less than 10 min ago',
-    'taskpass: Auto held: a renewal needs VS Code',
+    'taskpass: Auto held: a renewal needs VS Code or a terminal',
   ])
 })
 test('each Auto turn end past the threshold lands in autoLog:<sid>: held block, question, cooldown, a running call, then the clear; the hover row names the last', async ($, on) => {
@@ -532,7 +531,7 @@ test('each Auto turn end past the threshold lands in autoLog:<sid>: held block, 
   await $.turn.complete(turn)
   await drain()
   w.file = [block('x', '-'), PLAN].join(nl)
-  await $.turn.complete({ ...turn, answer: ASK('A') })
+  await $.turn.complete({ ...turn, answer: goOn(ASK('A')) })
   await drain()
   w.store[AUTO] = { on: true, max: 5, day: utcDay(w.now), used: 1, lastAt: w.now - 60_000 }
   await $.turn.complete(turn)
@@ -643,7 +642,7 @@ test('past the threshold a press of Auto after an answer with no handoff line ha
   w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: SAVED })
+  await $.turn.complete({ ...turn, answer: goOn(SAVED) })
   await drain()
   expect(clears(w)).toBe(0)
   await press($, 'oto')
@@ -721,14 +720,14 @@ test('under the threshold an answer with no handoff line gets its ➡️ Next, n
   const w = runWorld()
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: SAVED })
+  await $.turn.complete({ ...turn, answer: goOn(SAVED) })
   await settle()
   expect(sent(w)).toEqual([S41])
 })
 
 // a question the model tagged reversible is accepted under the plan's opt-in; a protected or untagged one waits
 const REV = (q = 'A') => `Question: [reversible] I recommend: ${q} — do you approve?`
-const answered = (...asks: string[]) => ({ ...turn, answer: ['Finding.', '', ...asks].join(nl) })
+const answered = (...asks: string[]) => ({ ...turn, answer: goOn(['Finding.', '', ...asks].join(nl)) })
 const ACCEPTED = 'taskpass (Auto, not the person): take your recommendation on each question above, write each into .task/w.md as a decision, then go on with the plan.'
 const acceptOn = (w: World) => (w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0, accept: true })
 
@@ -797,7 +796,7 @@ test('past the threshold an accepted question renews: the seed carries the step,
   await $.turn.complete(answered(REV('A')))
   await drain()
   expect(clears(w)).toBe(1)
-  const text = [SEED, LAST_SEED, answered(REV('A')).answer, 'The previous chat stopped on the questions above. Auto accepted the recommendation of each (taskpass, not the person): record each in the plan as a decision, then go on.'].join(nl)
+  const text = [SEED, LAST_SEED, answered(REV('A')).answer.replace(/\n<!-- Auto: go -->$/, ''), 'The previous chat stopped on the questions above. Auto accepted the recommendation of each (taskpass, not the person): record each in the plan as a decision, then go on.'].join(nl)
   expect((slot(w, 'handover') as { text: string }).text).toBe(text)
   await cleared($, w)
   expect(w.submitted).toEqual([text])
@@ -855,7 +854,7 @@ test('the system prompt asks for a tag on each question; a person prompt in a ch
   const text: string = r.sections[1].text
   for (const tag of ['[reversible]', '[prod]', '[outward]', '[money]', '[secret]', '[delete]', '[person]']) expect(text).toContain(tag)
   // a sign-off is the person's own, also when the model tags it [reversible] beside a [person] one
-  expect(text).toContain("A question that asks for the person's own sign-off")
+  expect(text).toContain("A sign-off by the person (a goal, a manual test, a box that wants their words) is")
   const p: any = await typedPrompt($, 'fix it')
   expect(p.additionalContext[0]).toContain('Auto is on for this plan')
   w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
@@ -887,6 +886,38 @@ test("the end of a turn taskpass's own continue started plays no sound; the next
   expect(await up.find({ type: 'Button', key: 'ring' } as any)).toBeDefined()
   await up.unmount()
   expect(w.sounds![0]).toContain('soft-glass.wav')
+})
+
+// each case: a step taskpass sent, whose answer ends on that question
+test('a turn taskpass sent that ends on a question for the person rings and plays at once; one Accept takes by itself stays silent', async ($, on) => {
+  const cases: [string, boolean, string, boolean][] = [
+    ['person', false, 'Question: [person] I recommend: look — do you approve?', true],
+    ['prod', false, 'Question: [prod] I recommend: ship it to prod — do you approve?', true],
+    ['untagged, Accept ticked', true, 'Question: I recommend: A — do you approve?', true],
+    ['reversible, Accept off', false, REV(), true],
+    ['reversible, Accept ticked', true, REV(), false],
+  ]
+  const w = runWorld()
+  engine(on, w)
+  for (const [i, [name, accept, question, rings]] of cases.entries()) {
+    Object.assign(w, runWorld())
+    // a new world starts its clock anew, and two sounds need 1.5 s between them
+    w.now += i * 60_000
+    w.sounds = []
+    if (accept) acceptOn(w)
+    w.store.sound = { on: true, tone: 'glass' }
+    await start($, w)
+    await $.turn.complete(turn)
+    await settle()
+    expect([name, sent(w).length]).toEqual([name, 1])
+    w.now += 5_000
+    await stopWith($, ['Finding.', '', question].join(nl))
+    await settle()
+    expect([name, w.sounds.length]).toEqual([name, rings ? 1 : 0])
+    const row = await mount($, 'vscode')
+    expect([name, (await row.find({ type: 'Button', key: 'ring' } as any)) !== undefined]).toEqual([name, rings])
+    await row.unmount()
+  }
 })
 
 // box order = run order: an Order line that disagrees with the open boxes holds Auto
@@ -952,7 +983,7 @@ test("Auto sends the Next of this answer's handoff line for the bound file, not 
   const w = runWorld()
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: said('w.md', 'X-S14 root cause: read xs14-it.log') })
+  await $.turn.complete({ ...turn, answer: goOn(said('w.md', 'X-S14 root cause: read xs14-it.log')) })
   await settle()
   expect(sent(w)).toEqual(['continue from .task/w.md: X-S14 root cause: read xs14-it.log'])
 })
@@ -968,7 +999,7 @@ test('without a usable Next of this answer the first open box goes: another file
   for (const [name, answer] of cases) {
     Object.assign(w, runWorld())
     await start($, w)
-    await $.turn.complete({ ...turn, answer })
+    await $.turn.complete({ ...turn, answer: goOn(answer) })
     await settle()
     expect([name, sent(w)]).toEqual([name, ['continue from .task/w.md: 2. b wrapped']])
   }
@@ -978,12 +1009,12 @@ test('holds and prod still win over the Next of the answer: every box held sends
   const w = runWorld({ file: HELD })
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: said('w.md', 'start the site') })
+  await $.turn.complete({ ...turn, answer: goOn(said('w.md', 'start the site')) })
   await settle()
   expect(sent(w)).toEqual([])
   Object.assign(w, runWorld())
   await start($, w)
-  await $.turn.complete({ ...turn, answer: said('w.md', 'deploy taskpass to prod') })
+  await $.turn.complete({ ...turn, answer: goOn(said('w.md', 'deploy taskpass to prod')) })
   await settle()
   expect(sent(w)).toEqual([])
 })
@@ -1001,7 +1032,7 @@ const prodNamed = (w: World): World => {
 const stepSent = async ($: any, w: World, file: string, next: string) => {
   Object.assign(w, file === PROD_FILE ? prodNamed(runWorld()) : runWorld())
   await start($, w)
-  await $.turn.complete({ ...turn, answer: said(file, next) })
+  await $.turn.complete({ ...turn, answer: goOn(said(file, next)) })
   await settle()
   return sent(w)
 }
@@ -1033,7 +1064,7 @@ test('prod only in the name of a folder or a role: the same step goes in the wor
   const go = async (next: string, box = '14a. Note the state of the server in the list (reading only)') => {
     Object.assign(w, runWorld({ file: ['# w', '', '- [x] 1. a', `- [ ] ${box}`, '- [ ] 15. c', ''].join(nl) }))
     await start($, w)
-    await $.turn.complete({ ...turn, answer: said('w.md', next) })
+    await $.turn.complete({ ...turn, answer: goOn(said('w.md', next)) })
     await settle()
     return sent(w)
   }
@@ -1137,12 +1168,17 @@ test('a prod document waits whatever words carry it out, and with no word at all
   ]
   expect(go.filter(x => namesProd(x, 'w.md'))).toEqual([])
 })
+test('the end of a longer name with a middle dot is not the plan’s own name', () => {
+  expect(namesProd('run s36·prod-cut.md', 's36·prod-cut.md')).toBe(false)
+  expect(namesProd('run s36·prod-cut.md', 'prod-cut.md')).toBe(true)
+  expect(namesProd('run prod-cut.md·old', 'prod-cut.md')).toBe(true)
+})
 
 test('the Next of the answer is one line of at most 300 characters, control characters out', async ($, on) => {
   const w = runWorld()
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: said('w.md', `a\u0007b ${'x'.repeat(400)}`) })
+  await $.turn.complete({ ...turn, answer: goOn(said('w.md', `a\u0007b ${'x'.repeat(400)}`)) })
   await settle()
   const [one] = sent(w)
   const step = (one ?? '').slice('continue from .task/w.md: '.length)
@@ -1158,7 +1194,7 @@ test("past the threshold the seed is the answer's Next, then the answer as shown
   engine(on, w)
   await start($, w)
   const answer = ['Step 2 done, 12/12 pass.', '', '➡️ Next: commit the spec', '<!-- handoff .task/w.md Where: a Next: commit the spec, then step 3 Pitfall: - Open question: - -->'].join(nl)
-  await $.turn.complete({ ...turn, answer })
+  await $.turn.complete({ ...turn, answer: goOn(answer) })
   await drain()
   expect(clears(w)).toBe(1)
   const text = ['continue from .task/w.md: commit the spec, then step 3', LAST, 'Step 2 done, 12/12 pass.', '', '➡️ Next: commit the spec'].join(nl)
@@ -1174,7 +1210,7 @@ test('past the threshold an accepted question carries the answer once, the accep
   engine(on, w)
   await start($, w)
   const answer = ['Finding.', '', REV('A'), '<!-- handoff .task/w.md Where: a Next: commit the spec after A or B Pitfall: - Open question: A or B -->'].join(nl)
-  await $.turn.complete({ ...turn, answer })
+  await $.turn.complete({ ...turn, answer: goOn(answer) })
   await drain()
   expect(clears(w)).toBe(1)
   const accept = 'The previous chat stopped on the questions above. Auto accepted the recommendation of each (taskpass, not the person): record each in the plan as a decision, then go on.'
@@ -1188,7 +1224,7 @@ test('past the threshold inside the cooldown the renewal is tried once when the 
   w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: w.now - 9 * 60_000 }
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: closing })
+  await $.turn.complete({ ...turn, answer: goOn(closing) })
   await drain()
   expect(clears(w)).toBe(0)
   expect(w.afters?.length).toBe(1)
@@ -1207,7 +1243,7 @@ test('a retry held again arms no second one; a person prompt or the next turn en
   w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: w.now - 9 * 60_000 }
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: closing })
+  await $.turn.complete({ ...turn, answer: goOn(closing) })
   await drain()
   // another chat of the file renewed meanwhile: the retry meets the cooldown again and stops there
   w.now += 61_000
@@ -1218,7 +1254,7 @@ test('a retry held again arms no second one; a person prompt or the next turn en
   expect(w.afters?.length).toBe(1)
   // a person prompt cancels the pending one
   w.store[AUTO] = { ...(w.store[AUTO] as object), lastAt: w.now - 9 * 60_000 }
-  await $.turn.complete({ ...turn, answer: closing })
+  await $.turn.complete({ ...turn, answer: goOn(closing) })
   await drain()
   expect(w.afters?.length).toBe(2)
   await $.prompt.submit({ text: 'stop, look at this', origin: { kind: 'composer' } } as any)
@@ -1229,13 +1265,13 @@ test('a retry held again arms no second one; a person prompt or the next turn en
   expect(clears(w)).toBe(0)
 })
 
-// the limit over all projects: the chat waits for the new UTC day and renews then, with the same answer
+// the plan's own limit: the chat waits for the new UTC day and renews then, with the same answer
 const HOUR = 3_600_000
 const limited = () => {
   const w = planWorld()
   w.now = Date.parse(`${utcDay(w.now)}T22:50:00Z`)
   w.file = w.file.replace(/^## HANDOFF \S+/m, `## HANDOFF ${utcDay(w.now)}T22:50Z`)
-  w.store.autoTotal = { day: utcDay(w.now), used: 50 }
+  w.store[AUTO] = { on: true, max: 5, day: utcDay(w.now), used: 5, lastAt: 0 }
   return w
 }
 // the newest timer comes due
@@ -1245,11 +1281,11 @@ const due = async (w: World) => {
   t.fire()
   await drain()
 }
-test('at the limit over all projects Auto waits for the new UTC day, says so once and then renews by itself', async ($, on) => {
+test('at the limit of its plan Auto waits for the new UTC day, says so once and then renews by itself', async ($, on) => {
   const w = limited()
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: closing })
+  await $.turn.complete({ ...turn, answer: goOn(closing) })
   await drain()
   expect([clears(w), logOf(w), w.toasts]).toEqual([0, [['none', 'daylimit']], [DAY_TOAST]])
   expect(await autoHint($)).toContain('goes on by itself when the UTC day changes')
@@ -1265,14 +1301,28 @@ test('at the limit over all projects Auto waits for the new UTC day, says so onc
   expect(clears(w)).toBe(1)
   expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: commit step 2', LAST, 'Step 2 done.'].join(nl))
   expect([logOf(w), w.toasts]).toEqual([[['none', 'daylimit'], ['clear', '-']], [DAY_TOAST]])
-  expect(w.store.autoTotal).toEqual({ day: utcDay(w.now), used: 1 })
+  expect(w.store[AUTO]).toMatchObject({ on: true, day: utcDay(w.now), used: 1 })
+})
+
+test('a wait that ends under a threshold raised meanwhile sends the next step: the chat does not stand still', async ($, on) => {
+  const w = limited()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: goOn(closing) })
+  await drain()
+  expect([clears(w), sent(w)]).toEqual([0, []])
+  w.msg = 40_000
+  for (let i = 0; i < 6 && sent(w).length === 0; i++) await due(w)
+  await settle()
+  expect([clears(w), sent(w)]).toEqual([0, ['continue from .task/w.md: commit step 2']])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
 })
 
 test('a commit another chat makes during that wait does not leave the renewal held on an old block', async ($, on) => {
   const w = limited()
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: closing })
+  await $.turn.complete({ ...turn, answer: goOn(closing) })
   await drain()
   w.headAt = w.now + 0.5 * HOUR
   for (let i = 0; i < 6 && clears(w) === 0; i++) await due(w)
@@ -1285,7 +1335,7 @@ test('a prompt of the person, or Auto turned off, ends the wait for the new day;
   await start($, w)
   const wait = async () => {
     Object.assign(w, limited(), { afters: [] })
-    await $.turn.complete({ ...turn, answer: closing })
+    await $.turn.complete({ ...turn, answer: goOn(closing) })
     await drain()
     expect(w.afters!.length).toBe(1)
   }
@@ -1303,7 +1353,7 @@ test('a prompt of the person, or Auto turned off, ends the wait for the new day;
   expect([clears(w), (w.store[AUTO] as { on: boolean }).on]).toEqual([0, false])
   await wait()
   w.now += 2 * HOUR
-  w.store.autoTotal = { day: utcDay(w.now), used: 50 }
+  w.store[AUTO] = { on: true, max: 5, day: utcDay(w.now), used: 5, lastAt: 0 }
   w.afters![0]!.fire()
   await drain()
   expect([clears(w), w.afters!.length, (w.store[AUTO] as { on: boolean }).on]).toEqual([0, 2, true])
@@ -1327,4 +1377,281 @@ test('a renewal held by running work logs what ran: subagents, the waiting ones 
   await $.turn.complete(turn)
   expect(w.opened).toEqual([])
   expect(lastLog(w)).toEqual({ at: NOW, route: 'none', error: 'running', busy: { agents: 2, waiting: 1, calls: 0 }, msg: w.msg, threshold: 150_000 })
+})
+
+// a terminal has no tab to open: there a renewal is a clear, whatever New tab / Clear says, and what forbids the clear holds it
+test('past the threshold in a terminal Auto clears the chat, also with New tab picked, and opens no tab', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  w.store[PROJECT] = { mode: 'over', threshold: 50_000, renew: 'tab', at: 1 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(1)
+  expect(w.opened).toEqual([])
+  expect(slot(w, 'handover')).toMatchObject({ via: 'clear', file: 'w.md' })
+})
+
+test('a draft in the box of a terminal holds the clear with its reason, opens no tab and leaves Auto on', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'], box: 'half a thought' })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect([clears(w), w.opened]).toEqual([0, []])
+  expect(w.toasts).toEqual(['taskpass: Auto held: this chat cannot clear itself now: the prompt box holds a draft, a /loop is set, or a command left a process running'])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(lastLog(w)).toMatchObject({ hold: 'noclear', noClear: { why: 'draft' } })
+})
+
+// the night of 2026-12-23: a nohup job that ended by itself after 240 s held a terminal chat for 8 h
+test('in a terminal a detached mark holds the clear until it is 30 minutes old, then the chat clears by itself and the seed names the command', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  w.store['detached:s1'] = { at: w.now - 14 * 60_000 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect([clears(w), w.opened]).toEqual([0, []])
+  expect(lastLog(w)).toMatchObject({ hold: 'noclear', noClear: { why: 'detached' } })
+  // a list that cannot be read counts as alive at each look, until the mark is old enough: no turn end has to come
+  const from = w.now
+  expect(w.afters!.at(-1)!.ms).toBe(5 * 60_000 + 1_000)
+  for (let i = 0; i < 10 && clears(w) === 0; i++) await due(w)
+  expect([clears(w), w.opened]).toEqual([1, []])
+  expect(w.now - from).toBeGreaterThanOrEqual(16 * 60_000)
+  expect(w.now - from).toBeLessThan(17 * 60_000)
+  expect((slot(w, 'handover') as { text: string }).text).toContain('may have left a process running')
+})
+
+// 2026-12-24, 8 of 16 clears held for 30 minutes waited for a one-shot server that had ended long before
+const left = async ($: any, on: any, w: World, tool: object = { tool: 'Bash', command: '(node once.mjs &) ; sleep 4' }) => {
+  // the command runs 10 s
+  w.tool = () => {
+    w.now += 10_000
+    return { result: {} }
+  }
+  engine(on, w)
+  await start($, w)
+  const from = w.now
+  await $.tool.call(tool as any)
+  await drain()
+  w.now += 60_000
+  return from
+}
+test('a command whose processes have all ended does not hold a terminal chat, and the seed still names it', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  w.procs = [w.now - 60_000]
+  const from = await left($, on, w)
+  // one before the command and one after it are not its own
+  w.procs.push(from + 30_000)
+  await $.turn.complete(turn)
+  await drain()
+  expect([clears(w), w.lists]).toEqual([1, 1])
+  expect((slot(w, 'handover') as { text: string }).text).toContain('may have left a process running')
+})
+for (const platform of ['windows', 'linux'])
+  test(`a process of the command that lives holds the clear, and a look each 5 minutes lets it go once it ended (${platform})`, async ($, on) => {
+    const w = planWorld({ surfaces: ['terminal'], platform })
+    const from = await left($, on, w)
+    w.procs = [from + 3_000]
+    await $.turn.complete(turn)
+    await drain()
+    expect([clears(w), lastLog(w)]).toMatchObject([0, { hold: 'noclear', noClear: { why: 'detached' } }])
+    expect(w.afters!.at(-1)!.ms).toBe(5 * 60_000 + 1_000)
+    await due(w)
+    expect(clears(w)).toBe(0)
+    w.procs = []
+    await due(w)
+    // the look that finds none is followed by one more right before the clear
+    expect([clears(w), w.lists]).toEqual([1, 4])
+  })
+test('a process another program started beside the command does not hold the clear', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  const from = await left($, on, w)
+  w.procs = w.theirs = [from + 3_000]
+  await $.turn.complete(turn)
+  await drain()
+  expect([clears(w), w.lists]).toEqual([1, 1])
+})
+test('a process that never ends holds the clear 30 minutes and no longer', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  const from = await left($, on, w)
+  w.procs = [from + 3_000]
+  await $.turn.complete(turn)
+  await drain()
+  for (let i = 0; i < 10 && clears(w) === 0; i++) await due(w)
+  expect(clears(w)).toBe(1)
+  expect(w.now - from).toBeGreaterThanOrEqual(30 * 60_000)
+  expect(w.now - from).toBeLessThan(31 * 60_000)
+  expect(w.lists).toBeLessThanOrEqual(7)
+})
+test('an older command that still runs holds the clear beside a newer one that ended', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  const from = await left($, on, w)
+  await $.tool.call({ tool: 'Bash', command: 'nohup node b.mjs &' } as any)
+  await drain()
+  w.now += 60_000
+  w.procs = [from + 1_000]
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(0)
+})
+test('a list that cannot be read holds the clear; a command with no known end is looked at from its start until now', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  await left($, on, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(0)
+  const v = planWorld({ surfaces: ['terminal'] })
+  Object.assign(w, v, { procs: [v.now - 30_000] })
+  w.store['detached:s1'] = { at: w.now - 60_000, runs: [[w.now - 60_000, null]] }
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect([clears(w), w.lists]).toEqual([0, 1])
+  w.procs = []
+  await due(w)
+  expect(clears(w)).toBe(1)
+})
+test('commands that leave processes side by side are all kept, each with its end', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  engine(on, w)
+  await start($, w)
+  await Promise.all([1, 2, 3].map(n => $.tool.call({ tool: 'Bash', command: `nohup node ${n}.mjs &` } as any)))
+  await drain()
+  const mark = w.store['detached:s1'] as { runs: [number, number | null][] }
+  expect(mark.runs.map(x => x[1] !== null)).toEqual([true, true, true])
+})
+
+// a reload that brings new code starts the module over, and its timer is gone (the rest of it in reload.test.tsx)
+test('a reload sets the wait for a detached command again, 30 minutes in all', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  const from = w.now - 14 * 60_000
+  w.store['detached:s1'] = { at: from }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.toasts.some(t => t.includes('type /clear and go on from the plan'))).toBe(true)
+  w.now += 6 * 60_000
+  await start($, w)
+  await drain()
+  await due(w)
+  expect(clears(w)).toBe(0)
+  for (let k = 0; k < 10 && clears(w) === 0; k++) await due(w)
+  expect(clears(w)).toBe(1)
+  expect(w.now - from).toBeGreaterThanOrEqual(30 * 60_000)
+  expect(w.now - from).toBeLessThan(31 * 60_000)
+})
+
+test('a detached mark of 30 minutes or more does not hold a terminal chat', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  w.store['detached:s1'] = { at: w.now - 30 * 60_000 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(1)
+  expect((slot(w, 'handover') as { text: string }).text).toContain('run 30m ago, may have left a process running')
+})
+
+test('past an old detached mark a draft in the box of a terminal still holds the clear', async ($, on) => {
+  const v = planWorld({ surfaces: ['terminal'], box: 'half a thought' })
+  v.store['detached:s1'] = { at: v.now - 45 * 60_000 }
+  engine(on, v)
+  await start($, v)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(v)).toBe(0)
+  expect(lastLog(v)).toMatchObject({ hold: 'noclear', noClear: { why: 'draft' } })
+})
+
+test('a detached mark with no time holds a terminal chat as before and sets no timer of its own', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'] })
+  w.store['detached:s1'] = true
+  engine(on, w)
+  await start($, w)
+  const timers = (w.afters ?? []).length
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(0)
+  expect(lastLog(w)).toMatchObject({ hold: 'noclear', noClear: { why: 'detached' } })
+  expect((w.afters ?? []).filter(t => t.ms > 60_000).length).toBe((w.afters ?? []).slice(0, timers).filter(t => t.ms > 60_000).length)
+})
+
+// the night of 2026-12-23: background work of a subagent that never reported held a chat for 8 h and nothing said so
+const STILL = 'taskpass: Auto has waited 30m for work of this chat that still runs (1 running). It clears nothing by itself: stop that work or clear the chat yourself'
+const heldRunning = async ($: any, on: any) => {
+  const w = autoWorld()
+  w.store.sound = { on: true, tone: 'glass' }
+  engine(on, w)
+  w.tool = () => ({ result: { backgroundTaskId: 'b1' } })
+  await start($, w)
+  await $.tool.call({ tool: 'Bash', command: 'node sweep.mjs', run_in_background: true } as any)
+  await settle()
+  await $.turn.complete(turn)
+  await drain()
+  return w
+}
+test('a running hold that lasts 30 minutes with no turn end tells the person once, by a toast and the sound, and clears nothing', async ($, on) => {
+  const w = await heldRunning($, on)
+  expect([clears(w), w.opened, w.toasts]).toEqual([0, [], []])
+  expect(w.afters!.at(-1)!.ms).toBe(30 * 60_000 + 1_000)
+  const rang = (w.sounds ?? []).length
+  const timers = w.afters!.length
+  await due(w)
+  expect([clears(w), w.opened, w.toasts]).toEqual([0, [], [STILL]])
+  expect((w.sounds ?? []).length).toBe(rang + 1)
+  // told once: the look sets no second timer
+  expect(w.afters!.length).toBe(timers)
+})
+
+test('work that ends inside the 30 minutes with no turn end: the look renews the chat and does not tell of a wait', async ($, on) => {
+  const w = await heldRunning($, on)
+  await notify($, 'b1')
+  await drain()
+  await due(w)
+  // this world's file has no steps, so its renewal is a new tab
+  expect([clears(w), w.opened.length]).toEqual([0, 1])
+  expect(lastLog(w)).toMatchObject({ route: 'tab' })
+  expect(w.toasts).not.toContain(STILL)
+})
+
+// the night of 2026-12-23: Claude Code compacted one chat 20 times at 367k and each turn end came back under the threshold, so
+// Auto sent the next step 18 times and renewed never
+test('the first turn end after an automatic compaction renews the chat though it is under the threshold', async ($, on) => {
+  const w = planWorld({ msg: 40_000 })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect([clears(w), w.submitted.length]).toEqual([0, 1])
+  await $.classic.PostCompact({ trigger: 'auto', compact_summary: 's' } as any)
+  await $.turn.complete(turn)
+  await drain()
+  expect([clears(w), w.submitted.length]).toEqual([1, 1])
+  expect(lastLog(w)).toMatchObject({ route: 'clear', compacted: true, msg: 40_000, threshold: 50_000 })
+})
+
+test('a compaction the person asked for, or one of a subagent, renews nothing under the threshold', async ($, on) => {
+  const w = planWorld({ msg: 40_000 })
+  engine(on, w)
+  await start($, w)
+  await $.classic.PostCompact({ trigger: 'manual', compact_summary: 's' } as any)
+  await $.classic.PostCompact({ trigger: 'auto', compact_summary: 's', agent_id: 'a1' } as any)
+  await $.turn.complete(turn)
+  await drain()
+  expect([clears(w), w.submitted.length]).toEqual([0, 1])
+})
+
+test('after a compaction what holds a renewal still holds it: an open question waits for the person', async ($, on) => {
+  const w = planWorld({ msg: 40_000 })
+  engine(on, w)
+  await start($, w)
+  await $.classic.PostCompact({ trigger: 'auto', compact_summary: 's' } as any)
+  await $.turn.complete({ ...turn, answer: goOn(['done', '❓ [person] which way? Suggestion: a, because b'].join(nl)) })
+  await drain()
+  expect(clears(w)).toBe(0)
+  expect(lastLog(w)).toMatchObject({ route: 'none', hold: 'person', compacted: true })
 })

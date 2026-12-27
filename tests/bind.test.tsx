@@ -1,10 +1,10 @@
 // Which file a chat is bound to, and what may bind it.
 import { expect, test } from 'claude-code/testing'
 import { focusText } from '../src/auto.ts'
-import { namedFile } from '../src/bind.ts'
+import { foldersNamed, namedFile } from '../src/bind.ts'
 import { codeAt } from '../src/title.ts'
 import type { World } from './world.ts'
-import { AUTO, block, bond, bondOf, COUNT, DAY, drain, engine, FIRST, label, LEASE, LINE, lineFor, mount, NAMED, newer, nl, NOW, OK, older, PLAN, plan, PROJECT, prompt, renames, saves, settle, shown, slot, start, stopWith, turn, typedPrompt, unbound, world, write, WRITER } from './world.ts'
+import { aSaid, AUTO, block, bond, bondOf, COUNT, DAY, drain, engine, FIRST, jl, label, LEASE, LINE, lineFor, mount, NAMED, newer, nl, NOW, OK, older, PLAN, plan, press, PROJECT, prompt, renames, saves, settle, shown, slot, start, stopWith, turn, typedPrompt, unbound, world, write, WRITER, goOn } from './world.ts'
 
 const PANE = { plugin: 'taskpass', surface: 'vscode', component: 'Pane', requestId: 'tasks', props: { title: 'Tasks', isFocused: false, bodyColumns: 40, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} } } as any
 const fileLine = async ($: any) => {
@@ -147,14 +147,14 @@ test('the stored bonds stay under their ceiling, the oldest go first', async ($,
   expect(w.store['bond:old101']).toEqual({ file: 'a.md', at: 101 })
 })
 
-test('the chat a hand-over opens is bound to its file before the first turn', async ($, on) => {
+test('an unaddressed record cannot bind a chat on startup', async ($, on) => {
   const w = world({ startedAt: NOW + 1_000, now: NOW + 5_000, files: { 'a.md': older, 'b.md': newer } })
   w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
   w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue from .task/a.md', goal: null, file: 'a.md' }
   engine(on, w)
   await start($, w)
-  expect(w.submitted).toEqual(['continue from .task/a.md'])
-  expect(await fileLine($)).toBe('a.md')
+  expect(w.submitted).toEqual([])
+  expect(w.store['bond:s1']).toBeUndefined()
 })
 
 test('an unbound chat takes the .task file its own Write or Edit names; a subagent, an archive, a missing file and another folder bind nothing', async ($, on) => {
@@ -295,7 +295,9 @@ test('the focus line names the file a first prompt binds, a file with no open st
   engine(on, w)
   await start($, w)
   const first: any = await typedPrompt($, 'continue from .task/w.md')
-  expect(first.additionalContext[0].length).toBe(300)
+  // with Auto on the rule of the word stands on top of the bound
+  expect(first.additionalContext[0].indexOf(' End the answer on `<!-- Auto: go -->`')).toBe(300)
+  expect(first.additionalContext[0].length).toBeLessThanOrEqual(560)
   expect(first.additionalContext[0]).toContain('first open step: 2. yyy')
   expect(first.additionalContext[0]).toContain('…. Before work outside it')
   w.store['bond:s1'] = { file: 'notes.md', at: 0 }
@@ -472,8 +474,306 @@ test('a plan another chat drives, an archive and a path outside .task are not ta
   expect(bond(w)).toBeNull()
 })
 
+// a chat started in one folder that works on a plan of another project (live, 2026-12-23): the start folder has a .task of its own,
+// so nothing there named the plan and Auto could not be turned on
+const FAR = 'C:/other/.task/far.md'
+const FAR_PLAN = ['# far', '', '- [x] 1. a', '- [ ] 2. b', '- [ ] 3. c', ''].join(nl)
+const FAR_AUTO = 'autoChat:c:/other#far.md'
+const far = (over: Partial<World> = {}) => {
+  const w = unbound({ msg: 40_000, files: PLANS(), taskDirs: ['C:/repo/.task', 'C:/other/.task', 'C:/third/.task'], others: { [FAR]: '# far', 'C:/third/.task/more.md': '# more' }, transcript: jl(aSaid('a', { type: 'text', text: 'Done.' })), ...over })
+  delete w.store[AUTO]
+  return w
+}
+const wrote = (w: World) => () => (w.others![FAR] = FAR_PLAN)
+const isOn = (w: World, key: string) => (w.store[key] as { on?: boolean } | undefined)?.on === true
+
+// the whole plan is there: the prompt only names it
+const FAR_BOND = { file: 'far.md', at: NOW, dir: 'C:/other/.task', home: 'C:/repo', other: true }
+test('a prompt that names one plan by its full path binds the chat to that folder, and Auto on sends its first step', async ($, on) => {
+  const w = far()
+  wrote(w)()
+  w.store[FAR_AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  const r: any = await typedPrompt($, 'continue from C:/other/.task/far.md')
+  await drain()
+  expect(w.store['bond:s1']).toEqual(FAR_BOND)
+  // the prompt's own note and title are already that plan's
+  expect((r.additionalContext ?? []).join(' ')).toContain('.task/far.md (in C:/other), first open step: 2. b')
+  expect(r.sessionTitle).toContain('far-1')
+  await stopWith($, 'ok')
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.submitted.at(-1)).toBe('continue from .task/far.md (in C:/other): 2. b')
+})
+
+test('each form of a full path names the plan; the same name in the start folder does not take its place', async ($, on) => {
+  const w = far()
+  wrote(w)()
+  w.files!['far.md'] = '# mine'
+  engine(on, w)
+  await start($, w)
+  for (const said of [
+    'C:\\other\\.task\\far.md',
+    'file:///C:/other/.task/far.md',
+    '@C:/other/.task/far.md',
+    '"C:/other/.task/far.md"',
+    '(C:/other/.task/far.md).',
+    '/c/other/.task/far.md',
+    'C:/repo/../other/.task/far.md',
+    '.task/far.md, that is C:/other/.task/far.md',
+    // taskpass's own words for a plan of another project
+    '.task/far.md (in C:/other)',
+    '.task/far.md (in C:/other): 2. b',
+    '.task\\far.md (in C:\\other\\)',
+    'C:/other/.task/far.md, or .task/far.md (in C:/other)',
+  ]) {
+    delete w.store['bond:s1']
+    await typedPrompt($, `continue from ${said}`)
+    await drain()
+    expect([said, w.store['bond:s1']]).toEqual([said, FAR_BOND])
+  }
+  // the chat's own folder by its full path is no other project's
+  delete w.store['bond:s1']
+  await typedPrompt($, 'continue from C:/repo/.task/far.md')
+  await drain()
+  expect(w.store['bond:s1']).toEqual({ file: 'far.md', at: NOW, dir: 'C:/repo/.task', home: 'C:/repo' })
+  // words in brackets that are no full path name no folder
+  delete w.store['bond:s1']
+  await typedPrompt($, 'continue from .task/far.md (in the evening)')
+  await drain()
+  expect(w.store['bond:s1']).toEqual({ file: 'far.md', at: NOW, dir: 'C:/repo/.task', home: 'C:/repo' })
+})
+
+test("the folder in taskpass's own words may hold spaces and brackets, and belongs to the plan it stands after", () => {
+  expect(foldersNamed('continue from .task/far.md (in C:/My Files (x86)/app): 2. b (now)', 'far.md', true)).toEqual(['C:/My Files (x86)/app/.task'])
+  expect(foldersNamed('continue from .task/far.md (in /home/me/app)', 'far.md', false)).toEqual(['/home/me/app/.task'])
+  expect(foldersNamed('.task/more.md (in C:/third)', 'far.md', true)).toEqual([])
+})
+
+test('a full path to another machine, a linked folder, a missing plan or two folders binds nothing', async ($, on) => {
+  const w = far({ links: /third/ })
+  wrote(w)()
+  // the same names in the start folder must not be taken for them
+  w.files!['far.md'] = '# mine'
+  w.files!['more.md'] = '# mine'
+  w.others!['//server/share/.task/far.md'] = FAR_PLAN
+  engine(on, w)
+  await start($, w)
+  for (const said of [
+    '//server/share/.task/far.md',
+    '\\\\server\\share\\.task\\far.md',
+    'file://server/share/.task/far.md',
+    'C:/third/.task/more.md',
+    'C:/other/.task/more.md',
+    'C:/nowhere/.task/far.md',
+    'C:/other/.task/far.md or C:/repo/.task/far.md',
+    '.task/far.md (in //server/share)',
+    '.task/far.md (in \\\\server\\share)',
+    '.task/far.md (in file://server/share)',
+    '.task/more.md (in C:/third)',
+    '.task/far.md (in C:/nowhere)',
+    '.task/far.md (in C:/other) or C:/repo/.task/far.md',
+  ]) {
+    await typedPrompt($, `continue from ${said}`)
+    await drain()
+    expect([said, bond(w)]).toEqual([said, null])
+  }
+})
+
+test('a press of Auto binds the plan the chat wrote in another project, and Auto works it there; the write alone binds nothing', async ($, on) => {
+  const w = far()
+  engine(on, w)
+  await start($, w)
+  await shell($, w, 'python fix.py C:/other/.task/far.md', wrote(w))
+  expect(bond(w)).toBeNull()
+  await press($, 'oto')
+  expect(w.store['bond:s1']).toEqual({ file: 'far.md', at: NOW, dir: 'C:/other/.task', home: 'C:/repo', other: true })
+  expect(isOn(w, FAR_AUTO)).toBe(true)
+  // a plan of the same name in the start folder keeps its own switch
+  expect(isOn(w, 'autoChat:c:/repo#far.md')).toBe(false)
+  expect(w.store['lease:c:/other#far.md']).toBeDefined()
+  expect(await label($, 'tasks')).toBe('Tasks 1/3')
+  // the plan check names the folder, since .task/far.md alone is a file of the start folder
+  expect(w.submitted.length).toBe(1)
+  expect(w.submitted[0]).toContain('compare .task/far.md (in C:/other) with this chat')
+  await stopWith($, 'ok')
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.submitted.at(-1)).toBe('continue from .task/far.md (in C:/other): 2. b')
+})
+
+test('the plan is found in each form a command names it in, and in an Edit or a Write', async ($, on) => {
+  const w = far({ transcriptPath: 'C:/Users/a/.claude/projects/p/s1.jsonl' })
+  engine(on, w)
+  await start($, w)
+  const forms = [
+    'R=C:/other; F=.task/far.md; python fix.py "$R/$F"',
+    'R=C:/other; F=$R/.task/far.md; python fix.py $F',
+    'git -C C:/other diff -- .task/far.md && python fix.py',
+    "python - <<'E'\nopen(r'C:\\other\\.task\\far.md','a')\nE",
+    'echo x >> /c/other/.task/far.md',
+    'echo x >> ../other/.task/far.md',
+    'echo x >> ~/../../other/.task/far.md',
+    'cp "C:/my plans/far.md" "C:/other/.task/far.md"',
+    "printf 'Where: a\\nNext: b' | node 'C:/p/scripts/handoff-write.mjs' C:/other/.task/far.md --supersede",
+  ]
+  for (const form of forms) {
+    delete w.store['wrote:s1']
+    w.others![FAR] = '# far'
+    await shell($, w, form, wrote(w))
+    expect([form, (w.store['wrote:s1'] as { plans: unknown[] } | undefined)?.plans]).toEqual([form, [{ dir: 'C:/other/.task', file: 'far.md' }]])
+  }
+  for (const tool of ['Edit', 'Write']) {
+    delete w.store['wrote:s1']
+    w.others![FAR] = '# far'
+    w.tool = () => (wrote(w)(), { result: {} })
+    await $.tool.call({ tool, file_path: 'C:\\other\\.task\\far.md', content: 'x' } as any)
+    await drain()
+    expect((w.store['wrote:s1'] as { plans: unknown[] } | undefined)?.plans).toEqual([{ dir: 'C:/other/.task', file: 'far.md' }])
+  }
+  expect(bond(w)).toBeNull()
+})
+
+test('a plan of another project that was only read, a note with no box, a subagent, an archive, a link and another machine count for nothing', async ($, on) => {
+  const w = far({ links: /third/ })
+  engine(on, w)
+  await start($, w)
+  await shell($, w, 'cat C:/other/.task/far.md', () => {})
+  await shell($, w, 'echo x >> C:/other/.task/far.md', wrote(w), { agentId: 'a1' })
+  w.others![FAR] = '# far'
+  await shell($, w, 'echo x >> C:/other/.task/handoff-archive.md', () => (w.others!['C:/other/.task/handoff-archive.md'] = FAR_PLAN))
+  await shell($, w, 'echo x >> C:/third/.task/more.md', () => (w.others!['C:/third/.task/more.md'] = FAR_PLAN))
+  await shell($, w, 'echo x >> //server/share/.task/far.md', () => (w.others!['//server/share/.task/far.md'] = FAR_PLAN))
+  expect(w.store['wrote:s1']).toBeUndefined()
+  // a report is no plan: the press asks for one, as before
+  await shell($, w, 'echo x >> C:/other/.task/far.md', () => (w.others![FAR] = '# a report'))
+  await press($, 'oto')
+  expect(bond(w)).toBeNull()
+  expect(w.submitted[0]).toContain('It has no plan file yet')
+})
+
+test('plans in two other projects, or one another chat drives: the press binds nothing and says where they are', async ($, on) => {
+  const w = far()
+  engine(on, w)
+  await start($, w)
+  await shell($, w, 'echo x >> C:/other/.task/far.md', wrote(w))
+  w.store['lease:c:/other#far.md'] = { session: 'other', token: 3, at: w.now }
+  await press($, 'oto')
+  expect(bond(w)).toBeNull()
+  expect(w.toasts.at(-1)).toContain('.task/far.md (in C:/other) is driven by another chat')
+  delete w.store['lease:c:/other#far.md']
+  await shell($, w, 'echo x >> C:/third/.task/more.md', () => (w.others!['C:/third/.task/more.md'] = FAR_PLAN))
+  await press($, 'oto')
+  expect(bond(w)).toBeNull()
+  expect(w.toasts.at(-1)).toContain('.task/far.md (in C:/other), .task/more.md (in C:/third)')
+  expect(w.toasts.at(-1)).toContain('Open Claude Code')
+  expect(w.submitted).toEqual([])
+})
+
+const bound = (renew: 'clear' | 'tab') => {
+  const w = far({ msg: 160_000, others: { [FAR]: [block('2. b', '-'), FAR_PLAN].join(nl) } })
+  w.store[PROJECT] = { mode: 'over', threshold: 150_000, renew, at: 1 }
+  w.store['bond:s1'] = { file: 'far.md', at: 0, dir: 'C:/other/.task', home: 'C:/repo', other: true }
+  w.store[FAR_AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0 }
+  return w
+}
+test('past the threshold the cleared chat finds that plan again from the start folder and goes on with its next step', async ($, on) => {
+  const w = bound('clear')
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.goals.filter(g => g.startsWith('clear')).length).toBe(1)
+  expect((slot(w, 'handover') as { cwd: string; dir: string }).dir).toBe('C:/other/.task')
+  w.session = 's2'
+  w.startedAt = w.now + 1_000
+  await $.classic.SessionStart({ source: 'clear', session_id: w.session, cwd: 'C:/repo' } as any)
+  await drain()
+  expect(w.store['bond:s2']).toMatchObject({ file: 'far.md', dir: 'C:/other/.task', home: 'C:/repo', other: true })
+  expect(w.submitted.at(-1)).toBe(OK('continue from .task/far.md (in C:/other): 2. b'))
+  w.msg = 10_000
+  w.others![FAR] = w.others![FAR]!.replace('- [ ] 2. b', '- [x] 2. b')
+  await $.turn.complete(turn)
+  await drain()
+  expect(w.submitted.at(-1)).toBe('continue from .task/far.md (in C:/other): 3. c')
+})
+test('New chat shows the folder only in the source chat', async ($, on) => {
+  const w = bound('tab')
+  w.msg = 40_000
+  w.store[FAR_AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  w.transcript = undefined
+  engine(on, w)
+  await start($, w)
+  await press($, 'newchat')
+  expect(slot(w, 'handover')).toBeNull()
+  expect(w.toasts.join()).toContain('continue from .task/far.md (in C:/other)')
+  expect(w.opened.join()).not.toContain('far.md')
+})
+test('asked for a plan by a press, a chat that writes it in the other project is bound there and Auto starts', async ($, on) => {
+  // the test disk gives a file the time of its text: the press must be older than that
+  const w = far({ now: 1_000, others: {} })
+  engine(on, w)
+  await start($, w)
+  await press($, 'oto')
+  expect(w.submitted[0]).toContain('It has no plan file yet')
+  await shell($, w, "cat > C:/other/.task/far.md <<'EOF'\n# far\nEOF", wrote(w))
+  await stopWith($, 'The plan is in .task/far.md.')
+  await $.turn.complete({ ...turn, answer: goOn('The plan is in .task/far.md.') })
+  await drain()
+  expect(w.store['bond:s1']).toMatchObject({ file: 'far.md', dir: 'C:/other/.task', other: true })
+  expect(isOn(w, FAR_AUTO)).toBe(true)
+  expect(w.submitted.at(-1)).toBe('continue from .task/far.md (in C:/other): 2. b')
+})
+test('a new tab cannot inherit another folder’s plan', async ($, on) => {
+  const w = bound('tab')
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  w.session = 's2'
+  w.startedAt = w.now + 1_000
+  await start($, w)
+  await drain()
+  expect(w.store['bond:s2']).toBeUndefined()
+  expect(w.submitted).toEqual([])
+})
+
 test('a plan named at the end of a sentence is named; a longer file name is another file', () => {
   expect(namedFile('Go on with .task/w.md.')).toBe('w.md')
   expect(namedFile('Go on with .task/w.md...')).toBeNull()
   expect(namedFile('See .task/w.md.bak')).toBeNull()
+})
+
+// a new plan's name has a middle dot between its parts; git prints that dot as two octal bytes unless core.quotepath is off
+const DOTTED = 's36·local·full·sweep.md'
+const ESCAPED = 's36\\302\\267local\\302\\267full\\302\\267sweep.md'
+test('a plan name with a middle dot is named whole, at the end of a sentence and as git escapes it too', () => {
+  expect(namedFile(`continue from .task/${DOTTED}`)).toBe(DOTTED)
+  expect(namedFile(`Go on with .task/${DOTTED}.`)).toBe(DOTTED)
+  expect(namedFile(` M ".task/${ESCAPED}"`)).toBe(DOTTED)
+  // the two spellings are one file
+  expect(namedFile(`.task/${DOTTED} is "?? .task/${ESCAPED}"`)).toBe(DOTTED)
+  expect(namedFile(`saved: .task/${DOTTED}, this chat stays on .task/s1·a.md`)).toBe(DOTTED)
+  expect(namedFile('compare .task/s36·local.md with .task/s37·local.md')).toBeNull()
+  // more name after .md is another file
+  expect(namedFile('See .task/w.md·old')).toBeNull()
+  expect(namedFile('See .task/w.md.·old')).toBeNull()
+})
+test('a plan with a middle dot in its name is bound by a prompt, by a command and by the chat’s own handoff-write', async ($, on) => {
+  const w = unbound({ msg: 40_000, files: { ...PLANS(), [DOTTED]: PLAN, 's37·next.md': PLAN } })
+  engine(on, w)
+  await start($, w)
+  await shell($, w, `echo x >> '.task/${DOTTED}'`, () => (w.files![DOTTED] += 'x'))
+  expect(bond(w)).toBe(DOTTED)
+  await stopWith($, lineFor(DOTTED))
+  expect(saves(w).length).toBe(1)
+  await $.tool.call({ tool: 'Bash', command: "printf 'Where: x' | node ~/.claude/handoff-write.mjs .task/s37·next.md" })
+  await settle()
+  expect(bond(w)).toBe('s37·next.md')
+})
+
+test('a plan of another folder with a middle dot in its name is read with its folder', () => {
+  expect(foldersNamed('continue from .task/s36·local.md (in C:/other): 2. b', 's36·local.md', true)).toEqual(['C:/other/.task'])
+  expect(foldersNamed('C:/other/.task/s36·local.md', 's36·local.md', true)).toEqual(['C:/other/.task'])
 })

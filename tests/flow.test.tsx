@@ -1,6 +1,6 @@
 // What a press of Auto shows until the plan is checked, the plan it finds in a chat with none bound, and the Tasks badge.
 import { expect, test } from 'claude-code/testing'
-import { AUTO, aSaid, bash, bond, drain, engine, hasButton, jl, label, LEASE, lineFor, mount, nl, NOW, PLAN, press, runWorld, sent, start, stopWith, turn, typedPrompt, write } from './world.ts'
+import { AUTO, aSaid, bash, bond, drain, engine, hasButton, jl, label, LEASE, lineFor, mount, nl, NOW, PLAN, press, runWorld, sent, start, stopWith, turn, typedPrompt, write, goOn } from './world.ts'
 import type { World } from './world.ts'
 
 const OFF = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
@@ -23,7 +23,7 @@ const free = (over: Partial<World> = {}) => {
 // the end of a turn as the engine runs it: the Stop hook, then the turn's end
 const answer = async ($: any, text = 'ok') => {
   await stopWith($, text)
-  await $.turn.complete({ ...turn, answer: text })
+  await $.turn.complete({ ...turn, answer: goOn(text) })
   await drain()
 }
 // the drawing that stands for a text, or null when the plain button is there
@@ -33,7 +33,7 @@ const drawing = async ($: any, alt: RegExp) => {
   await band.unmount()
   return hit === undefined ? null : { alt: hit.props.alt as string, source: hit.props.source as string }
 }
-const auto = ($: any) => drawing($, /^Auto/)
+const auto = ($: any) => drawing($, /^(Auto|Check)/)
 const edge = async ($: any, key: string) => {
   const band = await mount($, 'vscode')
   const color = ((await band.find({ type: 'Box', key } as any)) as any)?.props.borderColor
@@ -87,23 +87,25 @@ test('a press shows the check by what happened: red when asked, yellow when the 
   expect(d.source).toContain('dur="1.6s"')
   await fire(w, 5_000)
   expect(await auto($)).toBeNull()
-  expect(await label($, 'oto')).toBe('Auto 0/5')
+  // the step Auto sent is its one act; the check the press asked for is none
+  expect(await label($, 'oto')).toBe('Auto 1/5')
   expect(await edge($, 'row-auto')).toBe('promptBorder')
 })
 
-test('a press while the chat works is 10 % until the check goes; × turns Auto off and the button is back', async ($, on) => {
+test('a press while the chat works says what the check waits for until it goes; × turns Auto off and the button is back', async ($, on) => {
   const w = talked()
   engine(on, w)
   await start($, w)
   await answer($)
   await press($, 'oto', true)
-  expect((await auto($))?.alt).toBe('Auto 10%')
+  expect((await auto($))?.alt).toBe('Check after turn')
   await answer($)
   expect((await auto($))?.alt).toBe('Auto 25%')
   await press($, 'oto', true)
   expect(isOn(w)).toBe(false)
   expect(await auto($)).toBeNull()
-  expect(await label($, 'oto')).toBe('Auto 0/5')
+  // the check has gone out and nothing was said since
+  expect(await label($, 'oto')).toBe('Auto ready 0/5')
 })
 
 test('a check that ends on a question is no approval: yellow at 90 %, no step; the answer to it approves', async ($, on) => {

@@ -7,6 +7,7 @@ import type { World } from './world.ts'
 const SEQ = 'codeSeq:c:/repo/.task'
 const OUT = 'codeOut:c:/repo/.task'
 const headed = (rest: string) => ['# w', '', rest, ''].join(nl)
+const BAD_LINE_TOAST = 'taskpass: the Code: or ID: line of w.md is out of bounds, so the title carries the file name alone. Delete the line and taskpass writes a code'
 
 test('the first prompt that names a file gives the file a code and the chat its title', async ($, on) => {
   const w = world()
@@ -93,18 +94,42 @@ for (const line of ['ID: Plan-Price-Review-2026-11-22', 'ID: design-fee-card-202
 }
 
 for (const bad of ['Code: A1', 'Code: o1', 'Code: abc', 'Code:', 'Code: a1; rm -rf', 'ID: T0-Zero', 'ID: T1234567-Long', 'ID: T01-Lead']) {
-  test(`the line "${bad}" names no chat, is left alone and is said once`, async ($, on) => {
+  // a chat with no title is one the person cannot tell from the others: it took the name of the app after a clear
+  test(`the line "${bad}" titles the chat by the file name alone, is left alone and is said once`, async ($, on) => {
     const w = world({ file: headed(bad) })
     engine(on, w)
     await start($, w)
     const r = await prompt($, NAMED)
-    expect(r.sessionTitle).toBeUndefined()
+    expect(r.sessionTitle).toBe('w-1')
     expect(w.writes).toEqual([])
     expect(w.file).toBe(headed(bad))
-    expect(w.store[COUNT]).toBeUndefined()
-    expect(w.toasts.filter(t => t.includes('out of bounds'))).toEqual(['taskpass: the Code: or ID: line of w.md is out of bounds, no title'])
+    expect(w.store[COUNT]).toBe(1)
+    expect(w.store[SEQ]).toBeUndefined()
+    expect(w.toasts.filter(t => t.includes('out of bounds'))).toEqual([BAD_LINE_TOAST])
+    expect((await prompt($, NAMED)).sessionTitle).toBeUndefined()
+    expect(w.toasts.filter(t => t.includes('out of bounds')).length).toBe(1)
   })
 }
+
+test('a line out of bounds: only a named prompt assigns a title, and once the line is gone the file gets its code', async ($, on) => {
+  const w = world({ file: headed('Code: abc') })
+  w.store.handover = { cwd: w.cwd, at: NOW - 1_000, text: NAMED, goal: null, file: 'w.md' }
+  w.startedAt = NOW
+  engine(on, w)
+  await start($, w)
+  expect(w.goals).toEqual([])
+  expect(w.submitted).toEqual([])
+  expect((await prompt($, NAMED)).sessionTitle).toBe('w-1')
+  w.startedAt = NOW + 1
+  await start($, w)
+  expect((await prompt($, NAMED)).sessionTitle).toBe('w-2')
+  expect(w.file).toBe(headed('Code: abc'))
+  w.file = headed('text')
+  w.startedAt = NOW + 2
+  await start($, w)
+  expect((await prompt($, NAMED)).sessionTitle).toBe(`${FIRST}-w-3`)
+  expect(w.file.startsWith(`# w${nl}${nl}Code: ${FIRST}${nl}`)).toBe(true)
+})
 
 test('without the counter the next code follows the highest code of the folder; T numbers do not count', async ($, on) => {
   const w = world({ files: { 'w.md': block('x', '-'), 'other.md': headed(`Code: ${codeAt(7)}`), 'old.md': headed('ID: T500-Old') } })
@@ -232,26 +257,26 @@ test('a file name becomes the stem of the title, within bounds', async ($, on) =
   expect((await prompt($, 'continue from .task/security-audit_v2.1.md')).sessionTitle).toBe(`${FIRST}-security-audit-v2-1-1`)
 })
 
-test('a hand-over names the new chat before its goal starts', async ($, on) => {
+test('an unaddressed goal cannot rename a new chat', async ($, on) => {
   const w = world()
   w.store.handover = { cwd: w.cwd, at: NOW - 1_000, text: NAMED, goal: 'g', file: 'w.md' }
   w.startedAt = NOW
   engine(on, w)
   await start($, w)
   await settle()
-  expect(w.goals).toEqual([`rename: ${FIRST}-w-1`, 'goal: g'])
-  expect(await prompt($, NAMED).then((r: any) => r.sessionTitle)).toBeUndefined()
+  expect(w.goals).toEqual([])
+  expect((await prompt($, NAMED)).sessionTitle).toBe(`${FIRST}-w-1`)
   expect(w.store[COUNT]).toBe(1)
 })
 
-test('a hand-over without a goal names the chat and still submits', async ($, on) => {
+test('a legacy hand-over cannot name or prompt a new chat', async ($, on) => {
   const w = world()
   w.store.handover = { cwd: w.cwd, at: NOW - 1_000, text: NAMED, goal: null, file: 'w.md' }
   w.startedAt = NOW
   engine(on, w)
   await start($, w)
-  expect(w.goals).toEqual([`rename: ${FIRST}-w-1`])
-  expect(w.submitted).toEqual([NAMED])
+  expect(w.goals).toEqual([])
+  expect(w.submitted).toEqual([])
 })
 
 test('a date that ends the file name stays out of the chat title', async ($, on) => {
@@ -462,4 +487,62 @@ test("an unbound chat's new file takes a code of its own, by Write or by taskpas
   expect(over.additionalContext[0]).toContain('at most 20 characters')
   await stopWith($, LINE.replace('w.md', 'reply.md'))
   expect(w.files!['reply.md']).toBe(`# reply${nl}${nl}Code: ${codeAt(9)}${nl}`)
+})
+
+// the person looks for a chat by the name on its tab and types that name, not the file: seen 2026-12-23, the chat stayed with no
+// plan and no name. The title names one plan by the counter taskpass keeps, its code and its stem
+test('a prompt that names a chat by its taskpass title binds that plan and titles the chat', async ($, on) => {
+  const w = world({ files: { 'login-page-2026-12-18.md': ['# l', '', 'Code: w7', ''].join(nl), 'other.md': ['# o', '', 'Code: k3', ''].join(nl) } })
+  w.store['chatCount:c:/repo/.task#login-page-2026-12-18.md'] = 95
+  w.store['chatCount:c:/repo/.task#other.md'] = 4
+  engine(on, w)
+  await start($, w)
+  await $.prompt.submit({ text: `W7-login-page-95${nl}find this chat, we go on`, origin: { kind: 'composer' } } as any)
+  const r = await prompt($, `W7-login-page-95${nl}find this chat, we go on`)
+  await settle()
+  expect(bond(w)).toBe('login-page-2026-12-18.md')
+  expect(r.sessionTitle).toBe('w7-login-page-96')
+})
+
+test('a title with a number never given, another code, two plans or a plan file beside it binds by no title', async ($, on) => {
+  const files = { 'login-page.md': ['# l', '', 'Code: w7', ''].join(nl), 'other.md': ['# o', '', 'Code: k3', ''].join(nl) }
+  const w = world({ files })
+  w.store['chatCount:c:/repo/.task#login-page.md'] = 5
+  w.store['chatCount:c:/repo/.task#other.md'] = 4
+  engine(on, w)
+  await start($, w)
+  for (const text of ['w7-login-page-6', 'k3-login-page-2', 'w7-login-page-2 and k3-other-1', 'the file src/w7-login-page-2.ts', 'xw7-login-page-2x']) {
+    await $.prompt.submit({ text, origin: { kind: 'composer' } } as any)
+    await prompt($, text)
+    await settle()
+    expect([text, bond(w)]).toEqual([text, null])
+  }
+  const both = 'w7-login-page-2, read .task/other.md'
+  await $.prompt.submit({ text: both, origin: { kind: 'composer' } } as any)
+  await prompt($, both)
+  await settle()
+  expect(bond(w)).toBe('other.md')
+})
+
+test('a prompt that names a chat of a new plan by its title binds that plan; the end of another word does not', async ($, on) => {
+  const files = { 's36·Local·sweep.md': '# s', 's0.md': '# main', 'page.md': ['# p', '', 'Code: k3', ''].join(nl) }
+  const w = world({ files })
+  w.store['chatCount:c:/repo/.task#s36·Local·sweep.md'] = 3
+  w.store['chatCount:c:/repo/.task#s0.md'] = 2
+  w.store['chatCount:c:/repo/.task#page.md'] = 4
+  engine(on, w)
+  await start($, w)
+  const say = async (text: string) => {
+    await $.prompt.submit({ text, origin: { kind: 'composer' } } as any)
+    const r = await prompt($, text)
+    await settle()
+    return r
+  }
+  for (const text of ['s36·Local·sweep·4', 'x·s36·Local·sweep·2', 's36·k3-page-2·x', 's36·k3-page-2', 's36·Local·sweep·2.md', 's0·1 and s36·Local·sweep·2']) {
+    await say(text)
+    expect([text, bond(w)]).toEqual([text, null])
+  }
+  const r = await say('s36·Local·sweep·3, we go on.')
+  expect(bond(w)).toBe('s36·Local·sweep.md')
+  expect(r.sessionTitle).toBe('s36·Local·sweep·4')
 })

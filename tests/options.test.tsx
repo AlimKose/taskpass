@@ -1,7 +1,7 @@
 // The plugin's own options (userConfig) and what turns off without Windows or VS Code.
 import { expect, test } from 'claude-code/testing'
 import { arrowNext, askKind, askLines, askMark, personMark, saneMark as saneAskMark, setAskMarks } from '../src/block.ts'
-import { ASK, AUTO, clears, drain, engine, nl, planWorld, press, PROJECT, runWorld, sent, settle, slot, start, turn, world } from './world.ts'
+import { ASK, AUTO, clears, drain, engine, nl, planWorld, press, PROJECT, runWorld, sent, settle, slot, start, turn, world, goOn } from './world.ts'
 
 const section = async ($: any): Promise<string> => {
   const r: any = await $.prompt.compose({ model: 'm', promptModel: 'm', surfaces: [], tools: [], outputStyle: null, traits: [] })
@@ -14,7 +14,7 @@ test('question_mark: ❗ by default, in the system prompt and in what is read as
   engine(on, w)
   await start($, w)
   expect(await section($)).toContain('`❗ [reversible] <question>')
-  await $.turn.complete({ ...turn, answer: ASK('A') })
+  await $.turn.complete({ ...turn, answer: goOn(ASK('A')) })
   await drain()
   expect(sent(w)).toEqual([])
   expect(w.toasts).toEqual(['taskpass: Auto waiting for you: a question'])
@@ -27,7 +27,7 @@ test('question_mark: the person\'s own sign takes its place', { options: { quest
   const text = await section($)
   expect(text).toContain('`❗ [reversible] <question>')
   expect(text).not.toContain('Question:')
-  await $.turn.complete({ ...turn, answer: ['Done.', '', '❗ I recommend: A'].join(nl) })
+  await $.turn.complete({ ...turn, answer: goOn(['Done.', '', '❗ I recommend: A'].join(nl)) })
   await drain()
   expect(sent(w)).toEqual([])
   expect(w.toasts).toEqual(['taskpass: Auto waiting for you: a question'])
@@ -47,7 +47,6 @@ const VS = '\ufe0f'
 test('both signs and the old word start a question line, with and without U+FE0F', () => {
   for (const sign of ['❗', `❗${VS}`, '❓', `❓${VS}`, 'Question:']) expect(askLines(['a', '', `${sign} b?`].join(nl))).toEqual([`${sign} b?`])
   expect(askLines(['a', '❗ one?', `❓${VS} two?`, 'Question: three?'].join(nl))).toEqual(['Question: three?', `❓${VS} two?`, '❗ one?'])
-  expect(askLines(['❗ one?', 'then text'].join(nl))).toEqual([])
 })
 
 test('the stricter of sign and tag wins', () => {
@@ -80,6 +79,37 @@ test('a next-step line under the questions does not hide them', () => {
   expect(askLines(['a', '➡️ Next step: c'].join(nl))).toEqual([])
 })
 
+test('a question is found with a code block, a link or text under it', () => {
+  const ask = '❗ Run the local CI yourself?'
+  const F = '```'
+  const under: string[][] = [
+    [F, 'node ci.mjs', F],
+    [`${F}bash`, 'cd C:/x', 'node ci.mjs', F],
+    ['~~~', F, '~~~'],
+    ['https://example.com/login'],
+    ['file:///C:/x/.task/a.md'],
+    ['Paste the report here when it ends.'],
+    [F, 'node ci.mjs', F, '', '➡️ Next step: 7. the local CI'],
+    ['https://example.com/login', '➡️ Next step: 7. the local CI', 'then text'],
+  ]
+  for (const lines of under) expect([lines, askLines(['Done.', '', ask, '', ...lines].join(nl))]).toEqual([lines, [ask]])
+  // each question counts, or a protected one above a reversible one would be accepted with it
+  expect(askLines(['❓ [outward] a?', F, 'x', F, '❗ [reversible] b?', 'https://example.com'].join(nl))).toEqual(['❗ [reversible] b?', '❓ [outward] a?'])
+  // a long command under the question does not push it out of reach
+  expect(askLines([ask, F, 'x'.repeat(5_000), F].join(nl))).toEqual([ask])
+})
+
+test('a sign inside a code block is no question; a block that never closes hides none', () => {
+  const F = '```'
+  expect(askLines(['a', F, '❗ [reversible] b?', F].join(nl))).toEqual([])
+  expect(askLines(['a', `${F}${F[0]}md`, F, '❗ b?', F, `${F}${F[0]}`, 'c'].join(nl))).toEqual([])
+  expect(askLines(['❗ a?', F, '❗ b?', F, 'c'].join(nl))).toEqual(['❗ a?'])
+  expect(askLines(['a', F, 'x', '❗ b?'].join(nl))).toEqual(['❗ b?'])
+  // inline code that starts a line opens no block
+  expect(askLines(['a', `${F}x${F} is a command`, '❗ b?'].join(nl))).toEqual(['❗ b?'])
+  expect(askLines(['a', 'the sign ❗ in a sentence'].join(nl))).toEqual([])
+})
+
 test('arrowNext reads "Next step:" too', () => {
   expect(arrowNext(['a', '➡️ Next step: write the tests — x.ts'].join(nl))).toBe('write the tests — x.ts')
   expect(arrowNext(['➡️ Next step: old', '➡️ Next: new'].join(nl))).toBe('new')
@@ -95,7 +125,7 @@ for (const [line, goes] of [['❗ [reversible] A?', 1], ['❓ [reversible] A?', 
     const w = acceptWorld()
     engine(on, w)
     await start($, w)
-    await $.turn.complete({ ...turn, answer: ['Done.', '', line].join(nl) })
+    await $.turn.complete({ ...turn, answer: goOn(['Done.', '', line].join(nl)) })
     await drain()
     expect(w.submitted.length).toBe(goes)
   })
@@ -104,7 +134,7 @@ test('person_mark: the person\'s own sign is read as theirs, and only theirs', {
   const w = acceptWorld()
   engine(on, w)
   await start($, w)
-  await $.turn.complete({ ...turn, answer: ['Done.', '', '?? [reversible] A?'].join(nl) })
+  await $.turn.complete({ ...turn, answer: goOn(['Done.', '', '?? [reversible] A?'].join(nl)) })
   await drain()
   expect(w.submitted).toEqual([])
   expect(w.toasts.length).toBe(1)

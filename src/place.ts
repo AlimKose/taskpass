@@ -3,9 +3,10 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { AutoChat, Bond, Home, Reading, Run, Steps } from '../types'
-import { handoffNext, newestBlock, withItems } from './block.ts'
+import { boxRenewal, handoffNext, newestBlock, withItems } from './block.ts'
 import type { Block } from './block.ts'
 import { aheadOf, readSteps, sigOf } from './plan.ts'
+import { rootOf } from './text.ts'
 import { AUTO_DEFAULTS, autoKey, bondKey, runKey, saneAuto, saneBond, saneRun, touchedKey } from './store.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -34,15 +35,54 @@ async function awayFor($: any, dir: string, file: string): Promise<boolean> {
 // and a /clear; a bond keeps it and its plan's .task folder, so an engine restart does too. Every key and every git call of
 // taskpass goes by these two, never by the current folder
 const home: Atom<Home | null> = atom({ plugin: 'taskpass', key: 'home' } as const, null)
-export async function setHome($: any, cwd: string, how: 'start' | 'clear'): Promise<void> {
+// On 2.1.358 /clear resets the atom before classic.SessionStart, but keeps this worker.
+// Keep just the last home here. A new worker with no predecessor cannot claim a clear.
+let workerHome: Home | null = null
+export async function priorSession($: any): Promise<string | null> {
+  const current = await read($, home)
+  if (workerHome === null || (current !== null && current.sid !== workerHome.sid)) return null
+  return workerHome.sid !== await $.session.id() ? workerHome.sid : null
+}
+export async function setHome($: any, cwd: string, how: 'start' | 'clear', sourceHome?: string, active = () => true): Promise<void> {
   const sid: string = await $.session.id()
-  await update($, home, (h: Home | null) => (h !== null && (h.sid === sid || how === 'clear') ? { sid, cwd: h.cwd } : { sid, cwd }))
+  await update($, home, (h: Home | null) => {
+    if (!active()) throw new Error('session changed')
+    const previous = how === 'clear' ? workerHome ?? h : h
+    workerHome = { sid, cwd: sourceHome ?? (previous !== null && (previous.sid === sid || how === 'clear') ? previous.cwd : cwd) }
+    return workerHome
+  })
+}
+// a start of this plugin in a chat it was at work in before: a reload that brought new code, or a lost worker. An atom lives as long as
+// the process and the chat (a reload keeps it, measured on 2.1.358), so a chat opened anew has none. Read before setHome writes it.
+// headAt = the last commit as the reading before the reload saw it
+export async function reloaded($: any): Promise<{ headAt: number | null } | null> {
+  if ((await read($, home))?.sid !== (await $.session.id())) return null
+  return { headAt: (await read($, reading) as Reading | null)?.headAt ?? null }
 }
 async function bondNow($: any): Promise<Bond | null> {
   return saneBond(await $.store.get(bondKey(await $.session.id())).catch(() => null))
 }
 export async function homeDir($: any): Promise<string> {
   return (await bondNow($))?.home ?? (await read($, home))?.cwd ?? (await $.session.cwd())
+}
+// the .task folder of a bound plan that is another project's, else null
+export async function otherDir($: any): Promise<string | null> {
+  const b = await bondNow($)
+  return b?.other === true ? (b.dir ?? null) : null
+}
+// whose Auto switch and hand-over key: the bound plan's project, or a plan of the same name in the start folder would share them
+export async function autoHome($: any): Promise<string> {
+  const dir = await otherDir($)
+  return dir !== null ? rootOf(dir) : homeDir($)
+}
+// .task/<file> alone is a file of the folder the chat stands in: for a plan of another project the first mention names that folder
+export const inFolder = (file: string, dir: string) => `.task/${file} (in ${rootOf(dir).split('\\').join('/')})`
+export async function inPlace($: any, text: string): Promise<string> {
+  const b = await bondNow($)
+  if (b?.other !== true || b.dir === undefined) return text
+  const at = text.search(new RegExp(`(?<![\\w./\\\\-])\\.task/${b.file.replace(/[.]/g, '\\.')}(?![\\w-]|\\.\\w)`))
+  const end = at + `.task/${b.file}`.length
+  return at === -1 ? text : `${text.slice(0, at)}${inFolder(b.file, b.dir)}${text.slice(end)}`
 }
 // the bound plan's own .task folder, else the nearest one up from home; a chat started above every project (no .task up from
 // home) takes the nearest one up from where it stands
@@ -57,10 +97,10 @@ export async function nearestTaskDir($: any): Promise<string | null> {
 // where taskpass runs git for the chat: the folder that holds its plan
 export async function planRoot($: any): Promise<string> {
   const dir = await findTaskDir($)
-  return dir !== null ? dir.replace(/[\\/]\.task$/, '') : homeDir($)
+  return dir !== null ? rootOf(dir) : homeDir($)
 }
 // a cloned repo may carry links: a .task folder or a plan that is one leads out of the project, so neither is followed
-async function isTaskDir($: any, dir: string): Promise<boolean> {
+export async function isTaskDir($: any, dir: string): Promise<boolean> {
   return (await $.fs.exists(dir)) && !(await isLink($, dir))
 }
 export async function isLink($: any, path: string): Promise<boolean> {
@@ -87,12 +127,14 @@ export async function planText($: any, dir: string, file: string): Promise<strin
 }
 
 // the bound file alone, whatever the others hold; null when it is gone, unreadable or too big
-export async function boundBlock($: any, dir: string, file: string): Promise<(Block & { steps: Steps | null; sig: number }) | null> {
+export async function boundBlock($: any, dir: string, file: string): Promise<(Block & { steps: Steps | null; sig: number; boxOnly?: Reading['boxOnly'] }) | null> {
   const text = await planText($, dir, file)
   if (text === null) return null
   try {
     const block = newestBlock(text, file) ?? withItems(text, { ts: null, clear: false, file, goal: null, items: [], done: 0, total: 0, next: null, anyOpen: false })
-    return { ...block, steps: readSteps(file, text), sig: sigOf(text) }
+    const steps = readSteps(file, text)
+    const boxOnly = boxRenewal(text, block, steps)
+    return { ...block, steps, sig: sigOf(text), ...(boxOnly ? { boxOnly } : {}) }
   } catch {
     return null
   }
@@ -153,6 +195,17 @@ export function autoMoved(): void {
 }
 
 export const LIVE_AGENT = new Set(['running', 'pending', 'waiting'])
+// The chat Claude Code compacted by itself, by its session id: a clear gives the chat a new id, so the mark ends with the chat it
+// was set for. A compaction takes the chat back under the threshold in the middle of a turn, so its turn ends never read as past
+// it (20 compactions and no renewal in one chat on 2026-12-24); with the mark the next turn end renews, every other hold kept.
+// An atom, not the store: after a restart of the engine the chat falls back to the threshold alone
+const compactedIn: Atom<string | null> = atom({ plugin: 'taskpass', key: 'compactedIn' } as const, null)
+export async function noteCompacted($: any): Promise<void> {
+  const sid: string = await $.session.id()
+  await update($, compactedIn, () => sid)
+}
+// past = the turn end is due for a renewal: by the Messages count, or because the chat was compacted
+export const past = (r: Reading, s: { threshold: number }): boolean => r.msg !== null && (r.msg >= s.threshold || r.compacted === true)
 export async function measure($: any): Promise<Reading> {
   let percent: number | null = null
   let tokens: number | null = null
@@ -167,11 +220,17 @@ export async function measure($: any): Promise<Reading> {
     const row = u.context?.breakdown?.categories?.find((c: { name: string; kind: string }) => c.kind === 'used' && c.name === 'Messages')
     msg = typeof row?.tokens === 'number' ? row.tokens : null
   } catch {}
+  let compacted = false
+  try {
+    const was = await read($, compactedIn)
+    compacted = was !== null && was === (await $.session.id())
+  } catch {}
   let agents = 0
   try {
     agents = (await $.agent.list()).filter((a: { status: string }) => LIVE_AGENT.has(a.status)).length
   } catch {}
   let blockAt: number | null = null
+  let boxOnly: Reading['boxOnly']
   let blockClear = false
   let blockFile: string | null = null
   let blockTitle: string | null = null
@@ -192,6 +251,7 @@ export async function measure($: any): Promise<Reading> {
       if ((block !== null || left) && (await read($, planAway)) !== null) await update($, planAway, () => null)
       blockAt = block?.ts ?? null
       blockClear = block?.clear ?? false
+      boxOnly = block?.boxOnly
       blockFile = block?.file ?? (left ? null : file)
       blockTitle = block?.title ?? null
       blockGoal = block?.goal ?? null
@@ -206,12 +266,22 @@ export async function measure($: any): Promise<Reading> {
   } catch {}
   // read each time: a /clear, a restart or another chat of the file moves it and no event says so
   const moves = autoMoves
-  const auto = blockFile !== null ? saneAuto(await $.store.get(autoKey(await homeDir($), blockFile)).catch(() => null)) : null
+  const auto = blockFile !== null ? saneAuto(await $.store.get(autoKey(await autoHome($), blockFile)).catch(() => null)) : null
   await update($, autoChat, (v: AutoChat) => (moves === autoMoves ? (auto ?? AUTO_DEFAULTS) : v))
   const at = await $.clock.now()
-  const next: Reading = { percent, tokens, msg, agents, blockAt, blockClear, blockFile, blockTitle, blockGoal, tasks, steps, run, headAt, sig, at, startedAt }
+  const next: Reading = { percent, tokens, msg, ...(compacted ? { compacted: true } : {}), agents, blockAt, blockClear, ...(boxOnly ? { boxOnly } : {}), blockFile, blockTitle, blockGoal, tasks, steps, run, headAt, sig, at, startedAt }
   await update($, reading, () => next)
   return next
+}
+
+// a step was sent after the turn end was read: the rows count it at once, not a turn later
+export async function showRun($: any, run: Run): Promise<void> {
+  await update($, reading, (r: Reading | null) => (r === null ? r : { ...r, run }))
+}
+
+// a subagent ended in the middle of a turn: the rows count it at once, not at the turn's end
+export async function showAgents($: any, agents: number): Promise<void> {
+  await update($, reading, (r: Reading | null) => (r === null ? r : { ...r, agents }))
 }
 
 // the chat can take this file: it holds none, or the one it holds is away

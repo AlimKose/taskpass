@@ -1,0 +1,460 @@
+import {placeNames,planMap} from './map-view.mjs'
+import {graphForces} from './graph.mjs'
+import {homePage,placesAround} from './home.mjs'
+export {validateBackup} from './state.mjs'
+
+// One physical line per item, even when pasted notes contain tabs or newlines.
+// Treat formula prefixes as text when imported into a spreadsheet.
+// RFC 4180
+export function tableCSV(rows,meta,status) {
+  const cell = value => {
+    const text=String(value ?? '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g,' ').trim()
+    const safe=/^[=+\-@＝＋－＠]/u.test(text) ? "'"+text : text
+    return /[",]/.test(safe) ? '"'+safe.replaceAll('"','""')+'"' : safe
+  }
+  const lines=[['Pinned','Project','Session','Plan','Status','Private note','Last handoff','Next step','Plan URL','Continue'].join(',')]
+  for(const r of rows){
+    const m=meta(r)
+    lines.push([m.pin?'Yes':'No',r.project,r.chats[0]?.name || r.title,r.file?'.task/'+r.file:'',
+      status(r),m.note,r.left,r.next || r.step,r.url,r.file?'continue from .task/'+r.file:''].map(cell).join(','))
+  }
+  return '\ufeff'+lines.join('\r\n')+'\r\n'
+}
+
+// Pinned rows first, then by the last activity. A row whose plan is gone has no date and goes last.
+export function byDate(meta,oldest) {
+  return (a,b)=>Number(meta(b).pin)-Number(meta(a).pin) || Number(b.at!==undefined)-Number(a.at!==undefined) || (oldest?a.at-b.at:b.at-a.at) || 0
+}
+
+// What the person put away by hand asks nothing of them
+export function putAway(said){return ['Snoozed','Done','Deployed','On hold'].includes(said)}
+export function needsMe(r,said){return Boolean(r.pending&&r.question)&&!putAway(said)}
+// what a row says of its plan; pending = the plan has open steps
+export function saysNow(r){
+  const ask=Boolean(r.pending&&r.question)
+  return {ask,text:(ask?r.question:r.pending&&(r.next||r.step))||''}
+}
+
+export async function start(){
+  const $=id=>document.getElementById(id)
+  const node=(tag,text,cls)=>{
+    const x=document.createElement(tag)
+    if(text!=null)x.textContent=text
+    if(cls)x.className=cls
+    return x
+  }
+  const btn=(s,fn,cls)=>{const b=node('button',s,cls);b.onclick=fn;return b}
+  const link=(s,url,cls)=>{const a=node('a',s,cls);a.href=url;a.title=url;return a}
+  const fmt=n=>new Date(n).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
+  const {rows,access,now,maps,hours}=JSON.parse($('data').textContent)
+  const normalTitle=document.title
+  // the system's look until the person takes the other one
+  const system=matchMedia('(prefers-color-scheme: dark)')
+  const dark=()=>document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':system.matches
+  function look(){
+    for(const b of document.querySelectorAll('.theme')){b.textContent=dark()?'☀ Light':'☾ Dark';b.title='Change to the '+(dark()?'light':'dark')+' look'}
+  }
+  for(const b of document.querySelectorAll('.theme'))b.onclick=()=>{
+    const next=dark()?'light':'dark'
+    document.documentElement.dataset.theme=next
+    // with no storage the choice lasts until the next load
+    try{localStorage.setItem('taskpass.theme',next)}catch{}
+    look()
+  }
+  system.addEventListener('change',look)
+  look()
+  const alerts={
+    offline:['Disconnected','Run board.cmd to reconnect. Changes cannot reach disk while offline.'],
+    pending:['Not saved to disk','Changes are in this browser only. Retrying automatically. Run board.cmd if this persists.'],
+    failed:['Save failed','Changes are in this browser only. Retrying automatically. Export JSON before leaving.'],
+    volatile:['Unsaved changes','No safe copy yet. Export JSON now and keep this tab open.'],
+    conflict:['Sync conflict','Another copy changed. Export your edits before using the disk copy.'],
+    limit:['Item limit','This edit was not applied. Export JSON and free a slot.']
+  }
+  const db=await openState(access,(text,issue)=>{
+    const alert=alerts[issue]
+    if($('sync').textContent!==text)$('sync').textContent=text
+    $('sync').className=alert?'warning':issue==='saving'?'saving':'connected'
+    $('syncAlert').hidden=!alert
+    document.title=alert?'⚠ '+alert[0]+' · Taskpass':issue==='saving'?'Saving… · Taskpass':normalTitle
+    if(!alert)return
+    const message=alert.join(' — ')
+    if($('syncMessage').textContent!==message)$('syncMessage').textContent=message
+    $('retry').hidden=issue==='limit'
+    $('retry').textContent=issue==='conflict'?'Use disk copy':'Retry'
+    $('saveCopy').hidden=issue==='offline'
+  })
+  $('saveCopy').onclick=()=>$('export').click()
+  $('retry').onclick=async()=>{
+    try {if(db.locked)await db.useDisk();else await db.check()}
+    catch{toast('Disk unavailable. Restart board.cmd.')}
+  }
+  const meta=r=>db.items.get(r.id) ?? {id:r.id,note:'',status:'',pin:false}
+  const old={Active:'In progress',Passive:'On hold',Follow:'Follow up'}
+  const status=r=>old[meta(r).status] || meta(r).status
+  let tab='My work',page=0,oldest=false,active,session
+  const toast=text=>{ ($('panel').open?$('panel'):$('tree').open?$('tree'):document.body).append($('toast')); $('toast').textContent=text;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3600) }
+  function copy(s,value,cls){
+    return btn(s,async()=>{
+      try {await navigator.clipboard.writeText(value);toast('Copied')}
+      catch { $('manual').value=value;$('copy').showModal();$('manual').select() }
+    },cls)
+  }
+  const filters={
+    'Needs me':r=>needsMe(r,status(r)),
+    'My work':r=>meta(r).pin || r.open || (!putAway(status(r)) && (r.recent || status(r) || meta(r).note)),
+    Pinned:r=>meta(r).pin,Open:r=>r.open,Notes:r=>meta(r).note,All:()=>true
+  }
+  const names=new Set(rows.map(r=>r.id))
+  function recover(){
+    for(const [id] of db.items) if(!id.startsWith('project:') && !names.has(id)){
+      names.add(id)
+      rows.push({id,title:id.slice(5),project:'Unavailable',chats:[],missing:true})
+    }
+    const value=$('project').value
+    $('project').replaceChildren(new Option('All projects',''))
+    for(const p of [...new Set(rows.map(r=>r.project))].sort())$('project').add(new Option(p,p))
+    $('project').value=value
+    for(const r of rows)r.search=[r.title,r.project,r.file,...r.chats.map(c=>c.name+' '+c.id)].join(' ').toLowerCase()
+  }
+  recover()
+  if(!rows.some(filters[tab]))tab='All'
+  const tone={
+    'Continue':'green','In progress':'blue','Follow up':'violet',Blocked:'red','On hold':'gray',
+    Snoozed:'gray','Ready for deployment':'red','Awaiting prod approval':'red',Prod:'red',
+    'Code freeze':'orange','Deployment freeze':'orange','Release hold':'orange',Deployed:'green',Done:'green'
+  }
+  function states(empty,select=node('select')){
+    for(const value of statuses){
+      const option=new Option(value||empty,value)
+      option.dataset.tone=tone[value]||'neutral'
+      select.add(option)
+    }
+    select.value=''
+    return select
+  }
+  states('All statuses',$('filter'))
+  const projectId=p=>'project:'+p
+  function pinProject(p){
+    if(!p)return
+    const id=projectId(p)
+    if(db.items.has(id))return
+    if(db.set({id,pin:true,status:'',note:''}))draw()
+  }
+  $('pinProject').onclick=()=>{
+    const selected=$('project').value
+    const choices=[...new Set(rows.filter(r=>r.dir).map(r=>r.project))].sort()
+    if(choices.includes(selected)&&!db.items.has(projectId(selected))){pinProject(selected);return}
+    const available=choices.filter(p=>!db.items.has(projectId(p)))
+    if(!available.length){toast('All projects are pinned');return}
+    $('choices').replaceChildren(...available.map(p=>btn(p,()=>{pinProject(p);$('chooser').close()})))
+    $('chooser').showModal()
+  }
+  $('chooser').querySelector('button').onclick=()=>$('chooser').close()
+  // A press on the map acts on the plan it names. The row holds the chats the plan had when the board was made
+  const actions={
+    project:(project,main)=>[btn('Open terminal',()=>act({action:'terminal',project}),main?'primary':'')],
+    plan(project,n){
+      const r=rows.find(r=>r.id===n.row),chat=r?.chats.find(c=>c.open)
+      const out=[openPlan({project,file:n.file,code:n.code},'Open in VS Code','primary'),...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project,file:n.file}))]),copy('Copy line','continue from .task/'+n.file)]
+      if(r)out.push(btn('Details',()=>detail(r)))
+      if(chat)out.push(node('p','Open now in the chat '+chat.name+'.','note'))
+      return out
+    }
+  }
+  $('treeOpen').hidden=!maps.length
+  const openMap=maps.length?planMap({$,node,btn,maps,actions,graphForces,placeNames}):null
+  $('treeOpen').onclick=()=>openMap($('project').value)
+  function shortcuts(){
+    const bar=$('shortcuts')
+    bar.replaceChildren()
+    for(const [id] of db.items){
+      if(!id.startsWith('project:'))continue
+      const name=id.slice(8)
+      const group=node('div',null,'shortcut')
+      const show=btn(name,()=>{
+        const on=$('project').value===name
+        $('project').value=on?'':name
+        $('find').value='';$('filter').value=''
+        tab=on?'My work':'All';reset()
+      })
+      show.setAttribute('aria-pressed',String($('project').value===name))
+      show.disabled=![...$('project').options].some(o=>o.value===name)
+      show.title=show.disabled?'Project unavailable in this scan':name
+      const unpin=btn('×',()=>{
+        if(confirm('Unpin project '+name+'? Session pins will stay.')){
+          db.set({id,pin:false,status:'',note:''});draw()
+        }
+      })
+      unpin.setAttribute('aria-label','Unpin project '+name)
+      group.append(show,unpin);bar.append(group)
+    }
+  }
+  db.onRefresh(()=>{
+    const field=document.activeElement
+    const id=field?.dataset.noteId
+    recover();draw()
+    if(id){
+      const next=[...$('list').querySelectorAll('.inline-note')].find(el=>el.dataset.noteId===id)
+      if(next && next.value===field.value){
+        next.focus({preventScroll:true})
+        next.setSelectionRange(field.selectionStart,field.selectionEnd)
+      }
+    }
+  })
+  function reset(){page=0;draw()}
+  $('find').oninput=$('project').onchange=$('filter').onchange=reset
+  $('byDate').onclick=()=>{oldest=!oldest;reset()}
+  $('prev').onclick=()=>{page--;draw()}
+  $('next').onclick=()=>{page++;draw()}
+  $('clear').onclick=()=>{for(const id of ['filter','project','find'])$(id).value='';tab='My work';oldest=false;reset()}
+  let filtered=[]
+  function download(ext,type,contents){
+    const url=URL.createObjectURL(new Blob([contents],{type}))
+    const a=link('',url);a.download='taskpass-'+new Date().toISOString().slice(0,10)+'.'+ext;a.click()
+    setTimeout(()=>URL.revokeObjectURL(url),5000)
+  }
+  $('export').onclick=()=>download('json','application/json',JSON.stringify(db.pack()))
+  $('csv').onclick=()=>download('csv','text/csv;charset=utf-8',tableCSV(filtered,meta,status))
+  // a menu closes when something is chosen, at a press beside it and at Escape
+  document.addEventListener('click',e=>{if(!e.target.closest('#exports summary'))$('exports').open=false})
+  $('exports').onkeydown=e=>{if(e.key==='Escape'){$('exports').open=false;$('exports').firstChild.focus()}}
+  $('import').onclick=()=>$('backup').click()
+  $('backup').onchange=async e=>{
+    const f=e.target.files[0];e.target.value=''
+    if(!f)return
+    try{
+      if(f.size>16777216)throw Error()
+      const map=validateBackup(JSON.parse(await f.text()))
+      if(!confirm('Import '+map.size+' items and replace matching notes and statuses? Current pins stay pinned.'))return
+      db.merge(map);recover();reset()
+    }catch{toast('Could not import this backup. Check the format and size.')}
+  }
+  function editor(r){
+    const a=link('Open VS Code',r.editor,'editor')
+    a.title='Open '+r.project+' in a new VS Code window'
+    return a
+  }
+  async function run(r,action){
+    try{
+      const {output}=await db.call({action,project:r.project})
+      if(active===r)$('output').textContent=output||'No results'
+    }catch(e){
+      const msg=e.message==='429'?'Wait a moment and try again.':'Tool unavailable. Restart board.cmd.'
+      $('output').textContent=msg
+    }
+  }
+  const terminal=r=>btn('Open Terminal',()=>act({action:'terminal',project:r.project}),'term')
+  // The helper opens these. Without it only a plan can still be opened, by the link VS Code answers to
+  async function act(msg,fallback){
+    try{toast((await db.call(msg)).output)}
+    catch(e){
+      if(e.message==='429')toast('Wait a moment and try again.')
+      else if(e.message==='400')toast('This plan or project is gone. Reload the page.')
+      else if(fallback)location.href=fallback
+      else toast(e.message==='503'?'It could not be opened.':'Not connected. Run board.cmd again.')
+    }
+  }
+  function openPlan(r,label,cls){
+    const a=link(label,r.code,cls)
+    a.title='Open .task/'+r.file+' in VS Code'
+    a.onclick=e=>{e.preventDefault();void act({action:'plan',project:r.project,file:r.file},r.code)}
+    return a
+  }
+  function compact(control,label,description=control.title||control.textContent){
+    control.textContent=label
+    control.title=description
+    control.setAttribute('aria-label',description)
+    return control
+  }
+  function noteField(r,title){
+    const field=node('textarea',null,title?'inline-note':'')
+    field.value=meta(r).note
+    field.maxLength=1000
+    field.placeholder=title?'Add note…':'Private note, excluded from prompts'
+    field.setAttribute('aria-label',title?'Private note · '+title:'Private note')
+    if(title){
+      field.rows=1
+      field.dataset.noteId=r.id
+      field.title=field.value||'Add a private note'
+      field.onblur=()=>{field.scrollTop=0;field.scrollLeft=0}
+    }else field.id='note'
+    field.oninput=()=>{
+      const current=meta(r)
+      if(!db.set({...current,note:field.value},true)){
+        field.value=current.note
+        toast($('sync').textContent)
+        return
+      }
+      // typed in the details: the row's own field follows, the table stays as it is
+      const inline=title?field:[...$('list').querySelectorAll('.inline-note')].find(el=>el.dataset.noteId===r.id)
+      if(inline){inline.value=field.value;inline.title=field.value||'Add a private note'}
+      // Keep the editor and selection alive even if the edit removes a match.
+      if(Boolean(current.note)!==Boolean(field.value) || $('find').value)draw(true)
+    }
+    return field
+  }
+  function detail(r,id){
+    active=r
+    const d=$('detail')
+    d.replaceChildren()
+    const c=r.chats.find(c=>c.id===id) || r.chats[0]
+    session=c?.id
+    d.append(node('small',r.project),node('h2',r.title))
+    const group=node('div',null,'actions')
+    if(r.file){
+      group.append(copy('Copy full prompt',r.prompt,'primary'),openPlan(r,'Open plan'),...(r.open?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}))]),copy('Copy URL',r.url))
+    }
+    if(r.dir)group.append(editor(r),terminal(r))
+    d.append(group)
+    if(c){
+      const sel=node('select')
+      sel.setAttribute('aria-label','Chat history')
+      for(const chat of r.chats)sel.add(new Option(chat.name+' · '+chat.id.slice(0,8),chat.id))
+      sel.value=c.id;sel.onchange=()=>{watch.disconnect();detail(r,sel.value)}
+      d.append(node('h3','Chat history · '+r.chats.length),sel,node('small',[c.busy?'Running':c.open?'Open':'Last seen',fmt(c.at),c.match].join(' · ')))
+      if(c.warning || c.match==='Title only')d.append(node('p',c.warning||'Title match only. Verify the plan before resuming.','warning'))
+      const open=link(c.folder?'Open project':'Open chat',c.folder || c.chat)
+      if(c.folder)open.onclick=()=>setTimeout(()=>{open.href=c.chat;open.textContent='Open chat';open.onclick=null;toast('Wait for the project to open, then open the chat.')},0)
+      const choices=node('div',null,'actions')
+      choices.append(open,copy('Copy resume command','claude --resume '+session))
+      d.append(choices)
+    }
+    const note=noteField(r)
+    const receipt=node('small',$('sync').textContent,$('sync').className)
+    const watch=new MutationObserver(()=>{receipt.textContent=$('sync').textContent;receipt.className=$('sync').className})
+    watch.observe($('sync'),{childList:true,attributes:true})
+    $('panel').onclose=()=>watch.disconnect()
+    d.append(node('h3','Private note'),note,receipt)
+    for(const [name,value] of [['Open question',r.question],['Last handoff',r.left||'No handoff found.'],['Next step',r.next||r.step],['Plan note',r.note]]){
+      if(value)d.append(node('h3',name),node('p',value))
+    }
+    if(r.file && !r.pending)d.append(node('small','No open checklist items. Verify before resuming.'))
+    if(r.dir){
+      const tools=node('div',null,'actions')
+      for(const [k,s] of [['location','Get-Location'],['plans','Recent plans'],['time','Get-Date']])tools.append(btn(s,()=>run(r,k)))
+      const out=node('pre','PS '+r.dir+'>');out.id='output'
+      d.append(node('h3','PowerShell · read-only'),tools,out)
+    }
+    if(!$('panel').open)$('panel').showModal()
+  }
+  for(const id of ['panel','copy','tree'])$(id).querySelector('button').onclick=()=>$(id).close()
+  $('panel').onclick=e=>{if(e.target===$('panel'))$('panel').close()}
+  let pendingFilter=false
+  $('list').addEventListener('focusout',e=>{
+    if(pendingFilter && !$('list').contains(e.relatedTarget))setTimeout(()=>{
+      if(pendingFilter && !$('list').contains(document.activeElement))draw()
+    },0)
+  })
+  function draw(keepRows=false){
+    const q=$('find').value.toLowerCase().trim(),p=$('project').value,s=$('filter').value
+    $('filter').dataset.tone=tone[s]||'neutral'
+    if(!keepRows)shortcuts()
+    const base=rows.filter(r=>(!p || r.project===p) && (!s || status(r)===s) && (!q || r.search.includes(q) || meta(r).note.toLowerCase().includes(q)))
+    $('tabs').replaceChildren()
+    for(const [key,match] of Object.entries(filters)){
+      const b=btn(key,()=>{tab=key;reset()})
+      b.append(node('span',base.filter(match).length))
+      b.setAttribute('aria-pressed',String(key===tab))
+      $('tabs').append(b)
+    }
+    const hits=base.filter(filters[tab]).sort(byDate(meta,oldest))
+    pendingFilter=keepRows && (pendingFilter || hits.length!==filtered.length)
+    filtered=hits
+    $('csv').disabled=!hits.length
+    $('csv').title='The '+hits.length+' rows the Work page shows now, including private notes'
+    if(keepRows)return
+    page=Math.max(0,Math.min(page,Math.ceil(hits.length/60)-1))
+    const view=hits.slice(page*60,page*60+60)
+    $('byDate').textContent='Date '+(oldest?'▲':'▼')
+    $('byDate').title=$('byDate').ariaLabel=oldest?'Date, oldest first. Show newest first':'Date, newest first. Show oldest first'
+    const list=$('list');list.replaceChildren()
+    if(!view.length){
+      const none=node('p',q||p||s?'No matches in '+tab+'. ':tab==='Needs me'?'No plan has an open question for you.':'Nothing here yet.','empty')
+      if((q||p||s)&&base.length)none.append(btn('Show '+base.length+' in All',()=>{tab='All';reset()},'primary'))
+      list.append(none)
+    }
+    for(const r of view){
+      const m=meta(r),line=node('div',null,'row'+(m.pin?' pinned':''))
+      const pin=btn(m.pin?'★':'☆',()=>{
+        if(m.pin && !confirm('Unpin '+r.title+'?'))return
+        db.set({...meta(r),pin:!m.pin});reset()
+      },'star')
+      pin.setAttribute('aria-label',(m.pin?'Unpin ':'Pin ')+r.title)
+      pin.setAttribute('aria-pressed',String(m.pin))
+      const project=node('span',r.project,'project')
+      project.title=r.project
+      const title=r.chats[0]?.name || r.title
+      const pick=btn(title,()=>detail(r),'pick')
+      pick.title=title+' · '+(r.next || r.left || 'View details')
+      if(r.open)pick.prepend(node('i',null,'dot'))
+      if(r.chats[0]?.warning)pick.prepend(node('span','Check','flag'))
+      const who=node('div',null,'who')
+      who.append(pick,r.file?openPlan(r,'.task/'+r.file,'file'):node('span','Unlinked','file'))
+      const say=saysNow(r),now=node('span',say.text||(r.file&&!r.pending?'No open steps':'–'),say.text?'now':'now none')
+      now.title=say.text
+      if(say.ask)now.prepend(node('span','Question','flag'))
+      const state=states('Set status');state.value=status(r)
+      state.dataset.tone=tone[state.value]||'neutral'
+      state.setAttribute('aria-label','Status · '+title)
+      state.onchange=()=>{db.set({...meta(r),status:state.value});draw()}
+      const note=noteField(r,title)
+      const actions=node('div',null,'actions')
+      if(r.file)actions.append(compact(copy('Copy line','continue from .task/'+r.file),'Copy line','Copy line: continue from .task/'+r.file))
+      if(r.dir)actions.append(compact(editor(r),'Code'),compact(terminal(r),'Term','Open Terminal in '+r.project))
+      const date=node('span',r.at===undefined?'–':fmt(r.at),'date')
+      if(r.at!==undefined)date.title='Last activity · '+new Date(r.at).toLocaleString('en-GB')
+      line.append(pin,date,project,who,now,state,note,actions)
+      list.append(line)
+    }
+    $('range').textContent=view.length?(page*60+1)+'–'+(page*60+view.length)+' of '+hits.length:'0 items'
+    $('prev').disabled=!page;$('next').disabled=(page+1)*60>=hits.length
+    for(const dot of document.querySelectorAll('#radar circle[data-name]'))dot.classList.toggle('chosen',p===dot.dataset.name)
+  }
+  const recent=new Map()
+  for(const r of rows)if(r.dir)recent.set(r.project,Math.max(recent.get(r.project)||0,r.at))
+  const projects=[...recent].sort((a,b)=>b[1]-a[1]).slice(0,500)
+  const idle=projects.length+' projects · last activity'
+  $('caption').textContent=idle
+  const points=[]
+  projects.forEach(([name,at],i)=>{
+    const days=Math.max(0,(now-at)/86400000)
+    const radius=days<7?14+days*24/7:days<15?38+(days-7)*25/8:63+Math.min(15,days-15)*28/15
+    let x,y
+    for(let j=0;j<60;j++){
+      const angle=2.4*(i+j)
+      x=104+radius*Math.cos(angle);y=104+radius*Math.sin(angle)
+      if(Math.abs(x-104)<12 && y<104)continue
+      if(points.every(([a,b])=>Math.hypot(x-a,y-b)>9))break
+    }
+    points.push([x,y])
+    const dot=document.createElementNS('http://www.w3.org/2000/svg','circle')
+    const label=name+' · '+(days<1?'today':Math.floor(days)+'d ago')
+    for(const [k,v] of Object.entries({cx:x,cy:y,r:4,tabindex:0,role:'button','aria-label':label,'data-name':name}))dot.setAttribute(k,v)
+    dot.onmouseenter=dot.onfocus=()=>$('caption').textContent=label
+    dot.onmouseleave=dot.onblur=()=>$('caption').textContent=idle
+    dot.onclick=()=>{ $('project').value=$('project').value===name?'':name;$('find').value='';$('filter').value='';tab='All';reset() }
+    dot.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();dot.onclick()}}
+    $('radar').append(dot)
+  })
+  draw()
+  const home=homePage({$,node,btn,hours,now,placesAround,open(project){
+    $('project').value=project;$('find').value='';$('filter').value='';tab='All';reset()
+    location.hash='work'
+  }})
+  function turn(){
+    const work=/^#(work$|map=)/.test(location.hash)
+    $('home').hidden=work;$('workList').hidden=$('workHead').hidden=!work
+    for(const [id,on] of [['toHome',!work],['toWork',work]])on?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
+    if(!work)home()
+  }
+  addEventListener('hashchange',turn)
+  turn()
+  // the map was open when the page was reloaded
+  if(openMap&&location.hash.startsWith('#map=')){
+    let name=''
+    try{name=decodeURIComponent(location.hash.slice(5))}catch{}
+    openMap(name)
+  }
+}
+

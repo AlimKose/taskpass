@@ -13,7 +13,7 @@ test("Auto opens past another chat's dirty files when this chat changed nothing"
 })
 
 test("the files a Bash call of this chat added go on, named in the seed as the next chat's; another chat's stay out", async ($, on) => {
-  const v = world()
+  const v = planWorld()
   engine(on, v)
   await start($, v)
   v.dirty = ' M other.ts'
@@ -23,20 +23,20 @@ test("the files a Bash call of this chat added go on, named in the seed as the n
   }
   await $.tool.call({ tool: 'Bash', command: 'node gen.mjs' } as any)
   await $.turn.complete(turn)
-  expect(v.opened.length).toBe(1)
+  expect(clears(v)).toBe(1)
   expect(slot(v, 'handover')).toEqual({
     cwd: 'C:/repo',
-    at: NOW,
-    text: `continue from .task/w.md${nl}Uncommitted from the previous chat, yours: made.ts. Check git diff and commit them as your own.`,
+    at: v.now,
+    text: `${SEED}${nl}The previous chat's last answer, word for word:${nl}ok${nl}Uncommitted from the previous chat, yours: made.ts. Check git diff and commit them as your own.`,
     goal: null,
     file: 'w.md',
-    from: 's1',
+    via: 'clear', from: 's1',
     own: ['made.ts'],
   })
 })
 
 test('the files a PowerShell call of this chat added are its own as those of a Bash call are', async ($, on) => {
-  const w = world()
+  const w = planWorld()
   engine(on, w)
   await start($, w)
   w.dirty = ' M other.ts'
@@ -108,6 +108,47 @@ test('a Bash call that adds more than 200 paths marks the chat full with the cou
   expect(v.store['touched:s1']).toEqual({ paths: [], full: true, at: NOW, why: { cause: 'cap', where: 'bash', n: 201 } })
 })
 
+// the night of 2026-12-23: a chat of 18 steps reached 217 paths, nearly all committed long before, and could never renew again
+test('paths this chat committed leave its list: 210 touched over 21 commands with 10 still dirty is not full, and the renewal names those 10', async ($, on) => {
+  const v = planWorld()
+  engine(on, v)
+  await start($, v)
+  for (let k = 0; k < 21; k++) {
+    // the batch before is committed: the tree is clean again
+    v.dirty = ''
+    v.tool = () => {
+      v.dirty = Array.from({ length: 10 }, (_, i) => `?? b${k}f${i}.ts`).join(nl)
+      return { result: {} }
+    }
+    await $.tool.call({ tool: 'Bash', command: 'node gen.mjs' } as any)
+  }
+  const last = Array.from({ length: 10 }, (_, i) => `b20f${i}.ts`)
+  expect(v.store['touched:s1']).toEqual({ paths: last.map(f => `:(top)${f}`), full: false, at: v.now })
+  await $.turn.complete(turn)
+  expect(clears(v)).toBe(1)
+  expect((slot(v, 'handover') as { own: string[] }).own).toEqual(last)
+})
+
+test('past the cap an edited file that is committed leaves the list; one still dirty and one under an untracked folder stay, one outside the repo goes', async ($, on) => {
+  const v = world()
+  v.store['touched:s1'] = { paths: [...Array.from({ length: 198 }, (_, i) => `C:/repo/src/e${i}.ts`), 'C:/Temp/scratch/note.py', ':(top)lib/gone.ts'], full: false, at: 0 }
+  v.dirty = [' M src/e7.ts', '?? fresh/'].join(nl)
+  engine(on, v)
+  await start($, v)
+  await $.tool.call({ tool: 'Write', file_path: 'C:/repo/fresh/new.ts', content: 'x' } as any)
+  expect(v.store['touched:s1']).toEqual({ paths: ['C:/repo/src/e7.ts', 'C:/repo/fresh/new.ts'], full: false, at: NOW })
+})
+
+test('past the cap a tree that cannot be read marks the chat full as before', async ($, on) => {
+  const v = world()
+  v.store['touched:s1'] = { paths: Array.from({ length: 200 }, (_, i) => `C:/repo/src/e${i}.ts`), full: false, at: 0 }
+  engine(on, v)
+  await start($, v)
+  v.gitFails = true
+  await $.tool.call({ tool: 'Write', file_path: 'C:/repo/src/new.ts', content: 'x' } as any)
+  expect(v.store['touched:s1']).toEqual({ paths: [], full: true, at: NOW, why: { cause: 'cap', where: 'bash', n: 201 } })
+})
+
 test('changes taskpass cannot tell apart hold the renewal, named; a clean tree goes', async ($, on) => {
   const w = planWorld()
   w.store['touched:s1'] = { paths: [], full: true, at: 0 }
@@ -148,19 +189,18 @@ test("a clear names the chat's uncommitted files, one another chat changed in th
   expect((w.store['touched:s2'] as { paths: string[] }).paths).toEqual([':(top)a.ts', ':(top)b.ts', ':(top)c.ts'])
 })
 
-test('a stored hand-over passes on only sane file names', async ($, on) => {
+test('a shared record alone transfers no file names', async ($, on) => {
   const w = world({ startedAt: NOW + 1_000, now: NOW + 5_000 })
   w.store.handover = { cwd: 'C:/repo', at: NOW, text: 'continue', goal: null, file: 'w.md', own: [5, 'x'.repeat(300), '', 'ok.ts'] }
   engine(on, w)
   await start($, w)
   await drain()
-  expect(w.submitted).toEqual(['continue'])
-  expect((w.store['touched:s1'] as { paths: string[] }).paths).toEqual([':(top)ok.ts'])
+  expect(w.submitted).toEqual([])
+  expect(w.store['touched:s1']).toBeUndefined()
 })
 
 test('Bash calls that move the chat to a folder with no git repo do not hold its renewal', async ($, on) => {
-  const w = world({ repo: 'C:/repo' })
-  w.store[PROJECT] = TAB
+  const w = planWorld({ repo: 'C:/repo' })
   engine(on, w)
   await start($, w)
   w.tool = () => {
@@ -175,15 +215,14 @@ test('Bash calls that move the chat to a folder with no git repo do not hold its
     return { result: {} }
   }
   await bash($, 'cd /c/repo; node edit.mjs')
-  expect(w.store['touched:s1']).toEqual({ paths: [':(top)a.ts'], full: false, at: NOW })
+  expect(w.store['touched:s1']).toEqual({ paths: [':(top)a.ts'], full: false, at: w.now })
   await $.turn.complete(turn)
-  expect(w.opened).toEqual([NEW_TAB])
+  expect(clears(w)).toBe(1)
   expect((slot(w, 'handover') as { own?: string[] }).own).toEqual(['a.ts'])
 })
 
 test('one git status that fails after a command costs that command alone: the next good one names its files', async ($, on) => {
-  const w = world()
-  w.store[PROJECT] = TAB
+  const w = planWorld()
   engine(on, w)
   await start($, w)
   w.dirty = ' M other.ts'
@@ -195,7 +234,7 @@ test('one git status that fails after a command costs that command alone: the ne
   await bash($, 'node edit.mjs')
   w.gitFails = false
   await $.turn.complete(turn)
-  expect(w.opened).toEqual([NEW_TAB])
+  expect(clears(w)).toBe(1)
   expect((slot(w, 'handover') as { own?: string[] }).own).toEqual(['mine.ts'])
 })
 

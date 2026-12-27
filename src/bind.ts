@@ -2,12 +2,12 @@
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { Bond, TitleDue } from '../types'
+import type { Bond, FarPlan, TitleDue } from '../types'
 import { TAG } from './legacy.mjs'
-import { boundFile, findTaskDir, freeFor, homeDir, MAX_BYTES, measure, nearestTaskDir } from './place.ts'
-import { bondKey, HANDOVER_TTL_MS, handoverKey, KEEP_BONDS, MAX_BONDS, prune, saneBond, saneCount, saneHandover, thrice } from './store.ts'
-import { ARCHIVE_NAME, isUint, normPath, SAFE_FILE, samePath, utcDay } from './text.ts'
-import { CODE_COUNT, codeAt, codeIndex, inheritedCode, MAX_CHATS, MAX_TITLE_CHARS, planCode, SANE_TITLE, titleOf, withCode } from './title.ts'
+import { autoHome, boundFile, findTaskDir, freeFor, homeDir, isTaskDir, MAX_BYTES, measure, nearestTaskDir, planText } from './place.ts'
+import { atOf, bondKey, HANDOVER_TTL_MS, handoverKey, KEEP_BONDS, MAX_BONDS, MAX_FAR, prune, saneBond, saneCount, saneFar, saneHandover, thrice, wroteKey } from './store.ts'
+import { ARCHIVE_NAME, isNewName, isUint, MAX_TITLE_CHARS, NAME_CHARS, normPath, SAFE_FILE, samePath, SANE_TITLE, TASK_REF, taskRefs, unescapeDots, utcDay } from './text.ts'
+import { CODE_COUNT, codeAt, codeIndex, inheritedCode, MAX_CHATS, planCode, stemOf, titleOf, withCode } from './title.ts'
 
 const titled = atom({ plugin: 'taskpass', key: 'titled' } as const, null)
 // the title a bind made where no command may run (a tool call, a turn end): written from the next event that holds no turn
@@ -16,13 +16,45 @@ const titleDue: Atom<TitleDue | null> = atom({ plugin: 'taskpass', key: 'titleDu
 const ownTitle: Atom<TitleDue | null> = atom({ plugin: 'taskpass', key: 'ownTitle' } as const, null)
 // one `.task/<file>.md` in a text is the chat's file; two or more name no single piece of work. taskpass's own label for a line
 // saved to another file also names the file the old chat stays on: that one is the old chat's, so a pasted label names one
-// a dot that ends the sentence is no part of the name; .md.bak still is one
-const TASK_REF = /\.task[\\/]([A-Za-z0-9._-]{1,80}\.md)(?![A-Za-z0-9_-]|\.[A-Za-z0-9._-])/g
-const STAYS_ON = /this chat stays on \.task[\\/][A-Za-z0-9._-]{1,80}\.md(?![A-Za-z0-9._-])/g
+const STAYS_ON = new RegExp(`this chat stays on \\.task[\\\\/][${NAME_CHARS}]{1,80}\\.md(?![${NAME_CHARS}])`, 'g')
 export function namedFile(text: string): string | null {
-  const names = new Set([...text.replace(STAYS_ON, '').matchAll(TASK_REF)].map(m => m[1] ?? ''))
+  const names = taskRefs(unescapeDots(text).replace(STAYS_ON, ''))
   const [one] = names
-  return names.size === 1 && one !== undefined && SAFE_FILE.test(one) && !ARCHIVE_NAME.test(one) ? one : null
+  return names.length === 1 && one !== undefined && SAFE_FILE.test(one) && !ARCHIVE_NAME.test(one) ? one : null
+}
+// the person's other name for a chat: the title taskpass gave it (w7-login-page-95, s36·local·2), typed as the tab or the prompt line shows it. It
+// names a plan only where the store counted that many chats of the plan, the stem is the file's and the code is the one in the
+// file; two plans name none, and a text that names a .task file goes by that file. The first TITLE_SCAN characters {1..4000} of
+// the prompt are read, one listing of the store's keys only when a title-shaped word stands there, at most MAX_TITLE_FILES reads
+const TITLE_SCAN = 4_000
+const MAX_TITLE_FILES = 5
+const TITLE_WORD = /(?<![A-Za-z0-9_.\u00b7/\\-])(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*-|[A-Za-z][A-Za-z0-9._-]*(?:\u00b7[A-Za-z0-9._-]+)*\u00b7)([1-9][0-9]{0,3})(?![A-Za-z0-9_\u00b7-]|[./\\][A-Za-z0-9])/g
+export async function titledFile($: any, text: string): Promise<string | null> {
+  try {
+    if (text.search(TASK_REF) !== -1) return null
+    const words = new Map([...text.slice(0, TITLE_SCAN).matchAll(TITLE_WORD)].filter(m => m[0].length <= MAX_TITLE_CHARS).map(m => [m[0].toLowerCase(), Number(m[1])] as const))
+    const dir = words.size > 0 ? await findTaskDir($) : null
+    if (dir === null) return null
+    const head = `chatCount:${normPath(dir)}#`
+    const files = ((await $.store.keys()) as string[]).filter(key => key.startsWith(head)).map(key => key.slice(head.length)).filter(f => SAFE_FILE.test(f) && !ARCHIVE_NAME.test(f))
+    const near = files.flatMap(file => [...words].filter(([w, n]) => w.endsWith(`${stemOf(file)}-${n}`) || w === titleOf(null, file, n)?.toLowerCase()).map(([word, n]) => ({ file, word, n })))
+    const hit = new Set<string>()
+    for (const { file, word, n } of near.slice(0, MAX_TITLE_FILES)) {
+      if (n > saneCount(await $.store.get(`${head}${file}`), MAX_CHATS)) continue
+      const st = await $.fs.stat(`${dir}/${file}`).catch(() => null)
+      if (st === null || st.isLink === true || st.size >= MAX_BYTES) continue
+      const has = planCode(await $.fs.read(`${dir}/${file}`))
+      if (word === titleOf(has !== null && 'code' in has ? has.code : null, file, n)?.toLowerCase()) hit.add(file)
+    }
+    const [one] = hit
+    return hit.size === 1 && one !== undefined ? one : null
+  } catch {
+    return null
+  }
+}
+// what a prompt names: one .task file, else one chat title
+export async function namedPlan($: any, text: string): Promise<string | null> {
+  return namedFile(text) ?? (await titledFile($, text))
 }
 // one driver chat per plan file (I1), fenced by a token that only grows (I4). lease:<folder>#<file> = { session, token, at,
 // title? }, written by store CAS alone (ifVersion, measured atomic across processes on 2.1.353), never by a plain set. A grant
@@ -60,12 +92,13 @@ async function ownTitleNow($: any): Promise<string | null> {
 }
 // takes the file's lease when free or expired, renews it when this chat holds it; null = another chat drives, or the store
 // refused. Returns the lease as written
-export async function claimLease($: any, file: string): Promise<Lease | null> {
+export async function claimLease($: any, file: string, recipient?: string): Promise<Lease | null> {
   try {
     const dir = await findTaskDir($)
     if (dir === null) return null
     const key = leaseKey(dir, file)
     const sid: string = await $.session.id()
+    if (recipient !== undefined && recipient !== sid) return null
     const now: number = await $.clock.now()
     const held: any = await thrice(() => $.store.get(key, { isVersioned: true }))
     noCas = !Number.isInteger(held?.version)
@@ -75,7 +108,7 @@ export async function claimLease($: any, file: string): Promise<Lease | null> {
     if (l !== null && !mine && liveLease(l, now)) return null
     // a lease this chat freed for its hand-over stays free for the chat that takes it, while the record is young
     if (mine && l.at === 0) {
-      const h = saneHandover(await $.store.get(handoverKey(await homeDir($), file)).catch(() => null))
+      const h = saneHandover(await $.store.get(handoverKey(await autoHome($), file, sid)).catch(() => null))
       if (h !== null && now - h.at <= HANDOVER_TTL_MS) return null
     }
     // a value taskpass cannot read is taken over above its token, if it has one: the token never goes back
@@ -83,9 +116,21 @@ export async function claimLease($: any, file: string): Promise<Lease | null> {
     const old = l?.token ?? (isUint(raw, MAX_LEASE_TOKEN) ? (raw as number) : 0)
     const title = await ownTitleNow($).catch(() => null)
     const next: Lease = { session: sid, token: mine ? old : Math.min(old + 1, MAX_LEASE_TOKEN), at: now, ...(title !== null ? { title } : {}) }
-    const r: any = await thrice(() => $.store.set(key, next, { ifVersion: held.version }))
+    const r: any = await thrice(async () => {
+      if (recipient !== undefined && recipient !== await $.session.id()) return null
+      return $.store.set(key, next, { ifVersion: held.version })
+    })
     if (r?.isSet !== true) return null
     if (l === null) await pruneLeases($, now).catch(() => {})
+    if (recipient !== undefined && recipient !== await $.session.id()) {
+      // Undo only the exact grant, never a successor's or a renewed lease.
+      const latest = await $.store.get(key, { isVersioned: true })
+      const grant = saneLease(latest?.value)
+      if (Number.isSafeInteger(latest?.version) && latest.version > 0 &&
+          grant?.session === sid && grant.token === next.token && grant.at === now)
+        await $.store.set(key, { session: sid, token: next.token, at: 0 }, { ifVersion: latest.version })
+      return null
+    }
     return next
   } catch {
     return null
@@ -128,10 +173,24 @@ export async function leaseHolder($: any, file: string): Promise<string | null> 
     return null
   }
 }
+// who holds each of these plans, for the Open plans window: the same name as leaseHolder gives, and whether the lease is live. One
+// store read per file, {0..MAX_HOLDER_FILES} files, on a press only; a read that fails or a lease out of its bounds names nobody
+const MAX_HOLDER_FILES = 40
+export async function planHolders($: any, dir: string, files: readonly string[]): Promise<Map<string, { chat: string; live: boolean }>> {
+  const out = new Map<string, { chat: string; live: boolean }>()
+  const now: number = await $.clock.now()
+  await Promise.all(
+    files.slice(0, MAX_HOLDER_FILES).map(async file => {
+      const l = saneLease(await $.store.get(leaseKey(dir, file)).catch(() => null))
+      if (l !== null) out.set(file, { chat: l.title ?? `chat ${l.session.replace(/[^A-Za-z0-9-]/g, '').slice(0, 8)}`, live: liveLease(l, now) })
+    }),
+  )
+  return out
+}
 // another chat holds the file's lease and it is live; a read that fails counts as driven, so nothing is saved on it
-export async function drivenByOther($: any, file: string): Promise<boolean> {
+export async function drivenByOther($: any, file: string, at: string | null = null): Promise<boolean> {
   try {
-    const dir = await findTaskDir($)
+    const dir = at ?? (await findTaskDir($))
     if (dir === null) return true
     const l = saneLease(await $.store.get(leaseKey(dir, file)))
     return l !== null && l.session !== (await $.session.id()) && liveLease(l, await $.clock.now())
@@ -153,24 +212,34 @@ async function pruneLeases($: any, now: number): Promise<void> {
 
 // binds this chat to a file: its Auto switch and count come from that file's key. The chat takes its title here, unless the
 // caller titles it another way (a typed prompt's UserPromptSubmit returns it). Off keeps the bond too. The file's lease is
-// taken when free; held by another chat, the bond stands and the chat drives nothing. A move frees the old one
-export async function bind($: any, file: string, title = true): Promise<void> {
+// taken when free; held by another chat, the bond stands and the chat drives nothing. A move frees the old one. other = the .task
+// folder of another project the plan is in: a press of Auto took it there, or a hand-over of such a chat carries it
+export async function bind($: any, file: string, title = true, other: string | null = null, recipient?: string): Promise<void> {
   const was = await boundFile($).catch(() => null)
-  const dir = await nearestTaskDir($)
-  const b: Bond = { file, at: await $.clock.now(), ...(dir !== null ? { dir } : {}), home: await homeDir($) }
-  await $.store.set(bondKey(await $.session.id()), b)
-  await prune($, 'bond:', v => saneBond(v)?.at ?? 0)
+  const dir = other ?? (await nearestTaskDir($))
+  const b: Bond = { file, at: await $.clock.now(), ...(dir !== null ? { dir } : {}), home: await homeDir($), ...(other !== null ? { other: true as const } : {}) }
+  // before the bond moves: the lease is found by the folder the old one names
+  if (recipient !== undefined && (await $.session.id() !== recipient || (was !== null && was !== file))) return
   if (was !== null && was !== file) await releaseLease($, was)
-  await claimLease($, file)
+  const sid = await $.session.id()
+  if (recipient !== undefined && (recipient !== sid || (was !== null && was !== file))) return
+  await $.store.set(bondKey(sid), b)
+  if (recipient !== undefined && await $.session.id() !== recipient) return
+  await prune($, 'bond:', v => saneBond(v)?.at ?? 0)
+  if (recipient !== undefined && await $.session.id() !== recipient) return
+  await claimLease($, file, recipient)
+  if (recipient !== undefined && await $.session.id() !== recipient) return
   await measure($)
-  if (title) await retitle($, file).catch(() => {})
+  if (title) await retitle($, file, recipient).catch(() => {})
 }
 // a bind with no prompt after it still gets its title: made here, written by putTitle at this turn's end, or by the next prompt
 // if no turn end came
-async function retitle($: any, file: string): Promise<void> {
+async function retitle($: any, file: string, recipient?: string): Promise<void> {
+  if (recipient !== undefined && await $.session.id() !== recipient) return
   const title = await chatTitle($, file)
   if (title === null) return
   const at: number = (await $.session.usage()).startedAt
+  if (recipient !== undefined && await $.session.id() !== recipient) return
   await update($, titleDue, () => ({ at, title }))
 }
 // this chat's due title, taken once; another chat's stays for it. A read first: a prompt with nothing due writes nothing
@@ -186,10 +255,12 @@ export async function takeDue($: any): Promise<string | null> {
   return typeof title === 'string' && title.length <= MAX_TITLE_CHARS && SANE_TITLE.test(title) ? title : null
 }
 // only from an event that holds no turn: session start, a command's hook, turn.complete
-export async function putTitle($: any): Promise<void> {
+export async function putTitle($: any, recipient?: string): Promise<void> {
   const title = await takeDue($)
   if (title === null) return
+  if (recipient !== undefined && await $.session.id() !== recipient) return
   await markOwn($, title)
+  if (recipient !== undefined && await $.session.id() !== recipient) return
   void $.command.run({ command: 'rename', args: title }).catch(() => {})
 }
 export async function markOwn($: any, title: string): Promise<void> {
@@ -204,15 +275,43 @@ async function moveTitle($: any, file: string): Promise<void> {
   const title = await newTitle($, file)
   if (title !== null) await update($, titleDue, () => ({ at, title }))
 }
-// an unbound chat takes the one file a prompt or a goal names; a bound one keeps its file
+// the .task folders a text gives this plan by a full path: a path as it stands, in quotes, as a file:/// link or after an @. null =
+// one of them leads to another machine, which is never asked: that would sign in there. A path relative to a folder gives none.
+// taskpass's own words for a plan of another project (inFolder) give the folder after the name, brackets one deep in it allowed
+const SPOT = /(["'`])((?:[A-Za-z]:[\\/]|\/(?!\/))[^"'`\n]{0,1000})\1|[^\s"'`<>|(),;=]+/g
+const IN_FOLDER = new RegExp(`(?<![\\w./\\\\-])\\.task[\\\\/]([${NAME_CHARS}]{1,80}\\.md) \\(in ((?:[^()\\n]|\\([^()\\n]{0,1000}\\)){1,1000})\\)`, 'g')
+export function foldersNamed(text: string, file: string, drive: boolean): string[] | null {
+  const dirs: string[] = []
+  const spots = [...text.matchAll(SPOT)].map(m => m[2] ?? m[0]).filter(said => said.includes('.task'))
+  const after = [...text.matchAll(IN_FOLDER)].map(m => `${m[2]}/.task/${m[1]}`)
+  for (const said of [...spots, ...after]) {
+    const p = said.replace(/^@/, '').replace(/^file:\/\/\/(?=[A-Za-z]:)/i, '').replace(/^file:\/\/(?=\/)/i, '')
+    const at = [...p.matchAll(TASK_REF)].find(x => x[1] === file)?.index
+    if (at === undefined) continue
+    if (/^(?:[\\/]{2}|file:)/i.test(p)) return null
+    if (!/^(?:[A-Za-z]:)?[\\/]/.test(p)) continue
+    const dir = fullPath(`${p.slice(0, at)}.task`, drive)
+    if (dir === null) return null
+    if (!dirs.some(d => samePath(d, dir))) dirs.push(dir)
+  }
+  return dirs
+}
+// an unbound chat takes the one file a prompt or a goal names; a bound one keeps its file. A full path says which folder's plan it is:
+// the chat works there as after a press on a plan it wrote (pressFree), and a plan that is not there, a link or two folders bind nothing
 export async function bindNamed($: any, text: string, title = true): Promise<void> {
   try {
-    const file = namedFile(text)
-    if (file !== null && (await freeFor($, file))) await bind($, file, title)
+    const file = await namedPlan($, text)
+    if (file === null || !(await freeFor($, file))) return
+    const dirs = foldersNamed(text, file, /^[A-Za-z]:/.test(await $.session.cwd()))
+    const [dir] = dirs ?? []
+    if (dirs === null || dirs.length > 1) return
+    const own = dir !== undefined ? await nearestTaskDir($) : null
+    if (dir === undefined || (own !== null && samePath(own, dir))) return void (await bind($, file, title))
+    if ((await isTaskDir($, dir)) && (await planText($, dir, file)) !== null) await bind($, file, title, dir)
   } catch {}
 }
 // the file this chat's own handoff-write call writes is its file, a move included
-export const HANDOFF_WRITE = new RegExp(`(?:${TAG})-write\\.mjs["']?\\s+(?:[^\\s"']*[\\\\/])?\\.task[\\\\/]([A-Za-z0-9._-]{1,80}\\.md)(?![A-Za-z0-9._-])`)
+export const HANDOFF_WRITE = new RegExp(`(?:${TAG})-write\\.mjs["']?\\s+(?:[^\\s"']*[\\\\/])?\\.task[\\\\/]([${NAME_CHARS}]{1,80}\\.md)(?![${NAME_CHARS}])`)
 export async function bindWritten($: any, command: string): Promise<void> {
   try {
     const file = HANDOFF_WRITE.exec(command)?.[1] ?? null
@@ -231,7 +330,7 @@ export async function bindWritten($: any, command: string): Promise<void> {
 
 // the plan a chat writes is its file: an unbound chat takes the first .task file its own Edit or Write names, in this
 // folder's .task and nowhere else. No token is spent: the bond is taskpass's, the model is told nothing
-const TASK_PATH = /^(.*[\\/]\.task)[\\/]([^\\/]+\.md)$/
+export const TASK_PATH = /^(.*[\\/]\.task)[\\/]([^\\/]+\.md)$/
 // the plan file of this project a path names, or null: no archive, no other folder
 export async function planAt($: any, p: unknown): Promise<{ dir: string; file: string } | null> {
   const m = typeof p === 'string' ? TASK_PATH.exec(p) : null
@@ -257,9 +356,15 @@ export async function bindEdited($: any, p: string): Promise<void> {
 // whose command names .task plans takes the one that changed on disk while it ran. None or several changed, or another chat drives
 // it: no bind. Two stats a name, {1..20} names, and nothing at all for a command that names no plan
 const MAX_SHELL_PLANS = 20
+type Stamp = { at: number; size: number }
+async function stampOf($: any, dir: string | null, n: string): Promise<Stamp | null> {
+  const st = dir !== null ? await $.fs.stat(`${dir}/${n}`).catch(() => null) : null
+  return st !== null && st.kind === 'file' && st.isLink !== true ? { at: st.mtimeMs, size: st.size } : null
+}
+const moved = (a: Stamp | null, b: Stamp | null) => a !== null && (b === null || a.at !== b.at || a.size !== b.size)
 export async function bindShell($: any, e: any, next: (e: any) => Promise<any>): Promise<any> {
   const command = typeof e.command === 'string' ? e.command : ''
-  const names = e.agentId === undefined && command.includes('.task') ? [...new Set<string>([...command.matchAll(TASK_REF)].map(m => m[1] ?? ''))].filter(n => SAFE_FILE.test(n) && !ARCHIVE_NAME.test(n)) : []
+  const names: string[] = e.agentId === undefined && command.includes('.task') ? taskRefs(command).filter((n: string) => SAFE_FILE.test(n) && !ARCHIVE_NAME.test(n)) : []
   if (names.length === 0 || names.length > MAX_SHELL_PLANS) return next(e)
   const held = await boundFile($).catch(() => null)
   if (held !== null) {
@@ -268,25 +373,108 @@ export async function bindShell($: any, e: any, next: (e: any) => Promise<any>):
     if (names.includes(held)) await measure($).catch(() => null)
     return ran
   }
-  const stamp = async (dir: string | null, n: string): Promise<{ at: number; size: number } | null> => {
-    const st = dir !== null ? await $.fs.stat(`${dir}/${n}`).catch(() => null) : null
-    return st !== null && st.kind === 'file' && st.isLink !== true ? { at: st.mtimeMs, size: st.size } : null
-  }
   const dir = await findTaskDir($).catch(() => null)
   const since: number = await $.clock.now()
-  const before = await Promise.all(names.map(n => stamp(dir, n)))
+  const before = await Promise.all(names.map(n => stampOf($, dir, n)))
   const ran = await next(e)
   try {
     // the first plan of a project: its command makes the .task folder too, maybe below one of a folder above. A folder a cd brought
     // into sight has older plans
     const now = await findTaskDir($)
-    const after = await Promise.all(names.map(n => stamp(now, n)))
+    const after = await Promise.all(names.map(n => stampOf($, now, n)))
     const wrote = names.filter((_, i) => {
       const [a, b] = [after[i] ?? null, before[i] ?? null]
-      return a !== null && (now !== dir ? a.at >= since : b === null || a.at !== b.at || a.size !== b.size)
+      return now !== dir ? a !== null && a.at >= since : moved(a, b)
     })
     const [one] = wrote
     if (wrote.length === 1 && one !== undefined && (await freeFor($, one)) && !(await drivenByOther($, one))) await bind($, one)
+  } catch {}
+  return ran
+}
+
+// a chat started in one folder may work on a plan of another project: no write binds it there, but what it wrote is kept, so a press
+// of Auto can (pressFree). A command names such a plan in many ways, mostly by a variable (R=C:/x; $R/.task/w.md), so each absolute
+// folder in it is tried with each plan it names, and the disk says which one changed while it ran: two stats a pair, {1..MAX_PAIRS}
+// pairs, nothing for a command that names no plan or a bound chat. A script that names the plan only inside itself is not seen
+const MAX_PAIRS = 40
+const MAX_ROOTS = 8
+const MAX_COMMAND_SCAN = 100_000
+const MAX_FAR_KEYS = 100
+// a path to another machine is no root: asking for it would sign in there
+const FOLDER = /(?<![\w./\\:$%~}-])(?:[A-Za-z]:[\\/]|\/(?!\/))[^\s"'`;|&<>()$*?,=]*/g
+const QUOTED = /(["'])((?:[A-Za-z]:[\\/]|\/(?!\/))[^"'\n]{0,1000})\1/g
+const BESIDE = /(?<![\w./\\:$%~}-])((?:(?:\.\.?[\\/])*[\w-][^\s"'`;|&<>()$*?,=:]*|\.\.(?:[\\/]\.\.)*))[\\/]\.task[\\/]/g
+// the person's own folder, from where Claude Code keeps the transcript; none under another config folder
+const HOME_VAR = /(?<![\w/\\])(?:~|\$HOME|\$\{HOME\}|\$env:USERPROFILE)(?=[\\/])/gi
+// a/./b/../c is a/c; null = not a full path of this machine
+function fullPath(p: string, drive: boolean): string | null {
+  let s = p.replace(/\\+/g, '/')
+  if (s.startsWith('//')) return null
+  // Git Bash writes C:/x as /c/x
+  if (drive) s = s.replace(/^\/([a-z])(?=\/|$)/i, (_, d: string) => `${d.toUpperCase()}:`)
+  const head = /^(?:[A-Za-z]:)?\//.exec(s)?.[0]
+  if (head === undefined || (drive && head === '/')) return null
+  const out: string[] = []
+  for (const part of s.slice(head.length).split('/')) {
+    if (part === '..') out.pop()
+    else if (part !== '' && part !== '.') out.push(part)
+  }
+  return `${head}${out.join('/')}`
+}
+function rootsIn(command: string, cwd: string, home: string | null): string[] {
+  const drive = /^[A-Za-z]:/.test(cwd)
+  const text = home === null ? command : command.replace(HOME_VAR, () => home.split('\\').join('/'))
+  const said = [...[...text.matchAll(QUOTED)].map(m => m[2] ?? ''), ...[...text.matchAll(FOLDER)].map(m => m[0]), ...[...text.matchAll(BESIDE)].map(m => `${cwd}/${m[1]}/.task`)]
+  // a path that spells .task out goes first, then the folders a variable or an option names, the current one last
+  const plain = said.map(p => p.replace(/\\+/g, '/'))
+  const [near, rest] = [plain.filter(p => /\/\.task(?:\/|$)/.test(p)), plain.filter(p => !/\/\.task(?:\/|$)/.test(p))]
+  const roots = new Map<string, string>()
+  for (const p of [...near, ...rest, cwd]) {
+    const full = fullPath(p.replace(/\/\.task(?:\/.*)?$/, '/'), drive)?.replace(/\/$/, '')
+    if (full !== undefined && full !== '' && full.length <= 1_000 && !roots.has(normPath(full))) roots.set(normPath(full), full)
+    if (roots.size >= MAX_ROOTS) break
+  }
+  return [...roots.values()]
+}
+async function farPairs($: any, e: any): Promise<FarPlan[]> {
+  const cwd: string = await $.session.cwd()
+  const good = (n: string) => SAFE_FILE.test(n) && !ARCHIVE_NAME.test(n)
+  let pairs: FarPlan[] = []
+  if (typeof e.file_path === 'string') {
+    const m = TASK_PATH.exec(e.file_path)
+    const dir = m !== null ? fullPath(m[1] ?? '', /^[A-Za-z]:/.test(cwd)) : null
+    if (dir !== null && good(m?.[2] ?? '')) pairs = [{ dir, file: m![2]! }]
+  } else if (typeof e.command === 'string' && e.command.includes('.task')) {
+    const command: string = e.command.slice(0, MAX_COMMAND_SCAN)
+    const names = taskRefs(command).filter(good)
+    if (names.length === 0 || names.length > MAX_SHELL_PLANS) return []
+    const log: unknown = (await $.session.info()).transcriptPath
+    const home = typeof log === 'string' ? (/^(.+)[\\/]\.claude[\\/]projects[\\/]/.exec(log)?.[1] ?? null) : null
+    pairs = rootsIn(command, cwd, home).flatMap(root => names.map(file => ({ dir: `${root}/.task`, file })))
+  }
+  if (pairs.length === 0) return []
+  const own = await findTaskDir($)
+  return pairs.filter(p => own === null || !samePath(own, p.dir)).slice(0, MAX_PAIRS)
+}
+export async function watchFar($: any, e: any, next: (e: any) => Promise<any>): Promise<any> {
+  const free = e.agentId === undefined && (await boundFile($).catch(() => '')) === null
+  const pairs = free ? await farPairs($, e).catch(() => []) : []
+  if (pairs.length === 0) return next(e)
+  const before = await Promise.all(pairs.map(p => stampOf($, p.dir, p.file)))
+  const ran = await next(e)
+  try {
+    const after = await Promise.all(pairs.map(p => stampOf($, p.dir, p.file)))
+    const wrote = pairs.filter((_, i) => moved(after[i] ?? null, before[i] ?? null))
+    // the call itself may have bound the chat to a plan of its own project
+    if (wrote.length === 0 || (await boundFile($)) !== null) return ran
+    const plans: FarPlan[] = []
+    for (const p of wrote) if (await isTaskDir($, p.dir)) plans.push(p)
+    if (plans.length === 0) return ran
+    const key = wroteKey(await $.session.id())
+    const same = (a: FarPlan, b: FarPlan) => a.file === b.file && samePath(a.dir, b.dir)
+    const kept = saneFar(await $.store.get(key)).filter(k => !plans.some(p => same(p, k)))
+    await $.store.set(key, { at: await $.clock.now(), plans: [...kept, ...plans].slice(-MAX_FAR) })
+    await prune($, 'wrote:', atOf, MAX_FAR_KEYS, MAX_FAR_KEYS - 20)
   } catch {}
   return ran
 }
@@ -301,7 +489,8 @@ export async function inherit($: any, e: any): Promise<any> {
     if (!m || file === undefined || !SAFE_FILE.test(file) || ARCHIVE_NAME.test(file)) return e
     if (typeof e.content !== 'string' || e.content.length >= MAX_BYTES) return e
     const held = await boundFile($)
-    if (held === null || held === file) return e
+    // a plan named the new way has its name alone, no code of the plan it was split off
+    if (held === null || held === file || isNewName(file)) return e
     const dir = await findTaskDir($)
     if (dir === null || !samePath(dir, m[1] ?? '')) return e
     if ((await $.fs.stat(`${dir}/${file}`).catch(() => null)) !== null) return e
@@ -337,7 +526,9 @@ async function codeTop($: any, dir: string): Promise<number | null> {
     return null
   }
 }
-// the file's code, its Code: line written once; a line out of its bounds is the person's to fix and names no chat;
+// the file's code, its Code: line written once; a line out of its bounds is the person's to fix: nothing of it is read into the
+// title and nothing is written over it, the title goes on with the stem alone and the chat's start says so (a chat with no title
+// took the app's name after a clear, and the person could not tell it from the others);
 // past the 961st code there is none: the title goes on with the stem alone and the person hears so once a day
 async function fileCode($: any, dir: string, file: string): Promise<{ code: string | null } | null> {
   const p = `${dir}/${file}`
@@ -346,8 +537,8 @@ async function fileCode($: any, dir: string, file: string): Promise<{ code: stri
   const text: string = await $.fs.read(p)
   const has = planCode(text)
   if (has !== null && 'bad' in has) {
-    await Promise.resolve($.ui.toast(`taskpass: the Code: or ID: line of ${SAFE_FILE.test(file) ? file : 'the bound file'} is out of bounds, no title`)).catch(() => {})
-    return null
+    await Promise.resolve($.ui.toast(`taskpass: the Code: or ID: line of ${SAFE_FILE.test(file) ? file : 'the bound file'} is out of bounds, so the title carries the file name alone. Delete the line and taskpass writes a code`)).catch(() => {})
+    return { code: null }
   }
   if (has !== null) return has
   const top = await codeTop($, dir)
@@ -380,13 +571,16 @@ export async function chatTitle($: any, file: string): Promise<string | null> {
     return startedAt
   })
   if (!mine) return null
+  // the title carried over a /clear names this plan already
+  const own = await read($, ownTitle)
+  if (own?.at === startedAt && (await titledFile($, own.title)) === file) return null
   return newTitle($, file)
 }
-// a title for this chat on the file: its code, and the chat counted as the file's next one
+// a title for this chat on the file: a new plan's own name, an old one's code and stem, and the chat counted as the file's next one
 async function newTitle($: any, file: string): Promise<string | null> {
   const dir = await findTaskDir($)
   if (dir === null) return null
-  const c = await fileCode($, dir, file)
+  const c = isNewName(file) ? { code: null } : await fileCode($, dir, file)
   if (c === null) return null
   const key = `chatCount:${normPath(dir)}#${file}`
   const n = Math.min(saneCount(await $.store.get(key), MAX_CHATS) + 1, MAX_CHATS)
@@ -397,12 +591,20 @@ async function newTitle($: any, file: string): Promise<string | null> {
 }
 
 // a title the chat already carries, a person's above all, is the chat's: the claim chatTitle makes is taken for it
-// taskpass's own title, back on a prompt or a resume, is no person's: it keeps what is due
-export async function keepTitle($: any, title?: string): Promise<void> {
+// taskpass's own title, back on a prompt or a resume, is no person's: it keeps what is due. A /clear leaves the title on the chat
+// and drops these atoms (2.1.358), so in a chat with no claim yet a title the store knows as given by taskpass is its own too.
+// true = taskpass's own
+export async function keepTitle($: any, title?: string): Promise<boolean> {
   const startedAt: number = (await $.session.usage()).startedAt
   const own = await read($, ownTitle)
-  if (title !== undefined && own?.at === startedAt && own.title === title) return
-  if ((await read($, titled)) !== startedAt) await update($, titled, () => startedAt)
+  if (title !== undefined && own?.at === startedAt && own.title === title) return true
+  const claimed = (await read($, titled)) === startedAt
+  if (!claimed && title !== undefined && title.length <= MAX_TITLE_CHARS && SANE_TITLE.test(title) && (await titledFile($, title)) !== null) {
+    await markOwn($, title)
+    return true
+  }
+  if (!claimed) await update($, titled, () => startedAt)
   await takeDue($)
   if (own !== null) await update($, ownTitle, () => null)
+  return false
 }

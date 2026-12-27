@@ -3,7 +3,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { AutoChat, BandSettings } from '../types'
-import { autoMoved, boundFile, homeDir } from './place.ts'
+import { autoHome, autoMoved, boundFile, homeDir } from './place.ts'
 import { loadPlatform } from './platform.ts'
 import { loadSound } from './sound.ts'
 import { atOf, AUTO_DEFAULTS, autoKey, chatKey, DEFAULTS, projectKey, prune, saneAuto, saneStored } from './store.ts'
@@ -38,7 +38,7 @@ export async function setAuto($: any, fn: (a: AutoChat) => AutoChat): Promise<vo
   const file = await boundFile($)
   if (file === null) return
   // the store is shared by every window: the limit counts every chat of this file
-  const key = autoKey(await homeDir($), file)
+  const key = autoKey(await autoHome($), file)
   const a = fn(saneAuto(await $.store.get(key).catch(() => null)) ?? (await read($, autoChat)))
   try {
     await $.store.set(key, a)
@@ -50,7 +50,7 @@ export async function setAuto($: any, fn: (a: AutoChat) => AutoChat): Promise<vo
 export async function boundAuto($: any): Promise<AutoChat | null> {
   const file = await boundFile($)
   if (file === null) return null
-  return saneAuto(await $.store.get(autoKey(await homeDir($), file)).catch(() => null)) ?? (await read($, autoChat))
+  return saneAuto(await $.store.get(autoKey(await autoHome($), file)).catch(() => null)) ?? (await read($, autoChat))
 }
 export async function autoOn($: any): Promise<boolean> {
   return (await boundAuto($))?.on === true

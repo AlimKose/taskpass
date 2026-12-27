@@ -16,15 +16,9 @@ const RING_S = 1.8
 const RING_SHAKE = [0, RING_DEG, -RING_DEG, RING_DEG, -RING_DEG, RING_DEG, 0, 0].map(d => `${d} 9 10`).join(';')
 const RING_TIMES = '0;0.07;0.17;0.27;0.37;0.47;0.55;1'
 export const RING = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${RING_W} ${RING_H}"><g fill="none" stroke="${HELP_BLUE}" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><animateTransform attributeName="transform" type="rotate" values="${RING_SHAKE}" keyTimes="${RING_TIMES}" dur="${RING_S}s" repeatCount="indefinite"/><circle cx="9" cy="10.5" r="5"/><path d="M9 7.8V10.5L10.9 11.7M5.6 14.4L4.3 16M12.4 14.4L13.7 16M9 5.3V3.4"/><path data-part="bells" fill="${HELP_BLUE}" stroke-width="1" d="M2.3 6.6A2.9 2.9 0 0 1 6.5 2.9ZM15.7 6.6A2.9 2.9 0 0 0 11.5 2.9Z"/></g></svg>`
-// the badge that stands for "running" on VS Code: a green gear one row button high that turns, the count of running jobs still
-// in its hole; past 99 the gear stays empty and "99+" stands beside it. A Button keeps only the text of its children and a Box
-// takes no press (webview 2.1.314), so it is drawn, not composed. SMIL in an image (SvgProps): it turns by itself, no timer and
-// no redraw. An image cannot read the theme, so the green is fixed (checked on dark and light in Edge); it reads no font of the
-// chat either, so it names one.
-const RUN_GREEN = '#3FB950'
 export const BADGE_H = 18
 const BADGE_MAX = 99
-const BADGE_DIGIT = 7
+const CENTER = BADGE_H / 2
 // a Button keeps only the plain text of its children, so a coloured text is a drawing with a small button beside it. It moves by
 // itself (SMIL: no timer, no redraw), names no font so the webview gives it the chat's, and textLength holds its width in any
 // font. The colours are fixed: 3:1 or more on Dark Modern's #1F1F1F and on white
@@ -40,49 +34,42 @@ const flashText = (text: string, x: number, y: number, fill: string, inner: stri
 // times when it is done (far under the three a second of WCAG 2.3.1); the line under it is as long as the percent
 const CHECK_W = 1.5
 const SLOW_FLASH = '<animate attributeName="opacity" values="1;1;0.15;1" keyTimes="0;0.8;0.9;1" dur="3s" repeatCount="indefinite"/>'
-export function checkMark(pct: number | null): { source: string; width: number; alt: string } {
-  const alt = pct === null ? 'Auto: plan not ready' : `Auto ${pct}%`
+export function checkMark(pct: number | null, wait: string | null = null): { source: string; width: number; alt: string } {
+  const alt = wait !== null ? `${wait.charAt(0).toUpperCase()}${wait.slice(1)}` : pct === null ? 'Auto: plan not ready' : `Auto ${pct}%`
   const color = pct === null || pct < 50 ? FLASH_RED : pct < 100 ? FLASH_YELLOW : FLASH_GREEN
   const width = textWidth(alt)
   const flash = pct === 100 ? '<animate attributeName="opacity" values="1;0.2;1" dur="1.6s" repeatCount="3"/>' : SLOW_FLASH
   const line = pct === null ? '' : `<path d="M0 ${BADGE_H - 1}H${width}" stroke="${color}" stroke-opacity="0.25" stroke-width="${CHECK_W}"/><path d="M0 ${BADGE_H - 1}H${(width * pct) / 100}" stroke="${color}" stroke-width="${CHECK_W}"/>`
-  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}">${flashText(alt, 0, GEAR_C - 1, color, flash)}${line}</svg>`, width, alt }
+  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}">${flashText(alt, 0, CENTER - 1, color, flash)}${line}</svg>`, width, alt }
 }
 // the Tasks text where taskpass cannot follow the plan: text and frame in red, one flash each 3 s
 const ALARM_PAD = 6
 export function tasksAlarm(text: string): { source: string; width: number } {
   const width = textWidth(text) + 2 * ALARM_PAD
-  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}"><g>${SLOW_FLASH}<rect x="0.75" y="0.75" width="${width - 1.5}" height="${BADGE_H - 1.5}" rx="4" fill="none" stroke="${FLASH_RED}" stroke-width="1.5"/>${flashText(text, ALARM_PAD, GEAR_C, FLASH_RED, '')}</g></svg>`, width }
+  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}"><g>${SLOW_FLASH}<rect x="0.75" y="0.75" width="${width - 1.5}" height="${BADGE_H - 1.5}" rx="4" fill="none" stroke="${FLASH_RED}" stroke-width="1.5"/>${flashText(text, ALARM_PAD, CENTER, FLASH_RED, '')}</g></svg>`, width }
 }
-const GEAR_TEETH = 8
-const GEAR_TURN_S = 6
-const GEAR_C = BADGE_H / 2
-// tooth tip, tooth root and the hole the count sits in, px from the centre
-const GEAR_TIP = 9
-const GEAR_ROOT = 7.7
-const GEAR_HOLE = 6.4
-const GEAR_FONT = 'Segoe UI, system-ui, sans-serif'
-const gearAt = (r: number, t: number) => `${(GEAR_C + r * Math.cos(t)).toFixed(2)} ${(GEAR_C + r * Math.sin(t)).toFixed(2)}`
-const GEAR_PATH = (() => {
-  const half = Math.PI / GEAR_TEETH
-  const teeth: string[] = []
-  for (let i = 0; i < GEAR_TEETH; i++) {
-    const t = (2 * i * Math.PI) / GEAR_TEETH
-    teeth.push(gearAt(GEAR_ROOT, t - 0.62 * half), gearAt(GEAR_TIP, t - 0.38 * half), gearAt(GEAR_TIP, t + 0.38 * half), gearAt(GEAR_ROOT, t + 0.62 * half))
-  }
-  const h = GEAR_HOLE
-  return `M${teeth.join('L')}Z M${GEAR_C + h} ${GEAR_C}A${h} ${h} 0 1 0 ${GEAR_C - h} ${GEAR_C}A${h} ${h} 0 1 0 ${GEAR_C + h} ${GEAR_C}Z`
-})()
-const GEAR = `<path d="${GEAR_PATH}" fill="${RUN_GREEN}" fill-rule="evenodd"><animateTransform attributeName="transform" type="rotate" from="0 ${GEAR_C} ${GEAR_C}" to="360 ${GEAR_C} ${GEAR_C}" dur="${GEAR_TURN_S}s" repeatCount="indefinite"/></path>`
-// one digit at 10 px, two at 8 px in the hole; 99+ at 10 px beside the gear (1 px under the old sizes)
-const BADGE_FONT = 10
-const BADGE_FONT_TWO = 8
+// One 5 by 7 dot matrix per digit. The last row lights at 2 s and stays lit
+// until the 3 s loop restarts. No font dependency or per-frame plugin calls.
+const DIGITS = [
+  [14,17,19,21,25,17,14], [4,12,4,4,4,4,14], [14,17,1,2,4,8,31],
+  [30,1,1,14,1,1,30], [2,6,10,18,31,2,2], [31,16,16,30,1,1,30],
+  [14,16,16,30,17,17,14], [31,1,2,4,8,8,8], [14,17,17,14,17,17,14],
+  [14,17,17,15,1,1,14], [0,4,4,31,4,4,0],
+]
 export function runBadge(n: number): { source: string; width: number } {
-  const past = n > BADGE_MAX
-  const count = past ? `${BADGE_MAX}+` : `${n}`
-  const width = past ? BADGE_H + 2 + count.length * BADGE_DIGIT : BADGE_H
-  const text = past
-    ? `<text x="${width}" y="${GEAR_C}" dominant-baseline="central" text-anchor="end" font-size="${BADGE_FONT}" font-weight="600" font-family="${GEAR_FONT}" fill="${RUN_GREEN}">${count}</text>`
-    : `<text x="${GEAR_C}" y="${GEAR_C}" dominant-baseline="central" text-anchor="middle" font-size="${count.length === 1 ? BADGE_FONT : BADGE_FONT_TWO}" font-weight="700" font-family="${GEAR_FONT}" fill="${RUN_GREEN}">${count}</text>`
-  return { source: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${BADGE_H}">${GEAR}${text}</svg>`, width }
+  const count = n > BADGE_MAX ? '99+' : String(Number.isInteger(n) && n > 0 ? n : 0)
+  const width = count.length * 15
+  const rows: string[] = []
+  for (let y = 0; y < 7; y++) {
+    let dots = ''
+    for (let i = 0; i < count.length; i++) {
+      const mask = DIGITS[count[i] === '+' ? 10 : Number(count[i])]![y]!
+      for (let x = 0; x < 5; x++) {
+        if (mask & (16 >> x)) dots += '<circle cx="' + (i * 15 + 2.5 + x * 2.5) + '" cy="' + (1.5 + 2.5 * y) + '" r="1.04"/>'
+      }
+    }
+    const at = ((y + 1) * 2 / 21).toFixed(6)
+    rows.push('<g><animate attributeName="opacity" calcMode="discrete" values="0.15;1;1" keyTimes="0;' + at + ';1" dur="3s" repeatCount="indefinite"/>' + dots + '</g>')
+  }
+  return { width, source: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + width + ' 18" fill="' + FLASH_RED + '">' + rows.join('') + '</svg>' }
 }

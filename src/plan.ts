@@ -85,7 +85,7 @@ function paneRows(all: TaskItem[]): TaskItem[] {
 // outside code fences and handoff blocks; next = the first open one with its wrapped lines, one line, capped.
 // An archive is never a plan.
 const STEP_BOX = /^([ \t]*)- \[([ xX])\] (.+)$/
-const FENCE = /^[ \t]*(`{3,}|~{3,})/
+export const FENCE = /^[ \t]*(`{3,}|~{3,})/
 const BLOCK_HEAD = new RegExp(`^## (?:${HEAD}) \\d{4}-\\d{2}-\\d{2}`)
 const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/
 export const MAX_STEP_CHARS = 300
@@ -104,7 +104,7 @@ const FINDINGS_HEAD = new RegExp(`^(#{1,4})[ \\t]+(?:${FINDINGS})[ \\t]*:?(?:[ \
 const MAX_HEAD_CHARS = 200
 type LineKind = { fenced: boolean; heading: boolean; quoted: boolean; finding: boolean }
 // one pass over the lines: inside a code fence (fence lines included), a heading, inside a handoff block, inside a Findings section
-function lineKinds(lines: string[]): LineKind[] {
+export function lineKinds(lines: string[]): LineKind[] {
   const out: LineKind[] = []
   let fence: string | null = null
   let quoted = false
@@ -179,7 +179,7 @@ export function wholeOf(lines: string[], b: PlanBox): string {
   }
   return parts.join(' ')
 }
-const outermost = (bs: PlanBox[]) => {
+export const outermost = (bs: PlanBox[]) => {
   const top = bs.reduce((min, b) => Math.min(min, b.indent), Infinity)
   return bs.filter(b => b.indent === top)
 }
@@ -234,6 +234,19 @@ function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines'
     }
   }
   return { first, holds, subOpen, stuck }
+}
+
+// the open boxes that wait, of steps and findings: held itself, or every open sub-box is. readSteps counts held findings only when no
+// step is free, as Auto needs it; here all count
+export function heldCount(text: string): number {
+  const { lines, boxes, found } = scanPlan(text)
+  const held = (b: PlanBox) => (holdOf(b.text) ?? holdOf(wholeOf(lines, b))) !== null
+  return walk({ lines, boxes, found: [] }).holds.length + outermost(found).filter(b => b.open && held(b)).length
+}
+
+// The plain Stop block uses the same order, sub-boxes and Findings as Auto.
+export function nextBoxLine(text: string): string | null {
+  return walk(scanPlan(text)).first?.text ?? null
 }
 
 // the ids a text starts with: "step 3", "3." or "3)", and letters with digits (P1.4, F-1, X-S14), alone or after a number. A bare

@@ -6,6 +6,8 @@ export const WHERE = 'Nerede|Where'
 export const NEXT = 'Sıradaki|Next'
 export const PITFALL = 'Tuzak|Pitfall'
 export const QUESTION = 'Açık soru|Open question'
+// a question field that says there is none
+export const NO_ASK = 'yok|none'
 export const GOAL = 'Hedef|Goal'
 export const DECISION = 'Karar|Decision'
 export const NOW = 'Şu an[^:]{0,40}|Now'
@@ -28,6 +30,7 @@ export const OLD_FIELDS = { Nerede: 'Where', Sıradaki: 'Next', Tuzak: 'Pitfall'
 // samples for the tests
 export const OLD_BLOCK = (next, question = '-') =>
   ['## DEVİR 2026-10-30T10:00Z · x', 'Nerede: a', `Sıradaki: ${next}`, 'Tuzak: -', `Açık soru: ${question}`].join('\n')
+export const OLD_NO_ASK = ['yok', 'yok.', 'yok (prod onayı sonra)', 'yok; yeni iş açılmadı.']
 export const OLD_LINE = '<!-- devir .task/w.md Nerede: a  b Sıradaki: c, first ls Tuzak: - Açık soru: - -->'
 export const OLD_ORDER = ['Sıra: P1.5, P1.4', '- Sıra: P1.5 then P1.4', '  > Sira P1.5 -> P1.4', '**Sıra**: P1.5, P1.4']
 export const OLD_FINDINGS = ['### BULGULAR', '#### Kusurlar', '## Bulgular:']

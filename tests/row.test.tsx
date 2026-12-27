@@ -47,7 +47,7 @@ test('a narrow row breaks between the boxes: the row wraps, a box does not and d
   await band.unmount()
 })
 
-test('both boxes have a frame in VS Code; the terminal, where a border takes two more rows, has none', async ($, on) => {
+test('both boxes have a frame in VS Code; the desktop row has none', async ($, on) => {
   const w = runWorld()
   engine(on, w)
   await start($, w)
@@ -55,10 +55,12 @@ test('both boxes have a frame in VS Code; the terminal, where a border takes two
   for (const key of ['row-mode', 'row-auto']) expect([key, (await box(band, key))?.props.borderStyle]).toEqual([key, 'round'])
   for (const key of ['row-now', 'row-tools']) expect([key, (await box(band, key))?.props.borderStyle]).toEqual([key, undefined])
   await band.unmount()
-  const term = await mount($, 'terminal')
-  expect((await box(term, 'row-mode'))?.text.replace(/\s+/g, ' ')).toBe('On · 150k')
+  const term = await mount($, 'desktop')
+  expect((await box(term, 'row-mode'))?.text.replace(/\s+/g, ' ')).toBe('on · 150k')
   expect((await box(term, 'row-mode'))?.props.borderStyle).toBeUndefined()
-  expect(await box(term, 'row-auto')).toBeUndefined()
+  expect((await box(term, 'row-auto'))?.props.borderStyle).toBeUndefined()
+  // a terminal has no tab to open, so there is no New tab / Clear to pick
+  expect(await items(term, 'row-auto')).toEqual(['oto', 'max', 'accept'])
   await term.unmount()
 })
 
@@ -236,4 +238,62 @@ test('the help names the mode On / Off and no word of the three old modes', asyn
   const band = await mount($, 'vscode')
   expect((await box(band, 'hint-mode'))?.text).toContain('Now On.')
   await band.unmount()
+})
+
+test('the desktop row, which draws no Tasks, has a Plans button before the sound; VS Code keeps the open plans in Tasks', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  const term = await mount($, 'desktop')
+  expect(await items(term, 'row-tools')).toEqual(['plans', 'sound', 'help'])
+  // the plan's step count names it, as Tasks does in VS Code
+  expect((await term.find({ type: 'Button', key: 'plans' } as any))?.text).toBe('1/3')
+  await term.unmount()
+  const band = await mount($, 'vscode')
+  expect(await items(band, 'row-tools')).toEqual(['sound', 'help'])
+  expect(await band.find({ type: 'Button', key: 'plans' } as any)).toBeUndefined()
+  await band.unmount()
+})
+
+// a terminal Button is drawn as [ label ]: with 9 of them the row is mostly brackets and breaks into two lines (Ali 2026-12-23,
+// his picture). Plain there: the label alone, the focus still inverts it. VS Code draws its own buttons and stays as it is
+test('the desktop row draws its buttons with no brackets; VS Code keeps its own', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  const term = await mount($, 'desktop')
+  const plain = ((await term.findAll({ type: 'Button' } as any)) as any[]).map(b => [String(b.key ?? b.props.key), b.props.plain])
+  expect(plain.length).toBeGreaterThan(3)
+  expect(plain.filter(([, v]) => v !== true)).toEqual([])
+  await term.unmount()
+  const band = await mount($, 'vscode')
+  expect(((await band.findAll({ type: 'Button' } as any)) as any[]).filter(b => b.props.plain !== undefined)).toEqual([])
+  await band.unmount()
+})
+
+// a terminal has one text size, so the row cannot be drawn smaller there (Ali 2026-12-23 asked for small characters): its labels
+// are lower case and the calm message count is dim; a count past the threshold keeps its colour. VS Code stays as it is
+test('the desktop row is lower case and its calm count is dim; VS Code keeps its labels', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  const term = await mount($, 'desktop')
+  const labels = ((await term.findAll({ type: 'Button' } as any)) as any[]).map(b => String(b.text))
+  expect(labels).toContain('on')
+  expect(labels).toContain('1/3')
+  expect(labels.filter(x => x !== x.toLowerCase())).toEqual([])
+  expect((await term.find({ type: 'Text', text: /^m / } as any))?.props.dimColor).toBe(true)
+  await term.unmount()
+  const band = await mount($, 'vscode')
+  expect((await band.find({ type: 'Button', key: 'mode' } as any))?.text).toBe('On')
+  expect((await band.find({ type: 'Text', text: /^m / } as any))?.props.dimColor).not.toBe(true)
+  await band.unmount()
+})
+
+test('Off draws no Plans button on the desktop row', async ($, on) => {
+  const w = runWorld()
+  w.store[CHAT('s1')] = { mode: 'off', threshold: 150_000, renew: 'tab', at: 1 }
+  engine(on, w)
+  await start($, w)
+  expect(await hasButton($, 'plans', 'desktop')).toBe(false)
 })

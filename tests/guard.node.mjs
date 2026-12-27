@@ -99,12 +99,12 @@ test('the writer takes a plain plan name, a plan of 2 MB at most and paths insid
 
 test('inject reads plain files only: a linked plan stays out, a folder or a dead link named like a plan silences nothing', t => {
   mkdirSync(join(repo, '.task', 'folder.md'))
-  assert.match(inject({ hook_event_name: 'SessionStart', session_id: 'a1' }) ?? '', /Where: marker/)
+  assert.match(inject({ hook_event_name: 'UserPromptSubmit', prompt: 'continue .task/w.md', session_id: 'a1' }) ?? '', /Where: marker/)
   rmSync(join(repo, '.task', 'folder.md'), { recursive: true })
   writeFileSync(join(out, 'secret.md'), '# s\n\n## HANDOFF 2030-01-01T00:00Z · x\nWhere: secret-marker\nNext: n\n')
   if (!link(join(out, 'secret.md'), join(repo, '.task', 's.md'))) return t.skip('no right to make a file link')
   link(join(out, 'gone.md'), join(repo, '.task', 'dead.md'))
-  const start = inject({ hook_event_name: 'SessionStart', session_id: 'a2' })
+  const start = inject({ hook_event_name: 'UserPromptSubmit', prompt: 'continue .task/w.md', session_id: 'a2' })
   assert.match(start ?? '', /Where: marker/)
   assert.doesNotMatch(start, /s\.md/)
   assert.equal(inject({ hook_event_name: 'UserPromptSubmit', session_id: 'a3', prompt: 'continue .task/s.md' }), null)
@@ -138,6 +138,37 @@ test('hook input that is no object, too long or of the wrong type is no input: e
     }
   const long = JSON.stringify({ cwd: repo, hook_event_name: 'UserPromptSubmit', session_id: 'a4', prompt: 'continue .task/w.md', pad: 'x'.repeat(17_000_000) })
   assert.equal(node('scripts/handoff-inject.mjs', [], long).stdout, '')
+})
+
+// a press of Auto bound the chat to a plan of another project (Bond.other): the hooks read that plan, not one of the same name here
+test('the block of a plan bound in another project comes from there, and the plain block is written there', () => {
+  const far = join(base, 'far')
+  mkdirSync(join(far, '.task'), { recursive: true })
+  const mine = PLAN.replace('# ', '# far ')
+  writeFileSync(join(far, '.task', 'w.md'), `${mine}\n## HANDOFF 2026-12-20T10:00Z · x\nWhere: far away\nNext: n\nPitfall: -\nOpen question: -\n`)
+  const file = join(store, 'taskpass_far.json')
+  const ask = { hook_event_name: 'UserPromptSubmit', session_id: 'far1', prompt: 'continue from .task/w.md: 1' }
+  try {
+    writeFileSync(file, JSON.stringify({ 'bond:far1': { file: 'w.md', at: 1, dir: join(far, '.task'), home: repo, other: true } }))
+    assert.match(inject(ask), /Where: far away/)
+    // a bond with no mark, a relative folder or one that is no .task: the start folder counts
+    for (const bond of [{ dir: join(far, '.task') }, { dir: 'far/.task', other: true }, { dir: far, other: true }]) {
+      writeFileSync(file, JSON.stringify({ 'bond:far1': { file: 'w.md', at: 1, ...bond } }))
+      assert.doesNotMatch(inject(ask) ?? '', /far away/)
+    }
+    writeFileSync(file, JSON.stringify({ 'bond:far1': { file: 'w.md', at: 1, dir: join(far, '.task'), home: repo, other: true } }))
+    writeFileSync(join(far, 'code.txt'), 'x')
+    const run = (...a) => assert.equal(spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', ...a], { cwd: far }).status, 0)
+    run('init', '-q')
+    run('add', 'code.txt')
+    run('commit', '-qm', 'far code')
+    const here = readFileSync(join(repo, '.task', 'w.md'), 'utf8')
+    node('scripts/handoff-check.mjs', [], JSON.stringify({ cwd: repo, session_id: 'far1', background_tasks: [] }))
+    assert.match(readFileSync(join(far, '.task', 'w.md'), 'utf8'), /plain block by the Stop hook.*far code/)
+    assert.equal(readFileSync(join(repo, '.task', 'w.md'), 'utf8'), here)
+  } finally {
+    rmSync(file, { force: true })
+  }
 })
 
 test('the status line shows figures within their bounds only', () => {
@@ -176,8 +207,10 @@ test('a git.exe in the project is never the git the scripts run', { skip: !WINDO
     // from a subfolder only the real git finds the repo's .task
     mkdirSync(join(repo, 'deep'))
     copyFileSync(join(repo, 'git.exe'), join(repo, 'deep', 'git.exe'))
-    const i = spawnSync(process.execPath, [at('scripts/handoff-inject.mjs')], { cwd: repo, input: JSON.stringify({ cwd: join(repo, 'deep'), hook_event_name: 'SessionStart', session_id: 'c1' }), encoding: 'utf8', env: bare })
+    const i = spawnSync(process.execPath, [at('scripts/handoff-inject.mjs')], { cwd: repo, input: JSON.stringify({ cwd: join(repo, 'deep'), hook_event_name: 'UserPromptSubmit', prompt: 'continue .task/w.md', session_id: 'c1' }), encoding: 'utf8', env: bare })
     assert.match(i.stdout, /Handoff block|handoff block/i)
+    const n = spawnSync(process.execPath, [at('scripts/top-number.mjs'), '--dir', join(repo, '.task')], { cwd: repo, encoding: 'utf8', env: bare })
+    assert.equal(n.status, 0, n.stderr)
   } finally {
     rmSync(join(repo, 'git.exe'))
     rmSync(join(repo, 'deep'), { recursive: true, force: true })
@@ -196,7 +229,7 @@ test('the hooks run no program named by the repo git config', () => {
     const old = new Date(Date.now() - 48 * 3_600_000)
     writeFileSync(join(repo, '.task', 'w.md'), `${PLAN}more\n`)
     spawnSync(process.execPath, ['-e', `require('fs').utimesSync(${JSON.stringify(join(repo, '.task', 'w.md'))}, ${old / 1000}, ${old / 1000})`])
-    assert.match(inject({ hook_event_name: 'SessionStart', session_id: 'd1' }), /uncommitted changes/)
+    assert.match(inject({ hook_event_name: 'UserPromptSubmit', prompt: 'continue .task/w.md', session_id: 'd1' }), /uncommitted changes/)
     assert.ok(!existsSync(mark))
   } finally {
     git('config', '--unset', 'core.fsmonitor')

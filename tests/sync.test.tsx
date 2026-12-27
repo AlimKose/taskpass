@@ -1,6 +1,6 @@
 // The check at a handoff: past the threshold the chat brings its plan up to date in the same answer; a chat that did not, tells the next.
 import { expect, test } from 'claude-code/testing'
-import { ASK, asChat, drain, engine, LAST_SEED, nl, OK, planWorld, press, prompt, SEED, slot, start, stop, turn, unbound, write } from './world.ts'
+import { ASK, asChat, drain, engine, LAST_SEED, nl, OK, planWorld, press, prompt, SEED, slot, start, stop, turn, unbound, write, goOn } from './world.ts'
 import type { World } from './world.ts'
 
 const GAP = 'Files or HEAD changed in the previous chat and .task/w.md did not.'
@@ -12,7 +12,7 @@ const begin = async ($: any, w: World) => {
   w.now += 1_000
 }
 const end = async ($: any, answer = 'ok') => {
-  await $.turn.complete({ ...turn, answer })
+  await $.turn.complete({ ...turn, answer: goOn(answer) })
   await drain()
 }
 // a turn that wrote a file of the project
@@ -71,7 +71,7 @@ for (const [name, act, told] of TURNS) test(`the seed of a renewal ${told ? 'nam
   if (told) expect(seed).toContain('`git log`')
 })
 
-test('[New chat] tells it too, still after a turn of talk, and no more once the plan was changed', async ($, on) => {
+test('[New chat] leaves no seed before or after a plan change', async ($, on) => {
   const w = calm()
   engine(on, w)
   await begin($, w)
@@ -80,14 +80,12 @@ test('[New chat] tells it too, still after a turn of talk, and no more once the 
   await prompt($, 'and what is this?')
   await end($)
   await press($, 'newchat')
-  const seed = seedOf(w)
-  expect(seed.indexOf(GAP)).toBeGreaterThan(seed.indexOf(LAST_SEED))
-  expect(seed.endsWith('Continue with your recommendations.')).toBe(true)
+  expect(slot(w, 'handover')).toBeNull()
   // the person ticks the box in the editor, then presses again
   for (const k of Object.keys(w.store).filter(k => k.startsWith('handover'))) delete w.store[k]
   w.file = w.file.replace('- [ ] 3. c', '- [x] 3. c')
   await press($, 'newchat')
-  expect(seedOf(w)).toContain(LAST_SEED)
+  expect(slot(w, 'handover')).toBeNull()
   expect(seedOf(w)).not.toContain(GAP)
 })
 

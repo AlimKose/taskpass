@@ -37,7 +37,7 @@ test('over mode shows the HANDOFF button only past the threshold; never submits 
   on('turn.complete', (_: unknown, e: { answer: string }) => ({ text: e.answer }))
 
   await $.session.start({ cwd: '/repo', surface: 'vscode', isInteractive: true })
-  for (const surface of ['terminal', 'vscode'] as const) {
+  for (const surface of ['desktop', 'vscode'] as const) {
     const ui = await $.ui.mount({ plugin: 'taskpass', surface, component: 'AbovePrompt', props: { hasSurvey: false, isWorking: false, maxRows: 10 } } as any)
     expect((await ui.find({ type: 'Text', text: /m 40k/ }))?.text).toContain('m 40k')
     expect(await ui.find({ type: 'Button', key: 'handoff' } as any)).toBeUndefined()

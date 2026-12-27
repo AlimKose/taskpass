@@ -1,14 +1,12 @@
 // A chat's title and a plan's 2-character code. Pure.
-import { saidCode, SANE_CODE } from './names.mjs'
+import { isNewName, MAX_TITLE_CHARS, saidCode, SANE_CODE, SANE_TITLE } from './names.mjs'
 
 // an old file's id line; only its T number is read (planCode), taskpass writes no such line any more
 const ID_LINE = /^ID:(.*)$/m
 // chats of one file, {1..9999}
 export const MAX_CHATS = 9_999
-// the title reaches /rename: at most 48 characters (2 + 1 + 40 + 1 + 4), a code of the 961 or an old T<n>, then [a-z0-9-]
+// an old plan's title: 2 + 1 + 40 + 1 + 4 characters
 const MAX_STEM_CHARS = 40
-export const MAX_TITLE_CHARS = 48
-export const SANE_TITLE = /^(?:(?:[a-hjkmnp-z2-9]{2}|T[1-9][0-9]{0,5})-)?[a-z0-9]+(?:-[a-z0-9]+)*-[1-9][0-9]{0,3}$/
 // security-audit_v2.1.md -> security-audit-v2-1: lower case, [a-z0-9-] only, cut to MAX_STEM_CHARS. A date that ends the name
 // stays in the file name only
 export function stemOf(file: string): string {
@@ -16,9 +14,14 @@ export function stemOf(file: string): string {
   const stem = words.join('-').slice(0, MAX_STEM_CHARS).replace(/-+$/, '')
   return stem === '' ? 'task' : stem
 }
+// a new plan's chat carries the plan's own name: <file name>·<n>, uncut, so none for a name over its bound. An old one's:
 // <code>-<stem>-<n>, or <stem>-<n> once the 961 codes are gone; the stem gives way so a T code's title keeps its bound
 export function titleOf(code: string | null, file: string, n: number): string | null {
   if (!Number.isInteger(n) || n < 1 || n > MAX_CHATS) return null
+  if (isNewName(file)) {
+    const title = `${file.replace(/\.md$/, '')}\u00b7${n}`
+    return title.length <= MAX_TITLE_CHARS && SANE_TITLE.test(title) ? title : null
+  }
   // checked here too: a bad code would pass SANE_TITLE as part of the stem
   if (code !== null && !SANE_CODE.test(code) && !/^T[1-9][0-9]{0,5}$/.test(code)) return null
   const head = code === null ? '' : `${code}-`

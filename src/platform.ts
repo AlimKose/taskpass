@@ -56,8 +56,9 @@ export async function patchFont($: any, tries = 0): Promise<void> {
 const CHAT_URL = 'vscode://anthropic.claude-code/open'
 
 // argv with no shell string, and cmd gets one of three URL forms: a bare one, a prompt of {1..200} characters of a plan name's
-// alphabet, a window number {1..9999}. Anything else is no URL and opens nothing.
-const PROMPT_RE = /^[A-Za-z0-9._/ -]{1,200}$/
+// alphabet, a window number {1..9999}. Anything else is no URL and opens nothing. The middle dot goes as it is: as
+// %C2%B7 it would hand cmd % signs, which cmd reads as a variable
+const PROMPT_RE = /^[A-Za-z0-9._\u00b7/ -]{1,200}$/
 export function chatUrl(prefill: string | null, windowId: number | null): string | null {
   if (prefill !== null) return PROMPT_RE.test(prefill) ? `${CHAT_URL}?prompt=${prefill.split(' ').join('+')}` : null
   if (windowId !== null) return WINDOW_RE.test(String(windowId)) ? `${CHAT_URL}?windowId=${windowId}` : null

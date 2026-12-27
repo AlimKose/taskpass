@@ -21,12 +21,16 @@ export type Reading = {
   tokens: number | null
   /** tokens in the /context "Messages" row (local estimate), null when not measurable */
   msg: number | null
+  /** Claude Code compacted this chat by itself since it started: its next turn end renews it whatever msg says */
+  compacted?: boolean
   /** subagents whose status is running, pending or waiting */
   agents: number
   /** header time of the newest HANDOFF block under .task/, null when none */
   blockAt: number | null
   /** the newest block names a next step and no open question */
   blockClear: boolean
+  /** Renew only from the file: a plain block with a finding, or a matching Next with other steps on hold. */
+  boxOnly?: { next: string | null }
   /** name of the .task file holding the newest block */
   blockFile: string | null
   /** the plan's own "# " heading as display text, {1..120} characters; null when it has none */
@@ -51,6 +55,8 @@ export type Reading = {
 
 /** all, over = On: two stored words of older versions, read the same; a press stores over, never a new word an older version would drop · off = the threshold does nothing: no button, no due line, Auto holds */
 export type Mode = 'all' | 'over' | 'off'
+// a window that stands above the prompt of a terminal, where Claude Code did not place it
+export type Above = 'plans' | 'sound' | 'help'
 
 /** how Auto renews a plan chat past the threshold: tab = a new chat tab, the old chat stays open to review · clear = /clear in the same tab when nothing of the chat runs, else a new tab */
 export type Renew = 'tab' | 'clear'
@@ -75,7 +81,7 @@ export type Touched = { paths: string[]; full: boolean; at: number; why?: FullWh
 export type FullWhy = { cause: 'error' | 'exit' | 'truncated' | 'cap'; where: 'bash' | 'hold'; chars?: number; exit?: number; ms?: number; n?: number }
 
 /** what holds an Auto run that has a next step, at the last turn end or press of Auto; a running job is not one, the gear shows it */
-export type Hold = 'question' | 'person' | 'prod' | 'block' | 'cooldown' | 'surface' | 'platform' | 'unknown' | 'cron' | 'onhold' | 'order' | 'noplan' | 'window' | 'driver' | 'daylimit'
+export type Hold = 'question' | 'person' | 'prod' | 'block' | 'cooldown' | 'surface' | 'platform' | 'unknown' | 'cron' | 'onhold' | 'order' | 'noplan' | 'window' | 'driver' | 'daylimit' | 'noclear' | 'detached' | 'stopped' | 'wait' | 'unsaid'
 
 /** [oto]: at the threshold open a fresh chat and submit by itself. One per handoff file, in $.store under autoChat:<folder>#<file>. max = opens per UTC day under that key, and steps sent in a row with no person's prompt; used = today's, lastAt = the last open; accept = the person ticked [Accept]: a question answer tagged reversible throughout is accepted by taskpass */
 export type AutoChat = { on: boolean; max: number; day: string; used: number; lastAt: number; accept?: true }
@@ -84,10 +90,13 @@ export type AutoChat = { on: boolean; max: number; day: string; used: number; la
 export type GoalNote = { text: string; startedAt: number; running: boolean }
 
 /** a hand-over in flight, in $.store under handover:<folder>#<file>: the next chat started after `at` in `cwd` runs /goal with `goal`, or submits `text`, once. via clear: the chat `from` (a session id) cleared itself and only its cleared session takes it */
-export type Handover = { cwd: string; at: number; text: string; goal: string | null; file: string | null; via?: 'clear'; from?: string; fill?: true; own?: string[] }
+export type Handover = { cwd: string; at: number; text: string; goal: string | null; file: string | null; dir?: string; via?: 'clear'; from?: string; fill?: true; own?: string[] }
 
-/** the .task file this chat works on: named by its first prompt, carried by a hand-over, written by its own handoff-write call, named by its own Edit or Write, or created from its turn-end line past the threshold. In $.store under bond:<session id>, so an engine restart keeps it and a /clear, a new id, leaves it behind. at = when bound, the oldest go first past the ceiling. dir = the .task folder that holds the file, home = the folder the chat started in: both fixed at the bind, the chat's own cd moves neither (absent on a bond made by an older version) */
-export type Bond = { file: string; at: number; dir?: string; home?: string }
+/** the .task file this chat works on: named by its first prompt, carried by a hand-over, written by its own handoff-write call, named by its own Edit or Write, or created from its turn-end line past the threshold. In $.store under bond:<session id>, so an engine restart keeps it and a /clear, a new id, leaves it behind. at = when bound, the oldest go first past the ceiling. dir = the .task folder that holds the file, home = the folder the chat started in: both fixed at the bind, the chat's own cd moves neither (absent on a bond made by an older version). other = dir is another project's than the one home is in: a press of Auto took the plan the chat wrote there */
+export type Bond = { file: string; at: number; dir?: string; home?: string; other?: true }
+
+/** a plan the unbound chat wrote in another project's .task folder, for a press of Auto to take */
+export type FarPlan = { dir: string; file: string }
 
 /** the folder the chat `sid` started in; a /clear keeps it for the cleared session */
 export type Home = { sid: string; cwd: string }
@@ -126,13 +135,13 @@ export type Seen = { last: string; next: string | null; asks: string[] }
 export type Busy = { agents: number; waiting: number; calls: number }
 
 /** why Auto stopped or held at a turn end past the threshold, other than a Hold */
-export type AutoError = 'running' | 'daily-limit' | 'total-limit' | 'no-window' | 'tab-failed' | 'clear-refused' | 'untaken' | 'store'
+export type AutoError = 'running' | 'daily-limit' | 'total-limit' | 'no-window' | 'tab-failed' | 'clear-refused' | 'untaken' | 'store' | 'failed' | 'unread' | 'overtaken'
 
 /** why a renewal opened a new tab although Clear is picked: detached = a command may have left a process running, at = when it ran (absent on a mark of an older version) · cron = a /loop or wake-up is scheduled · draft = the prompt box held text · noplan = the file has no steps */
 export type NoClear = { why: 'detached' | 'cron' | 'draft' | 'noplan'; at?: number }
 
 /** one Auto decision past the threshold, or a later failure of its renewal, in $.store under autoLog:<sid>; only fixed words and numbers */
-export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold; why?: FullWhy; error?: AutoError; busy?: Busy; noClear?: NoClear; msg: number | null; threshold: number }
+export type AutoLog = { at: number; route: 'clear' | 'tab' | 'none'; hold?: Hold; why?: FullWhy; error?: AutoError; busy?: Busy; noClear?: NoClear; compacted?: true; msg: number | null; threshold: number }
 
 /** one box of a plan as the turn-end check keeps it: body = its first line with no id, hold or marks, lower case; words = those of the whole box up to its "Check:"; shown = what a note says; parent = the index of the box around it */
 export type KeptBox = { open: boolean; ids: string[]; body: string; words: string[]; shown: string; parent: number | null }
@@ -144,7 +153,8 @@ export type PlanSeen = { id: string; file: string; sig: number; body: number; bo
 export type Gone = { at: number; items: string[]; more: number }
 
 /** one open plan of the project: done/total = its outermost steps, at = when the file last changed, ask = the question its newest handoff block leaves open, next = the step or finding that goes next, hold = why none does. Each text one line of at most 120 characters */
-export type PlanRow = { file: string; done: number; total: number; at: number; ask?: string; next?: string; hold?: string }
+/** chat = who holds the plan's lease, taskpass's title on that chat or the start of its session id; live = that lease was renewed within its idle time. Both are added by the plugin, never by the reader. note, due = the plan's own Note: line, its text and its day YYYY-MM-DD; came = that day is today or past, by the clock of the machine that read it */
+export type PlanRow = { file: string; done: number; total: number; at: number; ask?: string; next?: string; hold?: string; chat?: string; live?: boolean; note?: string; due?: string; came?: boolean }
 
 /** what the Open plans window shows: built on a press, never on a turn. at = when it was read; rows = the ones with room, in order; open, waiting (the open ones with a question) and plans (closed ones too) count all that was read; files = the plan files by name, read = those read, bad = unreadable or too big, cut = a cap stopped the read; mine = this chat's plan; error = why there is nothing to show */
 export type PlansView = { at: number; rows: PlanRow[]; open: number; waiting: number; plans: number; files: number; read: number; bad: number; cut: boolean; mine: string | null; error: string | null }
@@ -153,11 +163,13 @@ export type PlansView = { at: number; rows: PlanRow[]; open: number; waiting: nu
 export type CheckStep = 'pressed' | 'asked' | 'working' | 'changed' | 'question' | 'done' | 'fault'
 export type Check = { id: string; file: string | null; step: CheckStep; at: number; was: number | null }
 
-// a prompt Auto sent and that has not started yet, as far as taskpass knows
-export type Queued = { text: string; overtaken: boolean }
+// a prompt Auto sent and that has not started yet, as far as taskpass knows. check, held = asks made once, owed again if dropped
+export type Queued = { text: string; overtaken: boolean; kind: 'step' | 'check' | 'held' }
+// a prompt of Auto that must not start. now = dropped in the turn that just ended, so its copy still stands in the queue
+export type Stale = { text: string; now: boolean }
 
 declare module 'claude-code' {
   interface PluginState {
-    'taskpass': { check: Check | null; offered: { id: string; file: string } | null; reading: Reading | null; settings: BandSettings; autoChat: AutoChat; inQueue: Queued | null; stale: string | null; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; driver: string | null; movedOn: boolean; asks: string[]; context: CtxView | null; plans: PlansView | null; midTold: string | null; modeTold: { id: string; on: boolean } | null; planTold: { id: string; files: string[] } | null; planSeen: PlanSeen | null; boxesGone: { file: string; n: number } | null; planAway: { file: string; since: number } | null; folds: Folds | null; checkDue: { id: string; file: string } | null; checkDone: string | null; endAsked: string | null; heldAsked: string | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; owed: boolean; lastBeep: number; os: string | null; soundFail: boolean; fontRun: { at: number; told: string | null } }
+    'taskpass': { check: Check | null; offered: { id: string; file: string } | null; reading: Reading | null; settings: BandSettings; autoChat: AutoChat; inQueue: Queued | null; stale: Stale | null; goal: GoalNote | null; titled: Titled | null; titleDue: TitleDue | null; ownTitle: TitleDue | null; typed: string | null; running: Running[]; ticked: number; asked: boolean; crons: number; holding: Hold | null; lastWord: 'spoke' | 'stopped' | 'wait' | 'none' | null; brokeOff: string | null; compactedIn: string | null; driver: string | null; movedOn: boolean; asks: string[]; context: CtxView | null; plans: PlansView | null; plansAside: boolean; above: Above | null; midTold: string | null; modeTold: { id: string; on: boolean } | null; planTold: { id: string; files: string[] } | null; planSeen: PlanSeen | null; unplanned: string | null; boxesGone: { file: string; n: number } | null; planAway: { file: string; since: number } | null; folds: Folds | null; checkDue: { id: string; file: string } | null; checkDone: string | null; endAsked: string | null; heldAsked: string | null; home: Home | null; autoLast: AutoLog | null; lastSeen: Seen | null; sound: SoundCfg; botTurn: boolean; ringing: boolean; owed: boolean; lastBeep: number; os: string | null; soundFail: boolean; fontRun: { at: number; told: string | null } }
   }
 }

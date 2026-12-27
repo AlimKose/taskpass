@@ -5,7 +5,7 @@ import type { Atom } from 'claude-code'
 import type { AutoError, AutoLog, FullWhy, Hold, NoClear, Run, Steps } from '../types'
 import { MAX_TOUCHED, saneWhy } from './own.ts'
 import { saneBusy } from './running.ts'
-import { AUTO_TOTAL_MAX, autoLogKey, RUN_MAX_SAME } from './store.ts'
+import { autoLogKey, RUN_MAX_SAME } from './store.ts'
 import { age } from './text.ts'
 
 // the last Auto decision of this chat, for the hover row; the whole record is in autoLog:<sid>
@@ -20,9 +20,14 @@ const HOLD: Record<Hold, string> = {
   question: 'waiting for you: a question',
   person: 'waiting for you: a question that needs your account, device, browser or eyes',
   prod: 'waiting for you: the next step names prod',
+  stopped: 'waiting for you: you said stop. Your next prompt lets it go on',
+  wait: 'waiting for you: Claude ended its answer on wait. Your next prompt lets it go on',
+  unsaid: 'waiting for you: the answer did not say if Auto may go on, also when asked. Write, or press Auto off and on',
   block: 'held: the handoff block is old, or names an open question or no Next',
   cooldown: `held: a renewal ran less than ${OTO_COOLDOWN_MS / 60_000} min ago`,
-  surface: 'held: a renewal needs VS Code',
+  surface: 'held: a renewal needs VS Code or a terminal',
+  noclear: 'held: this chat cannot clear itself now: the prompt box holds a draft, a /loop is set, or a command left a process running',
+  detached: 'held: a command may have left a process running, so the chat clears by itself once nothing of it runs, after 30 minutes at the latest. If nothing runs, type /clear and go on from the plan',
   platform: 'held: a new tab opens by itself on Windows only; pick Clear on the row',
   unknown: "held: uncommitted files it cannot tell from other chats'",
   cron: 'held: a /loop or wake-up of this chat sends its own prompts',
@@ -31,7 +36,7 @@ const HOLD: Record<Hold, string> = {
   noplan: 'held: the plan file has no `- [ ]` step; ask Claude to write its steps as boxes',
   window: "held: VS Code could open the new tab in another window whose number starts with this one's; close and reopen this window",
   driver: 'held: another chat drives this plan; this chat sends nothing and saves no block',
-  daylimit: `held: ${AUTO_TOTAL_MAX} new chats were opened today over all projects; it goes on by itself when the UTC day changes`,
+  daylimit: 'held: this plan opened as many new chats today as the number on its Auto button; it goes on by itself when the UTC day changes',
 }
 // the hold line with what the plan says: an all-held plan names its first reason
 const findingsHeld = (s: Steps | null): string | null =>
@@ -54,7 +59,7 @@ export function leftText(s: Steps | null): string | null {
 // every Auto decision past the threshold, and each later failure of its renewal, lands in autoLog:<sid>, newest last, at most
 // MAX_AUTO_LOG entries: a toast is gone once nobody looked. Only fixed words and two numbers: no prompt text, no path
 const MAX_AUTO_LOG = 20
-const AUTO_ERRORS: readonly AutoError[] = ['running', 'daily-limit', 'total-limit', 'no-window', 'tab-failed', 'clear-refused', 'untaken', 'store']
+const AUTO_ERRORS: readonly AutoError[] = ['running', 'daily-limit', 'total-limit', 'no-window', 'tab-failed', 'clear-refused', 'untaken', 'store', 'failed', 'unread', 'overtaken']
 const AUTO_ROUTES = new Set(['clear', 'tab', 'none'])
 const NO_CLEAR: Record<Exclude<NoClear['why'], 'detached'>, string> = {
   cron: 'a /loop or wake-up of this chat is scheduled',
@@ -77,12 +82,17 @@ const saneLogEntry = (v: any): AutoLog | null => {
   const why = hold === 'unknown' ? saneWhy(v.why) : null
   const busy = error === 'running' ? saneBusy(v.busy) : null
   const noClear = v.route === 'clear' ? null : saneNoClear(v.noClear)
-  return { at: v.at, route: v.route, ...(hold ? { hold } : {}), ...(why !== null ? { why } : {}), ...(error ? { error } : {}), ...(busy !== null ? { busy } : {}), ...(noClear !== null ? { noClear } : {}), msg, threshold }
+  const compacted = v.compacted === true
+  return { at: v.at, route: v.route, ...(hold ? { hold } : {}), ...(why !== null ? { why } : {}), ...(error ? { error } : {}), ...(busy !== null ? { busy } : {}), ...(noClear !== null ? { noClear } : {}), ...(compacted ? { compacted: true as const } : {}), msg, threshold }
 }
 export const saneAutoLog = (v: any): AutoLog[] =>
   Array.isArray(v) ? v.slice(-MAX_AUTO_LOG).map(saneLogEntry).filter((x): x is AutoLog => x !== null) : []
 let logQueue: Promise<void> = Promise.resolve()
+// the entries asked for so far: an act that ends and finds it unmoved left none
+let logs = 0
+export const logCount = (): number => logs
 export function logAuto($: any, sid: string, e: Omit<AutoLog, 'at'> & { at?: number }): Promise<void> {
+  logs++
   logQueue = logQueue.then(async () => {
     const at: number = e.at ?? (await $.clock.now())
     const entry = saneLogEntry({ ...e, at })
@@ -103,6 +113,9 @@ const AUTO_ERROR_TEXT: Record<AutoError, string> = {
   'clear-refused': '/clear was refused',
   untaken: 'the next chat did not take the hand-over',
   store: 'a renewal could not be written down, nothing was cleared or opened',
+  failed: 'held, something could not be read; it tries once more by itself',
+  unread: 'held, the size of this chat could not be read',
+  overtaken: 'held, another prompt came first',
 }
 function whyText(w: FullWhy): string {
   const what =

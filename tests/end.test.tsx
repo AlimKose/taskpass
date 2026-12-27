@@ -1,6 +1,6 @@
 // The end of a plan: one last prompt asks for defects nobody wrote down, held findings are counted, and with Auto off open ones are named.
 import { expect, test } from 'claude-code/testing'
-import { asChat, AUTO, clears, drain, engine, mount, nl, prompt, runWorld, sent, start, turn, typedPrompt } from './world.ts'
+import { asChat, AUTO, clears, drain, engine, mount, nl, prompt, runWorld, sent, start, turn, typedPrompt, goOn } from './world.ts'
 import type { World } from './world.ts'
 
 const HEAD = 'taskpass (Auto, not the person): every step of .task/w.md is closed.'
@@ -14,7 +14,7 @@ const OFF_TOAST = 'taskpass: Auto chat is off, the plan has no open step left'
 const isOn = (w: World) => (w.store[AUTO] as { on: boolean }).on
 const setOff = (w: World) => void (w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 })
 const answer = async ($: any, text = 'ok') => {
-  await $.turn.complete({ ...turn, answer: text })
+  await $.turn.complete({ ...turn, answer: goOn(text) })
   await drain()
 }
 const hint = async ($: any) => {
@@ -166,7 +166,7 @@ test('steps on hold: a question or a cron of this chat holds the ask, and Auto s
   await start($, w)
   await answer($, '❓ [person] Which one? Suggestion: A, because it is free')
   expect(w.submitted).toEqual([])
-  await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: 'ok', background_tasks: [], session_crons: [{ id: 'c1' }] } as any)
+  await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: goOn('ok'), background_tasks: [], session_crons: [{ id: 'c1' }] } as any)
   await answer($)
   expect(w.submitted).toEqual([])
   expect(isOn(w)).toBe(true)
@@ -201,7 +201,7 @@ test('a chat with its own cron is not asked: Auto stops as before', async ($, on
   const w = runWorld({ file: DONE })
   engine(on, w)
   await start($, w)
-  await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: 'ok', background_tasks: [], session_crons: [{ id: 'c1' }] } as any)
+  await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: goOn('ok'), background_tasks: [], session_crons: [{ id: 'c1' }] } as any)
   await answer($)
   expect(w.submitted).toEqual([])
   expect(isOn(w)).toBe(false)

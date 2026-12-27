@@ -2,9 +2,9 @@
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoChat, BandSettings, Bond, Carry, Gone, Handover, Mark, Mode, Renew, Run } from '../types'
+import type { AutoChat, BandSettings, Bond, FarPlan, Gone, Handover, Mark, Mode, Renew, Run } from '../types'
 import { MAX_GONE_CHARS } from './gone.ts'
-import { ARCHIVE_NAME, count, isUint, normPath, SAFE_FILE, samePath } from './text.ts'
+import { ARCHIVE_NAME, count, isUint, normPath, rootOf, SAFE_FILE, samePath } from './text.ts'
 
 // renew: a new chat by default, so the old chat stays open to review; Clear is the person's pick
 export const DEFAULTS: BandSettings = { mode: 'off', threshold: 300_000, renew: 'tab' }
@@ -14,9 +14,7 @@ export const DEFAULTS: BandSettings = { mode: 'off', threshold: 300_000, renew: 
 // the same reason as the bond: VS Code restarts the engine mid-chat
 const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
 export const chatKey = (session: string) => `chatSettings:${session}`
-// a chat's values passed to the chat a hand-over, a /clear or [New chat] starts, so a run keeps its threshold
-const CARRY = 'carry'
-export const AUTO_DEFAULTS: AutoChat = { on: false, max: 20, day: '', used: 0, lastAt: 0 }
+export const AUTO_DEFAULTS: AutoChat = { on: false, max: 10, day: '', used: 0, lastAt: 0 }
 
 // threshold steps in message tokens; bounds {min 50k, max 400k} = the only values the store accepts
 export const STEPS = [50_000, 100_000, 150_000, 200_000, 250_000, 300_000, 400_000]
@@ -26,21 +24,17 @@ export const MODES: Mode[] = ['all', 'over', 'off']
 export const MAX_BONDS = 500
 export const KEEP_BONDS = 400
 // the number on the Auto button, two limits of one plan file: chats it may open per UTC day, and steps sent in a row with no
-// person's prompt; [+] steps through these (min 5, then 10 to 50)
-export const MAX_STEPS = [5, 10, 20, 30, 40, 50]
+// person's prompt; a click steps through MAX_PICKS {5..100}. The store takes 20, 30 and 40 too, choices of older versions: they stand
+// until a click
+export const MAX_STEPS = [5, 10, 20, 25, 30, 40, 50, 100]
+export const MAX_PICKS = [5, 10, 25, 50, 100]
 // a SessionStart hook holds session.start back (measured 93 s, security-guidance, its timeout 180 s): the TTL must outlast that
 export const HANDOVER_TTL_MS = 5 * 60_000
-// the stored count of steps sent in a row {0..50}: its ceiling is the highest number a person can pick. The limit itself is the
+// the stored count of steps sent in a row {0..100}: its ceiling is the highest number a person can pick. The limit itself is the
 // plan's own number (AutoChat.max). Turn ends in a row with the open count unchanged: 3, fixed
 export const RUN_MAX_SENT = MAX_STEPS[MAX_STEPS.length - 1]!
 export const RUN_MAX_SAME = 3
-// opens per UTC day over all projects: each project's own limit adds up, this one does not; equal to the top step so a
-// file set to 50 can reach it
-export const AUTO_TOTAL_MAX = 50
 export const detachedKey = (session: string) => `detached:${session}`
-export async function markDetached($: any): Promise<void> {
-  await $.store.set(detachedKey(await $.session.id()), { at: await $.clock.now().catch(() => 0) }).catch(() => {})
-}
 // a command of this chat may have left a process running: at = when the last one ran, null on the bare true an older version
 // stored. Any other value still counts as a mark: a clear is the act that cannot be taken back
 export async function detachedMark($: any, session: string): Promise<{ at: number | null } | null> {
@@ -71,35 +65,28 @@ export function saneStored(v: unknown): BandSettings | null {
   return { mode: s.mode as Mode, threshold: s.threshold as number, renew }
 }
 
-function saneCarry(v: unknown): Carry | null {
-  const c = v as Partial<Carry> | null
-  if (!c || typeof c !== 'object' || typeof c.cwd !== 'string' || c.cwd.length > 1_024 || typeof c.at !== 'number' || !Number.isFinite(c.at)) return null
-  if (typeof c.from !== 'string' || c.from.length > 200) return null
-  const s = saneStored(c.settings)
-  return s === null ? null : { cwd: c.cwd, at: c.at, from: c.from, settings: s }
+// Older readers take any fresh clear in the folder. They require a top-level cwd,
+// so keep clear-only values inside one envelope until all running versions agree.
+function clearValue(v: unknown): unknown {
+  return v !== null && typeof v === 'object' && 'clear' in v ? v.clear : undefined
 }
-
 // Off keeps the chat's record (bind, title, saved block, touched list) and says nothing: no note, no button, no Auto. taskpass's
 // system prompt section stays: it is cached for every chat, and a chat turned on mid-session would lose the handoff line's form
 export async function quiet($: any): Promise<boolean> {
   return (await read($, settings)).mode === 'off'
 }
 
-// the values go with a hand-over: written before the /clear or the tab, taken once by the next chat in the same folder
-export async function sendCarry($: any, cwd: string, at: number): Promise<void> {
-  const c: Carry = { cwd, at, from: await $.session.id(), settings: await read($, settings) }
-  await $.store.set(carryKey(cwd, c.from), c)
-}
-const carryKey = (cwd: string, from: string) => `${CARRY}:${normPath(cwd)}#${from}`
-// a hand-over that did not go out takes this chat's carry back, no other chat's
-export async function dropCarry($: any, cwd: string): Promise<void> {
-  await $.store.delete(carryKey(cwd, await $.session.id()))
+// The settings travel only in worker memory, including delayed clears.
+export async function applySettings($: any, recipient: string, values: BandSettings): Promise<void> {
+  const now = await $.clock.now()
+  if (await $.session.id() !== recipient) throw new Error('session changed')
+  await $.store.set(chatKey(recipient), { ...values, at: now })
+  if (await $.session.id() !== recipient) throw new Error('session changed')
+  await update($, settings, () => values)
+  await prune($, 'chatSettings:', atOf).catch(() => {})
 }
 
-// the hand-over and the carry were one store key each for every project, so a second project's renewal 18 s later replaced the
-// first one's before its tab had read it, and that tab stayed blank. Now one key per folder and plan file (a carry: per folder
-// and sender), taken by compare-and-delete, so no record goes to two chats. The bare key of before is still read: a chat that
-// runs older code since its start writes it until it ends
+// Old versions can have unclaimed slots. Only a local request authorizes delivery.
 export type Slot<T> = { key: string; version: unknown; value: T }
 // a call the store rejects (it wrote nothing) is tried again, {1..3} calls in all: a record missed or a write lost here is a chat
 // that stands still with nobody told
@@ -126,10 +113,7 @@ export async function slots<T>($: any, name: string, sane: (v: unknown) => T | n
 // true for the one chat that got it: a record replaced or taken since it was read stays as it is. A call the store rejects (its
 // lock not got in time, ~0.2% under load, wrote nothing) is tried again, {1..3} calls in all
 export async function takeSlot($: any, x: Slot<unknown>): Promise<boolean> {
-  if (!Number.isInteger(x.version)) {
-    await $.store.delete(x.key)
-    return true
-  }
+  if (!Number.isSafeInteger(x.version) || (x.version as number) <= 0) return false
   for (let i = 0; i < 3; i++) {
     const r = await $.store.delete(x.key, { ifVersion: x.version }).catch(() => null)
     if (r !== null) return r?.isDeleted === true
@@ -137,37 +121,19 @@ export async function takeSlot($: any, x: Slot<unknown>): Promise<boolean> {
   return false
 }
 export const HANDOVER = 'handover'
-export const handoverKey = (cwd: string, file: string | null) => `${HANDOVER}:${normPath(cwd)}#${file ?? ''}`
+export const handoverKey = (cwd: string, file: string | null, from: string) => `${HANDOVER}:${normPath(cwd)}#${file ?? ''}#${from}`
+// the project whose plan a hand-over is of: its Auto switch and its key go by it. a local request identifies the recipient
+export const ownerOf = (h: Handover) => (h.dir !== undefined ? rootOf(h.dir) : h.cwd)
 export function putHandover($: any, h: Handover): Promise<void> {
-  return $.store.set(handoverKey(h.cwd, h.file), h)
+  if (h.via !== 'clear' || !h.from) throw new Error('missing clear sender')
+  return $.store.set(handoverKey(ownerOf(h), h.file, h.from ?? ''), { clear: h })
 }
 // one a chat wrote and could not send goes, by its time: another chat's newer one under the same key stays
 export async function dropHandover($: any, h: Handover): Promise<boolean> {
-  const held = await $.store.get(handoverKey(h.cwd, h.file), { isVersioned: true }).catch(() => null)
+  const held = await $.store.get(handoverKey(ownerOf(h), h.file, h.from ?? ''), { isVersioned: true }).catch(() => null)
   const now = saneHandover(held?.value)
-  return now !== null && now.at === h.at && (await takeSlot($, { key: handoverKey(h.cwd, h.file), version: held?.version, value: now }))
+  return now !== null && now.at === h.at && now.from === h.from && now.via === h.via && (await takeSlot($, { key: handoverKey(ownerOf(h), h.file, h.from ?? ''), version: held?.version, value: now }))
 }
-// a chat started after the carry, in its folder, within the hand-over's TTL; the sender, restarted, does not take its own
-export async function takeCarry($: any, cwd: string): Promise<void> {
-  const all = await slots($, CARRY, saneCarry)
-  if (all.length === 0) return
-  const sid: string = await $.session.id()
-  const now: number = await $.clock.now()
-  const startedAt: number = (await $.session.usage()).startedAt
-  for (const x of all.filter(x => now - x.value.at > HANDOVER_TTL_MS)) await takeSlot($, x)
-  // the newest this chat started after, as takeHandover picks
-  const mine = all
-    .filter(({ value: c }) => c.from !== sid && now - c.at <= HANDOVER_TTL_MS && samePath(cwd, c.cwd) && startedAt >= c.at)
-    .sort((a, b) => b.value.at - a.value.at)
-  let c: Carry | null = null
-  for (const x of mine) if (c === null && (await takeSlot($, x))) c = x.value
-  if (c === null) return
-  const { settings: values } = c
-  await update($, settings, () => values)
-  await $.store.set(chatKey(sid), { ...values, at: now })
-  await prune($, 'chatSettings:', atOf)
-}
-
 // a time kept in the store: JSON reads 1e999 as Infinity, which never gets old
 const isTime = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0
 
@@ -183,11 +149,20 @@ export function saneAuto(v: unknown): AutoChat | null {
   return { on: a.on, max, day: a.day, used: a.used as number, lastAt: a.lastAt as number, ...(a.accept === true ? { accept: true as const } : {}) }
 }
 
+// what stands beside Auto on both rows: one number over the limit, the larger of the two the limit counts, so it reads the limit when Auto
+// stops at it
+export const autoCount = (a: AutoChat, now: number, run: Run | null): string => {
+  const used = a.day === new Date(now).toISOString().slice(0, 10) ? a.used : 0
+  return `${Math.max(used, run?.sent ?? 0)}/${a.max}`
+}
+
 // a seed {1..40,000} characters: the last answer (6,000), its questions (4,000), a step and 20 file names named twice fit
 const MAX_HANDOVER_CHARS = 40_000
 export function saneHandover(v: unknown): Handover | null {
-  const h = v as Partial<Handover> | null
+  const wrapped = clearValue(v)
+  const h = (wrapped === undefined ? v : wrapped) as Partial<Handover> | null
   if (!h || typeof h !== 'object' || !isFolder(h.cwd) || !isTime(h.at)) return null
+  if (wrapped !== undefined && (h.via !== 'clear' || typeof h.from !== 'string' || h.from.length < 1 || h.from.length > 200)) return null
   if (typeof h.text !== 'string' || h.text === '' || h.text.length > MAX_HANDOVER_CHARS) return null
   const goal = typeof h.goal === 'string' && h.goal.length <= MAX_GOAL_ARGS ? h.goal : null
   const file = typeof h.file === 'string' && SAFE_FILE.test(h.file) ? h.file : null
@@ -199,6 +174,7 @@ export function saneHandover(v: unknown): Handover | null {
     text: h.text,
     goal,
     file,
+    ...(isTaskPath(h.dir) ? { dir: h.dir } : {}),
     ...(h.via === 'clear' && from !== undefined ? { via: 'clear' as const } : {}),
     ...(from !== undefined ? { from } : {}),
     ...(h.fill === true ? { fill: true as const } : {}),
@@ -236,12 +212,21 @@ export function saneGone(v: unknown): Gone | null {
 }
 // a stored folder: a path of 1 to 1024 characters, none of them a control one
 const isFolder = (v: unknown): v is string => typeof v === 'string' && v !== '' && v.length <= 1024 && !/[\u0000-\u001f\u007f]/.test(v)
+const isTaskPath = (v: unknown): v is string => isFolder(v) && /[\\/]\.task$/.test(v)
 export function saneBond(v: unknown): Bond | null {
   const b = v as Partial<Bond> | null
   if (!b || typeof b !== 'object' || typeof b.file !== 'string' || !isTime(b.at)) return null
   if (!SAFE_FILE.test(b.file) || ARCHIVE_NAME.test(b.file)) return null
-  const dir = isFolder(b.dir) && /[\\/]\.task$/.test(b.dir) ? b.dir : undefined
-  return { file: b.file, at: b.at, ...(dir !== undefined ? { dir } : {}), ...(isFolder(b.home) ? { home: b.home } : {}) }
+  const dir = isTaskPath(b.dir) ? b.dir : undefined
+  return { file: b.file, at: b.at, ...(dir !== undefined ? { dir } : {}), ...(isFolder(b.home) ? { home: b.home } : {}), ...(b.other === true && dir !== undefined ? { other: true as const } : {}) }
+}
+// the plans an unbound chat wrote in other projects, the last {1..MAX_FAR}: in the store, since a reload drops an atom
+export const MAX_FAR = 5
+export const wroteKey = (session: string) => `wrote:${session}`
+export function saneFar(v: unknown): FarPlan[] {
+  const plans = v !== null && typeof v === 'object' ? (v as { plans?: unknown }).plans : null
+  if (!Array.isArray(plans)) return []
+  return plans.filter((p): p is FarPlan => p !== null && typeof p === 'object' && isTaskPath(p.dir) && typeof p.file === 'string' && SAFE_FILE.test(p.file) && !ARCHIVE_NAME.test(p.file)).slice(-MAX_FAR)
 }
 // one key per chat under a prefix (a bond, a chat's values), nothing else clears them: past the ceiling the oldest go
 export async function prune($: any, prefix: string, at: (v: unknown) => number, max = MAX_BONDS, keep = KEEP_BONDS): Promise<void> {

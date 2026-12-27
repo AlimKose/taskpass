@@ -5,6 +5,167 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
+### Added
+
+- A board for Windows, in `board/`: a local page at `http://localhost:4747/` with the open plans of all projects under Documents, the ones that
+  wait for you, a map of each project's plans, and the hours each project took. Pins, statuses and private notes are kept on your disk.
+- The rules Claude gets for plans say three things more: a plan has the fewest steps that meet the goal, a step that waits for a box of
+  another plan says so as `(on hold: after <plan> <id>)`, and work for another plan is put there as a box in the same turn. The other
+  rules got shorter, the whole stays within 4,500 characters.
+- `scripts/plan-tree.mjs` prints the plans of a `.task` folder as a tree: goals from `goals.md`, plans under them by a `Parent:` line,
+  and for each its computed state, open findings, next step and what a `Blocked-by:` line waits for. A plan whose parent is missing
+  or loops is listed with the reason. `--write` keeps the page in `plan-tree.md`.
+  Under each branch it says what is open below it, over all levels: plans, boxes that can go on, boxes on hold and plans that wait for an
+  answer. The main plan and each goal have the sum. Open plans outside the tree have a list of their own at the end, which in a project with
+  neither a main plan nor goals holds every open plan.
+  `--check` lists what is wrong with the plans and ends with exit 3: a double ID, a missing parent, a loop, a wait for closed work, open
+  findings nobody owns, a page older than the plans. A plan with no `Parent:` line is only noted. It also names a plan whose file name
+  no part of taskpass reads, a link line below the first `##` section, and plans that wait for each other.
+  A box that waits for one box of another plan says so as `(on hold: after s4 F-149)`; `--check` names such a wait when that plan or box is
+  not there, is there twice or is closed, and boxes that wait for each other. A hold in other words that seems to name closed work is a note.
+- A plan's file name may have a middle dot (U+00B7), as in `s36·local·sweep.md`. It is also read as git escapes it, `\302\267`.
+- New plans are numbered. A chat writes `.task/s_·local.md`, or `sr_·local.md` under the branch plan `sr·repricer.md`, and the file is made as
+  `s37·local.md` or `sr12·local.md`: the first letter of the project's folder, the letters of the branch and its next number, 1 to 999. All
+  worktrees of a repo on one machine share the count, and the names in their `.task` folders are read each time. With no number known the
+  file keeps its `_` and the chat is told. The plan taskpass makes from the handoff line of a chat with no plan
+  is numbered too. Two machines do not know of each other until their plans meet in git.
+- One number is one plan. A chat that writes `s12·two.md` itself with the Write tool, while `s12·one.md` is in a `.task` folder of the repo, gets
+  the next free number and hears both names. A second plan of a branch, or a second main plan, keeps its name and the chat is told.
+- `scripts/sweep-plans.mjs --dir <project>/.task` lists the plans that closed 30 days ago; `--delete <n>`, with the count it showed, deletes them.
+  Main plans, open work and what open work needs stay, and so does every text git does not have. A closed plan that a file of the
+  project names, or that has an open question, stays too and is listed apart with the reason. `--notes` adds old files with no box. A line of
+  each deleted file stays in `.task/closed-archive.md`, with a commit that has its text; its number is not given again. It commits nothing.
+- A numbered plan and its chats have one name: the chats of `s37·local.md` are `s37·local·1`, `s37·local·2`. The name is 4 to 20 characters
+  before `.md`, its number in them; a longer one is cut at a word when the number is given. Such a plan gets no `Code:` line. Plans
+  with an old name keep their code and their title form.
+- The plan tree has a root: the main plan, `s0.md` or `s0·shop.md`, whose `Goal:` line is the aim. A new plan is known in the tree by the
+  front of its name, `s36`, `sr12`, a branch plan by `sr`, with no `ID:` line, and one with no `Parent:` line is said. `goals.md` is still read.
+- In a terminal taskpass stands at the right end of the status row, under the prompt, in one line:
+  `106/125 AUTO 7/100 164k/250k 3█`. The plan's step count, Auto and its limit, the conversation against the threshold,
+  and what runs: the number of commands, subagents and workflows with a block cursor that blinks once a second, so a glance says the
+  chat works and you wait. It stands still with less motion asked or the window out of focus. AUTO is green while on, yellow while
+  it waits for you, and `auto off` is red. In fullscreen a click acts: on the count it opens Open plans, on AUTO it turns Auto on and
+  off, on a number it steps the limit or the threshold. In a narrow window parts drop out from the right, AUTO last. Your own status
+  line stays at the left and is cut where the two would meet. Above the prompt there is only ✓ or Save handoff, when one is due.
+- `/taskpass` does by typing what the buttons do, at any width, also outside fullscreen and while Claude works: `auto on`, `auto off`,
+  `limit 5` to `100`, `accept on`, `accept off`, `on`, `off`, `plan`, `sound`, `help`. The answer is a short message on the screen;
+  nothing of it is sent to Claude.
+- Auto goes on past the threshold in a terminal: it clears the chat and goes on with the next step. A terminal has no tab to open, so
+  a draft, a `/loop` or a process left running holds it, with the reason on the screen.
+- The limit and Accept of a plan are on top of the help pane in a terminal.
+- A click on the step count opens Open plans in a terminal under 144 columns too: Claude Code does not place the window there, so its
+  content stands above the prompt until × or a second click.
+- Open plans names the chat that holds each plan, by the title taskpass gave it, and marks it `live` while that chat renewed its hold
+  in the last 30 minutes. A plan nobody holds now still names the chat that worked it last.
+- A plan can carry a note of its own: a line `Note: 2026-12-27 · wait for the supplier` above the first `##` heading of its file. Open
+  plans shows it under the plan, and from that day on the plan says `due` and stands with the ones that wait for you. The day is
+  optional, and it is the day of your own clock.
+- Auto works a plan of another project. A chat that started in one folder and wrote its plan in the `.task` folder of another could not
+  turn Auto on. Now a click on Auto takes that plan, and the new chats it starts find it too. With more than one such plan a message
+  names them and where to open Claude Code.
+- **note** on each plan in Open plans puts `note .task/<name>.md: …` in the prompt box. Send that line and taskpass writes the note
+  into the plan file itself: the prompt is blocked, Claude is not asked and no turn runs. An empty text takes the note out. You can
+  type the line yourself as well.
+
+- **Auto ready**: the button says before the click that the plan needs no check. The last answer changed the plan, asked nothing and left
+  one Auto can read, so a click sends the next step at once. Without the word a click has Claude check the plan first, as before.
+
+### Changed
+
+- Auto goes on only when the answer says so. Claude ends each answer in a chat with a plan on a hidden `Auto: go` or `Auto: wait`; before,
+  an answer with no sign at all let the next step go. An answer without it goes back to Claude once, and with none after that Auto
+  waits and says why.
+- In a terminal the row says `clear waits 30m` while a command that may have left a process running holds the clear, and a message says
+  what you can do.
+- In a terminal a command left running with `nohup` or `&` holds the clear only while a process of it lives, 30 minutes at most as
+  before. taskpass lists the start times of the running processes when it wants to clear, and each 5 minutes while it waits.
+- `time wait` counts as the `wait` it is: jobs it waits for no longer hold a clear.
+- The message that asks Claude to check the plan is a third shorter.
+- The limit of a plan's Auto is 10 by default, 20 before, and a click steps it through 5, 10, 25, 50 and 100. A number a plan already has stays until
+  you click it. In a fullscreen terminal the number beside **AUTO** takes that click.
+- Open plans puts a plan aside when it has a note, until the day of that note comes, and when nobody changed it for 7 days: such
+  plans stand under **Put aside**, a fold at the foot that starts closed. The plan of a chat that is at work stands first. Your
+  own chat's plan and a plan a live chat holds are never put aside.
+- In VS Code, **Open plans** is a tab beside Tasks: a press of Tasks on the row opens both, Tasks in front, and reads the plans. The
+  button at the foot of Tasks is gone.
+- A terminal shows no hint when the pointer is over the row: the text moved the screen. **?** has the same texts.
+- The terminal row is quieter: its buttons have no brackets and its labels are lower case (`on`, not `[ On ]`), and the message
+  count is dim until it passes the threshold. The focus still marks the button it is on. VS Code is unchanged.
+
+### Fixed
+
+- A new plan is no longer hung under a main plan that is not there. The chat is told to take that `Parent:` line out and, once per repo, to ask
+  the person whether the project gets a main plan. `plan-tree.mjs --check` says one time, as a note, that there is no main plan and no goals,
+  where it named each new plan as a fault.
+- After a `/clear` the chat's title follows the plan the new chat binds. taskpass took its own title from before the clear for the person's
+  and kept it, so the chat went on under the name of another plan. A title taskpass did not give stays, and so does one of the same plan.
+- What runs is counted while a turn goes on, not only at its end. An event of a monitor took the monitor off the count, an agent that waits
+  for a command of its own counted as ended, and an agent woken by a message was not counted. A process a command leaves behind by itself
+  (`&`, `nohup`) is still not counted: Claude Code does not list it.
+- With the plans in a git repo of their own inside `.task`, a handoff block carried that repo's commit and not the project's, so a plain block could
+  be written over the one the chat had just made.
+- An `Open question:` that says there is none and adds a note, as in `- (answered on Monday)` or `none; the release waits`, no longer shows the
+  plan as waiting for you. Auto still goes on at a bare `-` alone.
+- A prompt that names its plan at the end of a sentence, `continue from .task/work.md.`, now brings the plan's handoff block.
+- A command run with `nohup` and no `&` no longer holds a clear or turns it into a new tab: the shell waits for it, so nothing is left
+  behind. `nohup … &` and `nohup sh -c '…'` still count.
+- A click on Auto in a chat with no plan file named a missing file whatever held it. It now says the real reason, such as Claude at
+  work, a question that waits or a chat past its threshold, and what to do.
+- Auto went on over a question that had a command, a link or a line of text under it. Such a question now holds Auto as any other does,
+  and a sign inside a code block is no question.
+- Auto sent the next step after you had said stop, wait or that you close the chat. Claude now ends its answer to such a prompt on
+  `Auto: wait`, and Auto sends nothing and renews nothing until you write again or press Auto off and on.
+- After an update and `/reload-plugins`, an idle chat with Auto on could stand still until your next prompt. It now goes on by itself, or
+  says again what holds it: a question, a stop or a wait still does. A chat you open anew sends nothing by itself, as before.
+- In a terminal a clear waited its full 30 minutes for a command whose end taskpass did not know. taskpass now looks there too whether a
+  process of it still lives.
+- Auto could hold past the threshold and leave no record of why. Each turn end there with Auto on now does: a stop, a wait or a missing
+  word, a read that failed, a size it could not read, a prompt that came first.
+- The request for an answer's missing `Auto: go` or `Auto: wait` stood in a terminal as "Stop hook reported a problem". It is no longer sent
+  as one, and with Auto on each prompt of yours tells Claude the rule, also in a chat opened before an update.
+- A step Auto had already sent ran after your next prompt even when you had said to stop there. Your prompt now takes it back, and the
+  end of your turn decides from the plan as it is then.
+- A plan named by its full path in another folder, as in `continue from C:/other/.task/plan.md`, now binds the chat to it, and Auto
+  works it there. So does the form taskpass itself writes, `.task/plan.md (in C:/other)`. Before, the plan was looked for in the
+  chat's own folder and Auto stayed silent.
+- After a press of Auto the row said `checking` for as long as the plan check could not go out. It now says what the check waits for:
+  `check after turn`, `check after work` or `check after loop`.
+- A chat that Claude Code compacts by itself is renewed at its next turn end, also under the threshold. A compaction in the middle
+  of a turn took the chat back under the threshold before its turn end was read, so a long chat was compacted again and again and
+  never renewed. Your own `/compact` and a subagent's compaction change nothing.
+- A chat that has touched more than 200 files renews again once it has committed them. The list was full for good and held every
+  renewal as "changes taskpass cannot tell apart".
+- In a terminal a command left running with `nohup` or `&` holds the clear for 30 minutes, not for the rest of the chat; the next
+  chat's first prompt names it.
+- Auto says so, with a sound and a notice, when it has waited 30 minutes for work of the chat that still runs. It clears nothing
+  by itself.
+- The number beside Auto read 0 each morning after a night's run: it counted the chats renewed in the UTC day alone. It now
+  shows the larger of the two numbers the limit counts, the steps sent with no prompt of yours and the chats of the day.
+
+- A step Auto sent that ends on a question for you rings the alarm clock and plays the sound at once. Before, both waited for Claude
+  Code's idle notice, a minute later. A question **Accept** takes by itself stays silent.
+- Open plans said "Could not read the plans. It needs Node.js 22.18 or newer" with a Node.js that was new enough, when a folder
+  above the installed plugin had a `package.json` with `"type": "commonjs"` (seen with one in `~/.claude`). The plugin's `src` folder
+  now says itself that its files are ES modules.
+- Open plans said "It needs Node.js 22.18 or newer" for every failed read, whatever the cause. It now gives the reader's own error
+  line, and names Node.js only when Node.js did not start or is too old to run the reader.
+- The handoff line is taken off the screen also when another display hook beneath taskpass fails. Before, taskpass's own hook
+  failed with it and Claude Code showed the answer as it came, the line with it.
+- The handoff line came back on the screen when a chat was drawn anew: after a window reload, a resume or a reopened chat, every
+  answer showed its line as plain text (seen in VS Code). taskpass hid the line only while the answer streamed; it now hides it
+  whenever the answer is drawn.
+- A prompt that names a chat by its taskpass title (`w7-login-page-95`, `s36·local·2`) and no file now binds that plan, so the new chat gets its name
+  and its place in the plan. Before, only `.task/<name>.md` did, and such a chat stayed with no name on its tab or prompt line.
+- An answer drawn anew after a window reload or a resume said `saved:` also for a handoff line that was not saved. It now says
+  `handoff: .task/<name>.md`.
+- The screen said `saved: .task/<name>.md` when a chat with no plan ended on a handoff line for an existing plan, which is not saved.
+  It now says `not saved` and what to do.
+- A chat whose plan file has a `Code:` or `ID:` line taskpass cannot read (a code of three letters, say) got no title and kept the
+  app's name. It is now titled by the file name and its number, and the message says how to mend the line: delete it and taskpass
+  writes a code.
+
 ## [0.2.1] - 2026-12-23
 
 ### Changed
@@ -18,12 +179,13 @@ All notable changes to this project are listed here. The format follows
   left a process running and how long ago it ran, a `/loop` or wake-up, a draft in the prompt box, or a file with no steps.
 - When a press of Auto sends the plan check, a message says that Claude compares the plan first and that Auto then works its open steps
   and findings, those the check adds too.
-- At the limit of 50 new chats a day over all projects Auto stays on and waits: the chat renews by itself when the UTC day changes. Before,
-  Auto went off in each chat that met the limit. A plan's own limit still turns it off.
+- The limit of 50 new chats a day over all projects is gone: a busy project stopped Auto in every other one. Each plan has its own limit,
+  the number on its Auto button. A plan that reaches it stays on and goes on by itself when the UTC day changes; before, Auto went off.
 - The site and the README show VS Code itself in place of drawings; the start page and the four guides are written anew.
 
 ### Fixed
 
+- A chat that waited for a renewal while you raised its threshold stood still when the wait was over. It now sends the next step.
 - `font_patch` did nothing on Claude Code 2.1.357: a chat does not know its window yet when it starts. taskpass now asks again.
 - `font_patch` on 2.1.357: lit buttons kept their fill, dim ones their grey text, the row's frame lost its upper corners, and a prompt
   taskpass sent showed Claude Code's own words around it.
@@ -141,6 +303,7 @@ First public version.
 - Panes for context use, tasks, sound and help.
 - Options `question_mark` and `font_patch`, and an optional status line.
 
+[0.3.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.3.0
 [0.2.1]: https://github.com/AlimKose/taskpass/releases/tag/v0.2.1
 [0.2.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.2.0
 [0.1.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.1.0

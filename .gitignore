@@ -3,3 +3,9 @@ node_modules/
 .DS_Store
 # written by Claude Code when it loads the plugin from this folder
 .claude-plugin/types/
+
+# Personal board snapshots contain session data and a temporary local capability.
+/board/taskpass.html
+/board/taskpass.html.*.tmp
+/board/taskpass-*.json
+/board/taskpass-*.csv

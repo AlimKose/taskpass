@@ -70,6 +70,7 @@ th, td { padding: 0.65rem 0.9rem 0.65rem 0; border-bottom: 1px solid var(--line)
 .guides a::after { content: ""; position: absolute; inset: 0; }
 .guides span { display: block; margin-top: 0.25rem; color: var(--soft); font-size: 0.97rem; }
 .does { max-width: none; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1.1rem 2rem; }
+picture + .does { margin-top: 1.25rem; }
 .does li { margin: 0; }
 .does li > b:first-child { display: block; }
 .split { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1rem 2rem; align-items: start; }

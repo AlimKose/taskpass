@@ -31,6 +31,13 @@ const die = (m) => {
   process.exit(1);
 };
 const git = (cwd, args) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+const headOf = (cwd) => {
+  try {
+    return git(cwd, ['rev-parse', '--short', 'HEAD']);
+  } catch {
+    return null;
+  }
+};
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
 const argv = process.argv.slice(2);
@@ -39,7 +46,7 @@ if (!file || !file.endsWith('.md') || file.length > 1024) die('first argument mu
 const abs = path.resolve(file);
 if (path.basename(path.dirname(abs)) !== '.task') die(`not inside a .task directory: ${abs}`);
 if (ARCHIVE_NAME.test(path.basename(abs))) die('refusing to write a block into the archive');
-if (!SAFE_FILE.test(path.basename(abs))) die('the file name is 1-77 characters of [A-Za-z0-9._-], then .md');
+if (!SAFE_FILE.test(path.basename(abs))) die('the file name is 1-77 characters of [A-Za-z0-9._-] or the middle dot, then .md');
 // a cloned repo may carry links: the plan, the archive and the folder are plain ones, so no write lands outside .task
 for (const p of [path.dirname(abs), abs, path.join(path.dirname(abs), 'handoff-archive.md')]) if (isLink(p)) die(`refusing to write through a link: ${p}`);
 if (!fs.existsSync(abs)) die(`missing: ${abs}`);
@@ -81,13 +88,8 @@ for (const p of paths) {
   const rel = path.relative(real(root), path.join(real(path.dirname(p)), path.basename(p)));
   if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) die(`--commit: outside the repo: ${p}`);
 }
-if (title === null) {
-  try {
-    title = git(root, ['rev-parse', '--short', 'HEAD']);
-  } catch {
-    title = 'no-commit';
-  }
-}
+// the commit of the project the plan is for, which the Stop hook compares: a .task that is a git repo of its own has another
+if (title === null) title = headOf(path.dirname(dir)) ?? headOf(root) ?? 'no-commit';
 
 // a block runs from its header to the next # / ## heading or the end of the file
 const lines = fs.readFileSync(abs, 'utf8').replace(/\r\n/g, '\n').split('\n');

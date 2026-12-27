@@ -1,10 +1,10 @@
 // A person's prompt that comes in while a turn end is still at work runs before the prompt Auto sends there: the engine shows it to
 // the plugin only after the send (measured: 0.3 s after it). Auto's prompt then waits in the queue and must stay the only one.
 import { expect, test } from 'claude-code/testing'
-import { ASK, AUTO, drain, engine, prompt, RUN, runWorld, sent, start, stop, turn, typedPrompt } from './world.ts'
+import { ASK, AUTO, drain, engine, nl, press, prompt, RUN, runWorld, sent, start, stop, turn, typedPrompt, goOn } from './world.ts'
 
 const answer = async ($: any, text = 'ok') => {
-  await $.turn.complete({ ...turn, answer: text })
+  await $.turn.complete({ ...turn, answer: goOn(text) })
   await drain()
 }
 
@@ -47,7 +47,7 @@ test('a prompt of the person that the plugin hears of before the send takes the 
   await start($, w)
   let go = () => {}
   w.usageGate = new Promise<void>(r => (go = r))
-  const end = $.turn.complete({ ...turn, answer: 'ok' })
+  const end = $.turn.complete({ ...turn, answer: goOn('ok') })
   await drain()
   await typedPrompt($, 'a question only')
   go()
@@ -64,7 +64,7 @@ test('a person\'s turn that was stopped holds nothing back: the queued step\'s o
   await start($, w)
   await answer($)
   await typedPrompt($, 'a question only')
-  await $.turn.complete({ ...turn, answer: '', reason: 'interrupted' } as any)
+  await $.turn.complete({ ...turn, answer: goOn(''), reason: 'interrupted' } as any)
   await drain()
   expect(sent(w).length).toBe(1)
   w.file = w.file.replace('- [ ] 2. b', '- [x] 2. b')
@@ -146,4 +146,80 @@ test('a prompt dropped from the queue blocks no later step', async ($, on) => {
   await endOn($, 'written')
   expect(sent(w).length).toBe(2)
   expect((await prompt($, sent(w)[1]!)).block).toBe(undefined)
+})
+
+// "let us stop" is no question: the queued step goes with the plan as the person's turn left it
+const HELD = ['# w', '', '- [x] 1. a', '- [ ] 2. b (on hold: the person said stop)', '- [ ] 3. c (on hold: the person said stop)', ''].join(nl)
+test('a person\'s prompt answered with every open step put on hold starts no step', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await endOn($, 'ok')
+  const step = sent(w)[0]!
+  await typedPrompt($, 'let us stop')
+  w.file = HELD
+  await endOn($, 'Both steps are on hold.')
+  expect(typeof (await prompt($, step)).block).toBe('string')
+  expect(sent(w)).toEqual([step])
+})
+
+test('a queued step the person\'s turn put behind another does not start; the new first one goes out in its place', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await endOn($, 'ok')
+  const step = sent(w)[0]!
+  await typedPrompt($, 'do the login first')
+  w.file = w.file.replace('- [ ] 2. b', '- [ ] 1b. login' + nl + '- [ ] 2. b')
+  await endOn($, 'Added.')
+  expect(sent(w)).toEqual([step, 'continue from .task/w.md: 1b. login'])
+  expect(typeof (await prompt($, step)).block).toBe('string')
+  expect((await prompt($, sent(w)[1]!)).block).toBe(undefined)
+})
+
+test('work the person\'s turn left running holds the queued step too', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await endOn($, 'ok')
+  const step = sent(w)[0]!
+  await typedPrompt($, 'start the server')
+  await stop($, 'It runs.', [{ id: 'b1', type: 'shell', status: 'running', description: 'server', command: 'node s.mjs' }])
+  await answer($, 'It runs.')
+  expect(typeof (await prompt($, step)).block).toBe('string')
+  expect(sent(w)).toEqual([step])
+})
+
+test('the queue goes on before the turn end has decided: the old step is dropped and the same step goes out once', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await endOn($, 'ok')
+  const step = sent(w)[0]!
+  await typedPrompt($, 'a question only')
+  await stop($, 'the answer')
+  expect(typeof (await prompt($, step)).block).toBe('string')
+  await answer($, 'the answer')
+  expect(sent(w)).toEqual([step, step])
+  expect((await prompt($, step)).block).toBe(undefined)
+})
+
+test('a plan check the person\'s prompt overtook is still owed: after a question it goes out at the next turn end', async ($, on) => {
+  const w = runWorld()
+  w.store[AUTO] = { ...(w.store[AUTO] as object), on: false }
+  engine(on, w)
+  await start($, w)
+  await endOn($, 'ok')
+  await press($, 'oto')
+  const checks = () => w.submitted.filter(t => t.includes('compare .task/w.md with this chat'))
+  expect(checks().length).toBe(1)
+  await typedPrompt($, 'one thing first')
+  await endOn($, ASK('write it down'))
+  expect(typeof (await prompt($, checks()[0]!)).block).toBe('string')
+  expect(checks().length).toBe(1)
+  await typedPrompt($, 'yes')
+  await endOn($, 'written')
+  expect(checks().length).toBe(2)
+  expect((await prompt($, checks()[1]!)).block).toBe(undefined)
+  expect(sent(w)).toEqual([])
 })

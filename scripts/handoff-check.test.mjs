@@ -102,6 +102,25 @@ ok('a bound chat whose code commit no block names gets a plain block from the ho
   assert.equal(git('rev-parse', '--short', 'HEAD'), head, 'the hook must not commit');
 });
 
+ok('a plan name with a middle dot gets its plain block too', () => {
+  const f = 's36·local.md';
+  const at = path.join(work, '.task', f);
+  fs.writeFileSync(at, PLAN);
+  setStore({ [`bond:${SID}`]: { file: f, at: Date.now() } });
+  const head = codeCommit('fix: dotted');
+  assert.equal(run(), '');
+  assert.match(lastHeader(fs.readFileSync(at, 'utf8')), new RegExp(` · ${head}$`));
+});
+
+ok('with only held steps the next free finding is the plain block Next', () => {
+  setStore(bond);
+  fs.writeFileSync(planPath, PLAN.replace('- [ ] 3.', '- [x] 3.').replace('- [ ] 4.', '- [x] 4.')
+    .replace('a finding, not a step', 'F16. review (on hold: person)\n- [ ] F17. fix label'));
+  codeCommit('fix: finish the last step');
+  run();
+  assert.equal(field(plan(), 'Next'), 'F17. fix label');
+});
+
 ok('a second stop after the plain block is silent and writes nothing', () => {
   setStore(bond);
   codeCommit('fix: second');
@@ -149,12 +168,39 @@ ok('a commit subject with --> and control characters is cleaned in Where', () =>
   assert.ok(!/[\u0000-\u001f]/.test(where), where);
 });
 
-ok('a plan with every step closed or held names no step in Next', () => {
+ok('a plan with every step and finding closed or held names no step in Next', () => {
   setStore(bond);
-  fs.writeFileSync(planPath, PLAN.replace('- [ ] 3.', '- [x] 3.').replace('- [ ] 4.', '- [x] 4.'));
+  fs.writeFileSync(planPath, PLAN.replace('- [ ] 3.', '- [x] 3.').replace('- [ ] 4.', '- [x] 4.').replace('- [ ] a finding', '- [x] a finding'));
   codeCommit('fix: all closed');
   assert.equal(run(), '');
   assert.equal(field(plan(), 'Next'), '-');
+});
+
+// the plans may be kept in a git of their own inside .task: a block still names the project's commit, which this hook compares
+ok('a plan folder that is a git repo of its own: a block written after the code commit is not written over', () => {
+  const shop = path.join(workArg, 'shop');
+  const task = path.join(shop, '.task');
+  fs.mkdirSync(task, { recursive: true });
+  const at = (cwd, ...a) => execFileSync('git', ['-c', 'user.email=t@example.invalid', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...a], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const block = () => execFileSync('node', [path.join(path.dirname(hook), 'handoff-write.mjs'), path.join(task, 'plan.md')], { cwd: shop, input: 'Where: the chat wrote this\nNext: n\nPitfall: -\nOpen question: -\n', encoding: 'utf8' });
+  const text = () => fs.readFileSync(path.join(task, 'plan.md'), 'utf8');
+  fs.writeFileSync(path.join(task, 'plan.md'), PLAN);
+  at(task, 'init', '-q');
+  at(task, 'add', '.');
+  at(task, 'commit', '-q', '-m', 'plans');
+  // with no project repo around it the folder's own commit is all there is
+  block();
+  assert.match(lastHeader(text()), new RegExp(` · ${at(task, 'rev-parse', '--short', 'HEAD')}$`));
+  at(shop, 'init', '-q');
+  fs.writeFileSync(path.join(shop, '.gitignore'), '.task\n');
+  fs.writeFileSync(path.join(shop, 'code.js'), '// 1\n');
+  at(shop, 'add', '.');
+  at(shop, 'commit', '-q', '-m', 'fix: code');
+  block();
+  setStore(bond);
+  assert.equal(run({ cwd: shop }), '');
+  assert.equal(field(text(), 'Where'), 'the chat wrote this');
+  assert.match(lastHeader(text()), new RegExp(` · ${at(shop, 'rev-parse', '--short', 'HEAD')}$`));
 });
 
 console.log(`${n - bad} passed, ${bad} failed`);

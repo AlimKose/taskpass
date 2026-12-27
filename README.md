@@ -1,5 +1,9 @@
 # taskpass: finish a long plan across Claude Code chats
 
+[![CI](https://github.com/AlimKose/taskpass/actions/workflows/ci.yml/badge.svg)](https://github.com/AlimKose/taskpass/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/AlimKose/taskpass)](https://github.com/AlimKose/taskpass/releases/latest)
+[![License: Apache-2.0](https://img.shields.io/github/license/AlimKose/taskpass)](LICENSE)
+
 **A Claude Code plugin that works through a long plan step by step, across as many chats as it takes.**
 
 A big task fills a chat long before it is done. taskpass keeps the plan in a Markdown file in your repository, sends Claude one
@@ -10,23 +14,38 @@ step at a time, and carries the work into a fresh chat before the old one gets t
   <img src="docs/app-light.webp" width="860" alt="VS Code with a Claude Code chat: taskpass sent step 5 of the plan by itself, Claude works on it, the taskpass row stands above the prompt, and the Tasks window beside the chat shows 4 of 9 steps done">
 </picture>
 
-*taskpass 0.2.1 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option `font_patch` on.*
+*taskpass 0.3.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option `font_patch` on.*
 
-- **A plan you can read.** Steps, checks, open defects and the last handoff stand in `.task/<name>.md`. Edit it, commit it, share it.
-- **Auto, when you want it.** One click sends the next open step after each answer. It is off by default, and it waits when Claude
-  asks you something or a step touches production.
-- **A fresh chat that knows where you are.** Past your limit the next chat starts with what is done, what is next and what went wrong.
-- **No summariser.** The handoff is one line Claude writes at the end of its answer. It takes no extra model turn.
-- **Local.** The plugin makes no network calls of its own.
+## What it does
 
-[Website and guides](https://alimkose.github.io/taskpass/) · [Install](#install) · [First run](#first-run) · [How Auto works](#how-auto-works) · [Limits](#limits)
+**1. Plans that outlive a chat.** Each piece of work is a Markdown file in `.task`: steps with the check that proves them, open
+defects, and the last handoff. You can read it, correct it and commit it. New plans are numbered and hang under one main plan, so
+`s1·login·page.md`, its chats and its place in the project share one name.
+
+**2. A view of all of it.** One row above the prompt shows how full the chat is and how far the plan is. The **Tasks** and
+**Open plans** windows stand beside the chat. On Windows a local [board](#the-board) shows the plans of all your projects, with a
+map of each.
+
+**3. An automatic handoff.** **Auto** sends the next open step after each answer. Past the size you set the work
+moves to a fresh context that starts with what is done, what is next and what went wrong. With **New tab**, the
+default, a tab opens and you type the line the old chat shows. With **Clear** it runs by itself:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/handoff-dark.webp">
+  <img src="docs/handoff-light.webp" width="760" alt="A chat right after an automatic handoff: taskpass sent /clear, then the line continue from .task/s1·login·page.md with step 6 and the last answer of the chat before, and Claude goes on with step 6">
+</picture>
+
+Auto is off until you click it, and it waits when Claude asks you something or a step touches production. No second model
+summarises the chat: the handoff is one line Claude writes at the end of its answer. The plugin makes no network calls of its own.
+
+[Website and guides](https://alimkose.github.io/taskpass/) · [Install](#install) · [First run](#first-run) · [How Auto works](#how-auto-works) · [The board](#the-board) · [Limits](#limits)
 
 taskpass is an unofficial community plugin. It is not made by, affiliated with or endorsed by Anthropic.
 
 ## Requirements
 
-- Claude Code. Tested with 2.1.353; older versions were not tested.
-- `node` and `git` on your PATH, and a project that is a git repository. The Open plans window needs Node.js 22.18 or newer.
+- Claude Code. The automated tests run on 2.1.353; it was tried by hand on 2.1.357 and 2.1.358. Older versions were not tested.
+- `node` and `git` on your PATH, and a project that is a git repository. The Open plans window needs Node.js 22.18 or newer, the board Node.js 24.
 - Windows with the VS Code extension for everything. See [Tested platforms](#tested-platforms) for the rest.
 
 ## Install
@@ -53,12 +72,13 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 
 1. Open a Claude Code chat in your repository. The row shows `c` (context), `m` (messages) and **Off**. Click **Off**: it
    becomes **On**. Until you do, Claude is not asked for plan files and Auto is not there.
-2. Ask for work of more than one step. Claude writes the plan first, for example `.task/login-page.md`:
+2. Ask for work of more than one step. Claude writes the plan first, for example `.task/s1·login·page.md`:
 
    ```markdown
    # Login page
 
    Goal: people can sign in with e-mail and password.
+   Parent: s0
 
    ## Steps
    - [ ] 1. Add the form with validation. Check: the form's test passes
@@ -66,32 +86,34 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
    - [ ] 3. Test the whole sign-in. Check: npm test passes
    ```
 
-   A plan you wrote yourself works too: type `continue from .task/login-page.md`. Either way the chat is now bound to that
-   plan, also when Claude wrote the file with a shell command. taskpass adds a short `Code:` line to the file and names the chat after it, for example `p7-login-page-1`.
+   A plan you wrote yourself works too: type `continue from .task/<name>.md`. Either way the chat is now bound to that
+   plan, also when Claude wrote the file with a shell command. A plan Claude writes gets the
+   next number of the project, and the chat takes the name of the plan with a number of its own, `s1·login·page·1`. A plan with a name
+   of your own keeps it; taskpass adds a short `Code:` line to such a file.
 3. Read the plan. Then click **Auto** to have its steps sent one after another, or go on by hand.
 4. Work as usual. When an answer moved the plan, Claude ends it with a hidden handoff line, and taskpass saves it in the file:
 
    ```markdown
    ## HANDOFF 2026-01-15T10:42Z · 9e0edb7
-   Where: step 1 done, form validates e-mail and password
-   Next: 2. connect the form to the API, start in src/api.ts
+   Where: steps 1 to 5 done, the test for a wrong password passes
+   Next: 6. Keep the session after a reload, start in src/session.ts
    Pitfall: the API returns 200 with an error body
    Open question: -
    ```
 
    <picture>
      <source media="(prefers-color-scheme: dark)" srcset="docs/plan-file-dark.webp">
-     <img src="docs/plan-file-light.webp" width="510" alt="The plan file login-page.md in VS Code: nine steps with checkboxes, four of them ticked, one finding, and the handoff block taskpass wrote at the end">
+     <img src="docs/plan-file-light.webp" width="728" alt="The plan file s1·login·page.md in VS Code: nine steps with checkboxes, five of them ticked, one finding, and the handoff block taskpass wrote at the end">
    </picture>
 
-5. When `m` turns to the warning colour, click **New chat**. The new chat gets the last answer and the handoff block.
-   With no button, open a chat yourself and type `continue from .task/login-page.md`.
+5. When `m` turns to the warning colour, click **New chat**. Type the continuation shown in the original chat into the new tab.
+   With no button, open a chat yourself and type `continue from .task/s1·login·page.md`.
 
 ## The row
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/row-dark.webp">
-  <img src="docs/row-light.webp" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 160k, handoff under a minute old, a box with mode On and threshold 300k, a box with Auto 0/20, New tab and a green Accept, then Goal, Tasks 4/9 with 1 open finding, New chat, sound and help">
+  <img src="docs/row-light.webp" width="860" alt="The taskpass row above the Claude Code prompt: context 182k, messages 160k, handoff under a minute old, a box with mode On and threshold 300k, a box with Auto 1/10, New tab and a green Accept, then Goal, Tasks 4/9 with 1 open finding, New chat, sound and help">
 </picture>
 
 | On the row | What it is |
@@ -102,45 +124,103 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 | **Save handoff** | Stands in place of `h` past the threshold when the block is older than the last commit, or there is none: ask for one now. |
 | **On / Off** | This chat's mode, [explained below](#settings). |
 | `300k` | The threshold in conversation tokens, 50k to 400k. |
-| **Auto 2/20**, **+** | Auto, with the chats it opened today and the limit you pick for this plan with **+**, 5 to 50. The limit also counts the steps sent with no prompt from you. After a click it first shows [the plan check](#how-auto-works). |
+| **Auto 2/10**, **+** | Auto, with its count and the limit you pick for this plan with **+**: 5, 10, 25, 50 or 100. The limit counts two things, the steps sent with no prompt from you and the chats opened today; the button shows the larger of the two. **Auto ready** means a click starts at once; without it a click first shows [the plan check](#how-auto-works). |
 | **New tab / Clear** | How Auto starts the fresh chat. |
 | **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. Lit while it is ticked. |
 | **Goal** | Puts `/goal` in the prompt box; blue while a goal runs. |
 | **Tasks 4/9** | The plan's steps, with `⚠n` for open findings. `Tasks -`: no plan file yet. `n boxes gone`: open steps left the file in the last turn, not ticked. Red, with a flash each 3 seconds: taskpass cannot follow the plan, because Auto cannot read its steps, the file cannot be read or steps are gone. Opens [the Tasks window](#tasks-and-open-plans). |
-| **New chat** | Opens a chat that continues this one. This chat stays open. |
+| **New chat** | Opens an empty tab. The original chat shows the line to type there. |
 | **✓** | Appears when Claude asked with a recommendation: approve it. |
 | **Clear & answer** | Appears past the threshold when Claude asked: answer in a fresh context. |
-| ♪, **?**, gear | Sound, help, and the number of running jobs. A ringing alarm clock beside ♪: a turn ended or Claude waits for you; **×** stops it. |
+| ♪, **?**, red dots | Sound, help, and the number of running jobs. Red dots fill the digits from top to bottom over two seconds, then hold for one. A ringing alarm clock beside ♪: a turn ended or Claude waits for you; **×** stops it. |
 
 Point at an item for its explanation. Auto and what is in its box, Goal, Tasks, New chat and Clear & answer are drawn in VS
 Code only.
+
+### By typing
+
+`/taskpass` does the same without a click, at any width and also while Claude works. The answer is a short message on the screen;
+nothing of it is sent to Claude.
+
+| Type | It does |
+| --- | --- |
+| `/taskpass auto on`, `auto off` | Auto for this chat's plan |
+| `/taskpass limit 25` | The limit of the plan: 5, 10, 25, 50 or 100 |
+| `/taskpass accept on`, `accept off` | Accept for this plan |
+| `/taskpass on`, `off` | The mode of this chat |
+| `/taskpass plan`, `sound`, `help` | Opens that window |
 
 ## Tasks and open plans
 
 **Tasks** shows this chat's plan: a progress bar, the current step, what comes after it and what waits. Done steps and
 findings open with a click.
 
-**Open plans**, a button in that window, lists the plans of this project that still have an open step or finding. The ones that
+**Open plans**, the tab beside it, opens with Tasks and lists the plans of this project that still have an open step or finding. The ones that
 wait for your answer come first. A click puts `continue from .task/<name>.md` in the prompt box and sends nothing. The list
-is read when you click, not in the background.
+is read when you click, not in the background. Each plan names the chat that holds it, `live` while that chat is at work; in
+a fullscreen terminal the window opens by a click on the step count. The plan of a chat that is at work stands first. A plan with a note, and
+one nobody changed for 7 days, is put aside: it stands under **Put aside** at the foot, a fold that starts closed, until the day
+of its note comes or you take the note out.
+
+A plan you put aside can say why and until when: write one line above the first `##` heading of its file, such as
+`Note: 2026-12-27 · wait for the supplier`. Open plans shows the note under the plan; from that day on it reads `due` and the plan
+stands with the ones that wait for you. The day is optional.
+
+You need not open the file: **note** beside a plan puts `note .task/<name>.md:` with its note in the prompt box. Change the text,
+press Enter, and taskpass writes the line itself. That prompt is not sent to Claude and no turn runs. An empty text takes the note
+out.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/plans-dark.webp">
-  <img src="docs/plans-light.webp" width="366" alt="The Open plans window: login-page at 4 of 9 steps in this chat, order-emails at 2 of 3 and search-page at 1 of 3, each with its next step">
+  <img src="docs/plans-light.webp" width="366" alt="The Open plans window: s1·login·page at 4 of 9 steps in this chat, s2·order·emails at 2 of 3 and s3·search·page at 1 of 3, each with its next step">
 </picture>
+
+### Many plans, one tree
+
+A new plan is numbered under the first letter of the project: `s1`, `s2`, and `sa1` for work of the branch plan `sa·account.md`. The
+main plan, `s0·shop.md`, says in its `Goal:` line what the project is for. A plan names what it is part of in a `Parent:` line. From
+the plugin's folder, `node scripts/plan-tree.mjs --dir <project>/.task` prints the tree with the state of each plan, computed from
+its boxes, and `--check` names what is wrong: a missing parent, a double number, a wait for work that is closed.
+
+## The board
+
+A page on your own computer that shows the plans of all projects right under your Documents folder. Windows only, with Node.js 24. Start it
+with `board/board.cmd` in the plugin's folder, `~/.claude/plugins/marketplaces/taskpass` after an install; it opens
+`http://localhost:4747/`.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/board-map-dark.webp">
+  <img src="docs/board-map-light.webp" width="860" alt="The plan map of the board: the main plan s0 in the middle, the branches account, checkout and search around it, and their plans as dots whose colour says open, on hold or waiting for you">
+</picture>
+
+- **Home**: the hours you and Claude spent on each project, counted from the time stamps of Claude Code's transcripts.
+- **Work**: every open plan with its next step, and under **Needs me** the ones that wait for your answer. Pins, statuses and private notes
+  stay on your disk.
+- **Plan map**: one project as a tree and a graph. A click opens the plan in VS Code or gives you the line to continue it.
+
+It listens on this machine only. The page has no password, so do not run it on a computer you share.
+[board/README.md](board/README.md) has the details.
 
 ## How Auto works
 
 Auto works through the `- [ ]` steps of the bound plan, in the order of the file, and then through the open boxes under
 `## Findings`. It is off until you click it, for each plan file.
 
-When you turn it on in a chat that has already answered, Claude first compares the plan file with what you agreed in the
+**Auto ready** (`auto ready` in a terminal) says that the last answer changed the plan, asked nothing and left a plan taskpass can
+read: a click sends the next step at once. Your next prompt takes the word away until the plan follows it.
+
+When you turn Auto on without that word in a chat that has already answered, Claude first compares the plan file with what you agreed in the
 chat; a message says so as the check goes out. It also checks the plan itself: whether each open step still fits the code, stands in the right order and has a check that
 can fail, and whether a step that needs you is on hold. It corrects the file and tells you what it changed and what the steps on
 hold need from you. The first step goes out after that.
 
+Auto goes on only when Claude's answer says so. Claude ends each answer on a sign you do not see, `Auto: go` or `Auto: wait`: wait when
+you said stop or close the chat, or when it needs your answer. An answer without the sign goes back to Claude once, which costs one
+short turn; if it is still missing, Auto waits and says so. A question holds Auto in any case.
+
 In a chat bound to no plan file, the click takes the plan Claude's last handoff line named, or the one its last answer names if that
-file changed during this chat. When there is none, it asks Claude to write one. **Auto then starts by itself** once Claude's turn ended
+file changed during this chat. A chat that started in one folder and wrote its plan in another project takes that plan, and says so when
+it wrote more than one. When there is none, it asks Claude to write one. **Auto then starts by itself** once Claude's turn ended
 with no question and taskpass can read the file as a plan. To read the plan before anything runs, ask for it first and click
 Auto after.
 
@@ -151,17 +231,17 @@ After each answer it does one thing:
 
 - **Under the threshold** it sends the next step: the `Next` of Claude's handoff line, or the first open box when `Next` is missing or
   jumps ahead in the plan.
-- **Past the threshold** it starts a fresh chat that goes on with that step. **New tab** opens a new chat and leaves this one
-  open for you to read; its button then says **Auto: next chat**. **Clear** clears this chat.
+- **Past the threshold**, **Clear** can continue automatically in the session that follows the clear in the same worker.
+  **New tab** opens an empty tab. The original chat shows the continuation to type in the tab you choose.
+  A refused clear stops the renewal. It never redirects the prompt to another chat.
 
 It **stops** and turns itself off when:
 
 - every step is closed; before that it asks Claude once for defects it met and never wrote down, and works what is added (it asks
   the same, and stays on, when every step left is on hold),
 - no step was closed in 3 turns,
-- it sent as many steps with no prompt from you as the limit you picked with **+** (20 by default, 50 at most),
-- the last step it sent changed nothing,
-- the plan opened that many new chats in a day.
+- it sent as many steps with no prompt from you as the limit you picked with **+** (10 by default, 100 at most),
+- the last step it sent changed nothing.
 
 It **waits** and says why on the row when:
 
@@ -175,8 +255,13 @@ It **waits** and says why on the row when:
 - every open step and finding ends in `(on hold: <reason>)`,
 - the plan file lists its work with no `- [ ]` box; Claude is told the form once, right after it writes such a file,
 - the last fresh chat started less than 10 minutes ago,
-- 50 new chats were opened in a day over all projects. It goes on by itself when the UTC day changes, as long as VS Code stays open and
-  you send nothing in that chat meanwhile.
+- the plan opened as many new chats today as the limit you picked with **+**. It goes on by itself when the UTC day changes, as long
+  as VS Code or the terminal stays open and you send nothing in that chat meanwhile. Each plan has its own limit; there is none over
+  all projects.
+
+When the handoff lists pending decisions by step ID, renewal can continue with the first runnable box if
+the answer and the file agree on it and the listed IDs are all on hold. A visible question still stops the run.
+The next chat gets only that box and a reminder that no approval was given.
 
 These checks lower the risk; they do not replace your permission settings. The tags come from the model, which can tag a
 question wrongly. Auto runs with whatever permissions your chat has, so set those as you would for work you are not
@@ -221,32 +306,32 @@ It prints, for example, `ctx 42% · handoff 2m`. If your shell does not expand `
 | | Status |
 | --- | --- |
 | Windows 11, VS Code extension | The author's own setup. All automated tests pass here, and an installed copy ran with the real `claude` |
-| Terminal | Automated tests only. The row has no Auto, Tasks, Goal or New chat buttons |
+| Terminal | taskpass is one line at the right end of the status row: `106/125 AUTO 7/100 164k/250k 3█`, the step count, Auto with its count and its limit, the conversation against the threshold and what runs: the number of commands, subagents and workflows in red with a block cursor that blinks. With less motion asked or the window out of focus it stands still. AUTO is green while on, yellow while it waits for you, `auto off` is red. In fullscreen each part takes a click (the count opens Open plans); not in fullscreen a terminal gives a plugin no click there, so type [`/taskpass`](#by-typing). In a narrow window parts drop out from the right, AUTO last. No Goal, New chat or New tab: Auto renews a chat there by a clear, and holds while the prompt box has a draft, a `/loop` is set or a command left a process running |
 | macOS, Linux, WSL | **Not tested on a real system.** By design there is no sound and no automatic new tab; Clear is the way to renew |
 
 Reports from other platforms are welcome: [open an issue](https://github.com/AlimKose/taskpass/issues).
 
 ## Limits
 
-- taskpass adds about 3,800 characters to the system prompt of every chat, in Off mode too. It is the same text each time,
+- taskpass adds up to 4,500 characters to the system prompt of every chat, in Off mode too. It is the same text each time,
   so it can be cached.
 - A new chat gets at most 9,000 characters of handoff and plan text from the hook.
 - Whether taskpass saves tokens overall has not been measured, so this page makes no such claim.
-- A process a command detaches (`&`, `nohup`, in PowerShell `Start-Process` without `-Wait`) is not counted as running. After one, Auto opens a new tab instead of clearing. Jobs the
+- A process a command detaches (`&`, also behind `nohup`, in PowerShell `Start-Process` without `-Wait`) is not counted as running. After one, Auto opens a new tab instead of clearing. A terminal
+  has no tab: there the clear waits until no process that started while the command ran is alive, 30 minutes at most. Jobs the
   same shell waits for (`wait`, or `a & p=$!; wait $p`) are over with the command and do not count as detached. A draft in the prompt
   box, a `/loop` or a file with no steps also means a new tab instead of a clear. A message and the
-  hover row of **Auto** say which.
-- A clear empties the chat on the screen. Its record stays on disk: `/resume` opens it again. When the fresh chat did not take the
-  hand-over within 5 minutes, a message names the line to type; the work then waits for you. A new tab is opened once more before
-  that.
+  hover row of **Auto** say which. In a terminal, Auto checks the draft six times over ten minutes.
+  Empty the box to let it retry. If the draft stays longer, empty it and run `/reload-plugins`.
+- A clear empties the chat on the screen. Its record stays on disk: `/resume` opens it again. An automatic clear queued behind work can take up to 30 minutes. Only the session that follows that clear can take the step. After 5 minutes it also checks that the plan is unchanged and Auto remains on. If delivery times out, a message names the line to type; the work then waits for you.
 - A handoff is as good as the line Claude writes. Read it before you rely on it.
-- A plan file is at most 2 MB. Names use letters, digits, `.`, `_` and `-`.
+- A plan file is at most 2 MB. Names use letters, digits, `.`, `_`, `-` and `·`.
 
 ## FAQ
 
 ### How do I continue a Claude Code session in a new chat?
 
-Click **New chat**, or type `continue from .task/<name>.md` in any new chat of the same repository. A hook adds that file's
+Click **New chat**, then type `continue from .task/<name>.md` in any new chat of the same repository. A hook adds that file's
 newest handoff block, its goal and its open steps to the prompt.
 
 ### How is this different from `/compact`?
@@ -283,5 +368,7 @@ holds the last answer of up to 40 chats, at most 6,000 characters each, for the 
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the code is laid out
 - [AUTHORITY.md](AUTHORITY.md): which signal may trigger which action
 - [CONTRIBUTING.md](CONTRIBUTING.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), [CHANGELOG.md](CHANGELOG.md)
+
+If taskpass helps you, a star on GitHub helps others find it. Problems and ideas: [issues](https://github.com/AlimKose/taskpass/issues).
 
 Written by [AlimKose](https://github.com/AlimKose) with Claude as co-author. Licensed under [Apache-2.0](LICENSE).

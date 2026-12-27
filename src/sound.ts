@@ -11,12 +11,12 @@ const SOUND_KEY = 'sound'
 export const SOUND_DEFAULTS: SoundCfg = { on: false, tone: 'glass' }
 const soundCfg: Atom<SoundCfg> = atom({ plugin: 'taskpass', key: 'sound' } as const, SOUND_DEFAULTS)
 // the last turn was started by taskpass itself (Auto's continue or accept, a hand-over's seed): its end plays no sound, the
-// person is not waiting for it. Set before taskpass's $.prompt.submit (that call skips the prompt.submit hook), cleared by a
+// person is not waiting for it, unless it ends on a question for them. Set before taskpass's $.prompt.submit (that call skips the prompt.submit hook), cleared by a
 // person's prompt and taken at the turn end. lastBeep: when a sound last started, so a Stop and a Notification that land
 // together play once
 const botTurn: Atom<boolean> = atom({ plugin: 'taskpass', key: 'botTurn' } as const, false)
 // the alarm clock on the row: it rings from a turn end or a wait the person is needed for until a press on its ×, the person's next
-// prompt or a tool that runs after that wait; taskpass's own turns raise none
+// prompt or a tool that runs after that wait; taskpass's own turns raise none, but for one that ends on a question for the person
 const ringing: Atom<boolean> = atom({ plugin: 'taskpass', key: 'ringing' } as const, false)
 // a prompt came since the last turn end that is no report of a background task: someone waits for this turn's answer. True until the
 // first turn end, so a restart in mid-turn costs no sound
@@ -129,9 +129,10 @@ export function playTone($: any, tone: Tone, vol: number = VOL_MAX): void {
 // the turn-end sound, where the global Stop and Notification beeps play today; every failure is silent, never a stopped hook
 // A turn that only took in a subagent's report, while others still work and nothing is asked, is no end the person waits for: it
 // plays nothing and leaves the ring as it was. The last report plays
-export async function turnSound($: any, why: 'stop' | 'notify', tasks: unknown = null, asks = false): Promise<void> {
+export async function turnSound($: any, why: 'stop' | 'notify', tasks: unknown = null, asks = false, waits = false): Promise<void> {
   try {
-    const bot = await read($, botTurn)
+    // a turn taskpass sent goes on by itself, unless it ends on a question for the person (waits)
+    const bot = (await read($, botTurn)) && !waits
     if (why === 'stop') {
       await update($, botTurn, () => false)
       const waited = await read($, owed)

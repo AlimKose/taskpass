@@ -1,7 +1,8 @@
 // The files this chat changed and has not committed, told apart from other chats' changes by git status around each call.
 import type { FullWhy, Touched } from '../types'
-import { bindEdited, bindWritten, inherit, planAt } from './bind.ts'
+import { bindEdited, bindWritten, inherit, planAt, watchFar } from './bind.ts'
 import { HANDOVER_LABEL } from './block.ts'
+import { numbered } from './number.ts'
 import { boundFile, measure, planRoot } from './place.ts'
 import { wholeIn } from './running.ts'
 import { autoOn } from './settings.ts'
@@ -38,7 +39,7 @@ export async function handedOver($: any, e: any, next: any, file: string): Promi
 // the paths this chat changed, for Auto's clean-tree check: parallel chats keep the tree dirty, so the whole tree almost never
 // is clean. Edit and Write name theirs; a Bash or PowerShell call's are the status entries it added, read only while Auto is on, two git
 // calls a command. Gaps: a file already dirty that a command changes again, and a background command's later writes. Past the
-// cap, or when a diff cannot be read, the whole tree is checked as before. In $.store for the same reason as the bond.
+// cap of paths still dirty, or when a diff cannot be read, the whole tree is checked as before. In $.store for the same reason as the bond.
 export const MAX_TOUCHED = 200
 // at = the last write, so a parallel chat's list counts only while it is recent
 export const saneTouched = (v: any): Touched => {
@@ -52,21 +53,50 @@ export const saneTouched = (v: any): Touched => {
 let touchQueue: Promise<void> = Promise.resolve()
 
 // the first cause stays: it is the one that made the list unknown
-export function addTouched($: any, paths: string[] | { why: FullWhy }): Promise<void> {
+export function addTouched($: any, paths: string[] | { why: FullWhy }, recipient?: string): Promise<void> {
   touchQueue = touchQueue.then(async () => {
     if (Array.isArray(paths) && paths.length === 0) return
-    const key = touchedKey(await $.session.id())
+    const sid = await $.session.id()
+    if (recipient !== undefined && sid !== recipient) return
+    const key = touchedKey(sid)
     const t = saneTouched(await $.store.get(key).catch(() => null))
     const at: number = await $.clock.now().catch(() => t.at)
     if (t.full) return void (await $.store.set(key, { ...t, at }))
     if (!Array.isArray(paths)) return void (await $.store.set(key, { paths: [], full: true, at, why: paths.why }))
     const all = [...new Set([...t.paths, ...paths])]
+    if (all.length <= MAX_TOUCHED) return void (await $.store.set(key, { paths: all, full: false, at }))
+    const left = await stillDirty($, all)
     await $.store.set(
       key,
-      all.length > MAX_TOUCHED ? { paths: [], full: true, at, why: { cause: 'cap', where: 'bash', n: Math.min(all.length, MAX_WHY_N) } } : { paths: all, full: false, at },
+      left !== null && left.length <= MAX_TOUCHED ? { paths: left, full: false, at } : { paths: [], full: true, at, why: { cause: 'cap', where: 'bash', n: Math.min((left ?? all).length, MAX_WHY_N) } },
     )
   }).catch(() => {})
   return touchQueue
+}
+
+// Past the cap the list first drops what is no longer dirty: a file this chat committed is no part of what it leaves behind,
+// and a chat of many steps passed 200 paths with a few dirty (217 on 2026-12-24) and could never renew again. Only paths
+// still dirty past the cap make the list full, and so does a tree that cannot be read then. One git status and one rev-parse,
+// on the call that passes the cap alone. A path under a folder git prints whole (`?? dir/`) stays; one outside the repo was
+// never in its tree and goes. null = cannot tell
+async function stillDirty($: any, paths: string[]): Promise<string[] | null> {
+  const now = await dirtyPaths($, 'bash')
+  if ('why' in now) return null
+  const top = await $.process.run(['git', 'rev-parse', '--show-toplevel'], { cwd: await planRoot($), timeoutMs: 5_000 }).catch(() => null)
+  const root = top !== null && top.exitCode === 0 && String(top.stdout ?? '').trim() !== '' ? normPath(String(top.stdout).trim()) : null
+  if (root === null) return null
+  const files = new Set<string>()
+  const dirs: string[] = []
+  for (const p of now.paths) {
+    if (p.endsWith('/')) dirs.push(`${normPath(p, root)}/`)
+    else files.add(normPath(p, root))
+  }
+  const dirty = (rel: string) => files.has(rel) || dirs.some(d => rel.startsWith(d))
+  return paths.filter(p => {
+    if (p.startsWith(':(top)')) return dirty(normPath(p.slice(6), root))
+    const abs = normPath(p)
+    return abs.startsWith(`${root}/`) && dirty(abs.slice(root.length + 1))
+  })
 }
 
 // the paths of `git status --porcelain=v1 -z`, repo-relative; a rename's second field is its old name
@@ -201,8 +231,9 @@ export function ownNote(own: Own): string {
 }
 
 export async function editTouched($: any, e: any, next: (e: any) => Promise<any>, write = false): Promise<any> {
-  const ran = await next(write ? await inherit($, e) : e)
-  const p = e.file_path ?? e.notebook_path
+  const { e: named, note } = write ? await numbered($, e) : { e, note: null }
+  const ran = await watchFar($, write ? await inherit($, named) : named, next)
+  const p = named.file_path ?? named.notebook_path
   if (typeof p === 'string') {
     await addTouched($, [p])
     const held = await boundFile($).catch(() => null)
@@ -210,7 +241,7 @@ export async function editTouched($: any, e: any, next: (e: any) => Promise<any>
     // the row shows the boxes of the edit before the turn ends; a bind read them already
     if (held !== null && (await planAt($, p))?.file === held) await measure($).catch(() => null)
   }
-  return ran
+  return note === null || ran?.deny !== undefined || ran?.isError === true ? ran : { ...ran, context: [...(ran?.context ?? []), note] }
 }
 
 // a path as git takes it word for word: a [ or a * in a file name is no pattern that names other files
