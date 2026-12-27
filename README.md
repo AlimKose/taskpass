@@ -22,8 +22,8 @@ In Claude Code:
 /plugin install taskpass@taskpass
 ```
 
-Then try it on [three small steps](https://github.com/AlimKose/taskpass-example) before you use it on your own project, or read the
-[first run](#first-run).
+Then try it on [three small steps](https://github.com/AlimKose/taskpass-example) before you use it on your own project. You can
+[watch that run in 29 seconds](https://alimkose.github.io/taskpass/#film), or read the [first run](#first-run).
 
 ## What it does
 

@@ -5,6 +5,10 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A film of the example on the website: a real run in VS Code with Auto and Clear, in 29 seconds.
+
 ### Fixed
 
 - A finished plan no longer counts one step too many, as in `Tasks 3/4`, when the last handoff says in words that nothing is left. Claude is

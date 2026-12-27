@@ -75,16 +75,13 @@
 </div>
 <div>
 <p><b>Try it</b> on a small example, not on your own project:</p>
-<p class="actions"><a class="button" href="https://github.com/AlimKose/taskpass-example">Run the example</a> <a href="#install">First steps</a></p>
+<p class="actions"><a class="button" href="https://github.com/AlimKose/taskpass-example">Run the example</a> <a href="#film">Watch it (29 s)</a> <a href="#install">First steps</a></p>
 </div>
 </div>
 </div>
 <p class="note">Version 0.3.0, free and open source under Apache-2.0. <a href="https://github.com/AlimKose/taskpass/blob/main/CHANGELOG.md">What is new</a></p>
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="app-dark.webp">
-<img class="shot wide" src="app-light.webp" width="1280" height="800" alt="VS Code with a Claude Code chat: taskpass sent step 5 of the plan by itself, Claude works on it, the taskpass row stands above the prompt, and the Tasks window beside the chat shows 4 of 9 steps done">
-</picture>
-<p class="note">taskpass 0.3.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option <code>font_patch</code> on.</p>
+<video class="shot wide" id="film" controls muted playsinline preload="none" poster="film.webp" src="film.mp4" width="1380" height="966" aria-label="Film: the example runs in VS Code" aria-describedby="film-text"></video>
+<p class="note" id="film-text">The example in VS Code, 29 seconds, no sound. Someone clicks On, Clear and a limit of 50k, sends the plan and clicks Auto. Claude reads five stories, and the chat fills past the limit. taskpass clears the chat and sends step 2 with the last answer of the chat before. Steps 2 and 3 go on without another prompt, until 3 of 3 are done. This is a real run of two minutes: the parts where Claude works are shown faster, and a few seconds are cut.</p>
 
 <h2>How it works</h2>
 <ol class="steps">
@@ -116,6 +113,11 @@
 </ul>
 
 <h2 id="interface">See where everything stands</h2>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="app-dark.webp">
+<img class="shot wide" src="app-light.webp" width="1280" height="800" loading="lazy" alt="VS Code with a Claude Code chat: taskpass sent step 5 of the plan by itself, Claude works on it, the taskpass row stands above the prompt, and the Tasks window beside the chat shows 4 of 9 steps done">
+</picture>
+<p class="note">taskpass 0.3.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option <code>font_patch</code> on.</p>
 <p>One row above the prompt, for the chat you are in.</p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="row-dark.webp">
