@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import http from 'node:http'
+import {runInNewContext} from 'node:vm'
 import {boardKey,buildPage,companion,launch,planFile,storage} from './local.mjs'
 import {statuses,validateBackup} from './state.mjs'
 
@@ -109,6 +110,65 @@ test('the page is made again at each load and is given by this host name only, n
   const other=await get(page,{host:'127.0.0.1:'+port,'sec-fetch-dest':'document'})
   assert.deepEqual([other.status,other.headers.location],[302,page])
   assert.equal(n,2)
+})
+test('a program that only asks as a browser does gets no key: that takes a ticket the launcher got with it, once and not for long',async t=>{
+  let n=0
+  const {page,key,post}=await serve(t,[],{build:async a=>({html:'<!doctype html>'+ ++n+' '+a.token,projects:[]})})
+  const bare=await get(page,{'sec-fetch-dest':'document','sec-fetch-site':'none'})
+  assert.equal(bare.status,200)
+  assert.ok(!bare.text.includes(key),'the key is in the answer')
+  assert.equal(n,0)
+  for(const token of ['','wrong','0'.repeat(48)])for(const action of ['page','ticket','open'])assert.equal((await post({action},{token})).status,403,action)
+  const ticket=async()=>(await (await post({action:'ticket'})).json()).ticket
+  const first=await ticket(),second=await ticket()
+  for(const x of [first,second]){assert.match(x,/^[0-9a-f]{48}$/);assert.notEqual(x,key)}
+  assert.equal((await post({action:'open'},{token:first})).status,403,'a newer one takes its place')
+  assert.deepEqual(await (await post({action:'open'},{token:second})).json(),{key})
+  assert.equal((await post({action:'open'},{token:second})).status,403,'used')
+  // it opens and does nothing else, and is spent by the try
+  const third=await ticket()
+  assert.equal((await post({action:'page'},{token:third})).status,400)
+  assert.equal((await post({action:'open'},{token:third})).status,403)
+  const late=await ticket()
+  t.mock.timers.enable({apis:['Date'],now:Date.now()+121_000})
+  assert.equal((await post({action:'open'},{token:late})).status,403,'too old')
+  t.mock.timers.reset()
+  assert.equal(n,0)
+  assert.equal(await (await post({action:'page'})).text(),'<!doctype html>1 '+key)
+})
+test('the browser trades the ticket for the key, keeps it for the next load and says what to do without one',async t=>{
+  let bad=false
+  const {page,access,key,post}=await serve(t,[],{build:async()=>{if(bad)throw Error('no <b>disk</b>');return {html:'<p>board',projects:[]}}})
+  const store=new Map()
+  async function visit(hash='',{storage=store}={}){
+    const {text}=await get(page,{'sec-fetch-dest':'document'}),seen={wrote:'',url:hash},say={textContent:''}
+    await runInNewContext(/<script>([\s\S]*)<\/script>/.exec(text)[1],{
+      location:{hash,pathname:'/'},history:{replaceState:(a,b,url)=>{seen.url=url}},
+      localStorage:{getItem:k=>{if(!storage)throw Error('blocked');return storage.get(k)??null},setItem:(k,v)=>{if(!storage)throw Error('blocked');storage.set(k,v)}},
+      document:{getElementById:()=>say,open(){},write:x=>{seen.wrote+=x},close(){}},
+      fetch:(url,o)=>fetch(access.origin+url,{...o,headers:{...o.headers,origin:access.origin}})
+    })
+    return {...seen,said:say.textContent}
+  }
+  const ticket=async()=>'#open-'+(await (await post({action:'ticket'})).json()).ticket
+  const stranger=await visit()
+  assert.equal(stranger.wrote,'')
+  assert.match(stranger.said,/board\.cmd/)
+  const word=await ticket()
+  assert.deepEqual(await visit(word),{wrote:'<p>board',url:'/',said:''})
+  assert.deepEqual([...store.values()],[key])
+  // a bookmark, a reload with the map open, and the back button on a ticket that is spent
+  assert.equal((await visit()).wrote,'<p>board')
+  assert.deepEqual(await visit('#map=demo'),{wrote:'<p>board',url:'#map=demo',said:''})
+  assert.equal((await visit(word)).wrote,'<p>board')
+  // a browser that keeps nothing shows it this once
+  assert.equal((await visit(await ticket(),{storage:null})).wrote,'<p>board')
+  // a key that is no longer the one of the board
+  assert.match((await visit('',{storage:new Map([...store.keys()].map(k=>[k,'0'.repeat(48)]))})).said,/board\.cmd/)
+  bad=true
+  const failed=await visit()
+  assert.equal(failed.wrote,'')
+  assert.match(failed.said,/no <b>disk/)
 })
 test('loads at the same time share one build, a failed one says why and the next load tries again',async t=>{
   let n=0,bad=false
