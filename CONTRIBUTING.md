@@ -18,6 +18,7 @@ claude --plugin-dir ./taskpass
 ```sh
 node tools/test-parallel.mjs            # all plugin tests; add a name part to run some: ... title lease
 node --test "tests/*.node.mjs"          # the parts that run in plain Node.js
+node --test "board/*.test.mjs"          # the board, on Windows
 node scripts/handoff.test.mjs scripts/handoff-inject.mjs scripts/handoff-write.mjs <new temp folder>
 node scripts/handoff-check.test.mjs scripts/handoff-check.mjs <new temp folder>
 claude plugin validate .
@@ -25,7 +26,7 @@ claude plugin validate .
 
 The two script tests **delete the folder you name** before they start, so give them a new one.
 
-[CI](.github/workflows/ci.yml) runs all of these on Windows and Linux for each pull request, plus a secret scan.
+[CI](.github/workflows/ci.yml) runs all of these on Windows and Linux for each pull request, the board's on Windows alone, plus a secret scan.
 
 ## Rules for a change
 

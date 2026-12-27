@@ -57,6 +57,9 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
       - run: node --test "tests/*.node.mjs"
+      # the board is for Windows only
+      - if: runner.os == 'Windows'
+        run: node --test "board/*.test.mjs"
       - run: node scripts/handoff.test.mjs scripts/handoff-inject.mjs scripts/handoff-write.mjs "$RUNNER_TEMP/tp-handoff"
       - run: node scripts/handoff-check.test.mjs scripts/handoff-check.mjs "$RUNNER_TEMP/tp-check"
 
