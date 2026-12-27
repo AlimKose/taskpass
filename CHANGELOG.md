@@ -7,6 +7,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- A finished plan no longer counts one step too many, as in `Tasks 3/4`, when the last handoff says in words that nothing is left. Claude is
+  told to write `-` there, and the plain sentences for it are read as that. A Next that names more work still counts as one open step.
 - The plan map of the board finds a plan by the name of any of its chats too, the name the Work list shows. Until now it read only the
   names of plans and their files.
 - A search on the plan map with no hit says so. It left an empty tree before.

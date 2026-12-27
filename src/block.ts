@@ -16,6 +16,8 @@ const QUESTION_FIELD = new RegExp(`^(?:${QUESTION}):[ \\t]*(.*)$`, 'm')
 // a question field that says there is none: '-' or the word, alone or with one note in brackets behind it, or the word and a sentence.
 // A '?' in the note, or an option such as (a), makes it a question
 const NO_QUESTION = new RegExp(`^(?:(?:-|${NO_ASK})[ \\t]*(?:$|\\((?![a-z0-9]\\))[^?]*\\)\\.?$)|(?:${NO_ASK})[.;][^?]*$)`, 'i')
+// a Next that says no more than that nothing is left, as a whole: a sentence that goes on may name work no box holds
+const NO_NEXT = /^(?:none|(?:nothing|no work)(?: is)? (?:left|runnable|open)|no open steps?(?: or findings?)?)(?: in the plan)?(?:[,;.] the (?:goal is met|plan is (?:complete|done|finished)))?\.?$/i
 export const GOAL_FIELD = new RegExp(`^(?:${GOAL}):[ \\t]*(.*)$`, 'm')
 // "Next step" is read on this line alone: in the handoff line the field is "Next:", which the writer script asks for by that name
 const NEXT_LINE = new RegExp(`^[ \\t]*(?:\\u27a1\\ufe0f?\\s*)?(?:Next step|${NEXT}):[ \\t]*(.+)$`, 'gmu')
@@ -358,7 +360,7 @@ export function withItems(text: string, latest: Block): Block {
 export function handoffNext(block: Block): string | null {
   if (block.next === null || block.items.length === 0 || block.anyOpen) return null
   const one = block.next.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/ {2,}/g, ' ').trim()
-  if (one === '') return null
+  if (one === '' || NO_NEXT.test(one)) return null
   return one.length > MAX_TASK_CHARS ? `${one.slice(0, MAX_TASK_CHARS - 1)}…` : one
 }
 export const fresh = (r: Reading) => r.blockAt !== null && r.headAt !== null && r.blockAt + FRESH_SLACK_MS >= r.headAt
