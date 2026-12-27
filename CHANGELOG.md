@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-28
+
 ### Added
 
 - A film of the example on the website: a real run in VS Code with Auto and Clear, in 29 seconds.
@@ -322,6 +324,7 @@ First public version.
 - Panes for context use, tasks, sound and help.
 - Options `question_mark` and `font_patch`, and an optional status line.
 
+[0.4.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.0
 [0.3.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.3.0
 [0.2.1]: https://github.com/AlimKose/taskpass/releases/tag/v0.2.1
 [0.2.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.2.0

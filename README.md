@@ -32,7 +32,7 @@ Then try it on [three small steps](https://github.com/AlimKose/taskpass-example)
   <img src="docs/app-light.webp" width="860" alt="VS Code with a Claude Code chat: taskpass sent step 5 of the plan by itself, Claude works on it, the taskpass row stands above the prompt, and the Tasks window beside the chat shows 4 of 9 steps done">
 </picture>
 
-*taskpass 0.3.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option `font_patch` on.*
+*taskpass 0.4.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option `font_patch` on.*
 
 **1. Plans that outlive a chat.** Each piece of work is a Markdown file in `.task`: steps with the check that proves them, open
 defects, and the last handoff. You can read it, correct it and commit it. New plans are numbered and hang under one main plan, so
