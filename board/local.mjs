@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'node:http'
-import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
+import { createServer as createTcp } from 'node:net'
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { spawn, execFile, fork } from 'node:child_process'
 import { promisify } from 'node:util'
 import { planStat } from '../scripts/guard.mjs'
@@ -37,7 +38,9 @@ function atomic(file, bytes) {
 }
 
 const KEY = /^[0-9a-f]{48}$/
-const same = (a,b) => { const [x,y] = [a ?? '',b].map(v => Buffer.from(v)); return x.length === y.length && timingSafeEqual(x,y) }
+// how the helper shows the launcher that it has the key, without sending it
+export const proofOf = (key,nonce) => createHmac('sha256',key).update('taskpass board '+nonce).digest('hex')
+export const same = (a,b) => { const [x,y] = [typeof a === 'string' ? a : '',b].map(v => Buffer.from(v)); return x.length === y.length && timingSafeEqual(x,y) }
 // What the page shows to be allowed to change something, kept so that an open page lives through a restart of the helper
 export function boardKey(dir) {
   const file = path.join(dir,'key')
@@ -150,7 +153,7 @@ export async function companion(out,{key,port = PORT,invoke = runTool,build = ac
   const code = helperCode()
   let access, dirs, building, ticket
   let lastTool = 0, running = false, idle
-  const stop = () => { server.close(); server.closeIdleConnections() }
+  const stop = () => { server.close(); twin.close(); server.closeIdleConnections() }
   const reset = () => {
     clearTimeout(idle)
     idle = setTimeout(stop, 8*60*60*1000)
@@ -177,6 +180,8 @@ export async function companion(out,{key,port = PORT,invoke = runTool,build = ac
     if (page) return send(200,'text/html; charset=utf-8',door)
     // No cookie and no CORS header: only who shows the key may read or act. A ticket buys the key, once.
     if (req.url !== '/board' || req.headers.origin !== access.origin) return reply(403)
+    const nonce = req.headers['x-prove']
+    if (req.method === 'POST' && KEY.test(nonce)) return reply(200,{proof:proofOf(key,nonce)})
     const opens = !!ticket && Date.now() < ticket.until && same(req.headers['x-board'],ticket.word)
     if (opens) ticket = undefined
     if (req.method !== 'POST' || !(opens || same(req.headers['x-board'],key)) || req.headers['content-type'] !== 'application/json') return reply(403)
@@ -222,10 +227,18 @@ export async function companion(out,{key,port = PORT,invoke = runTool,build = ac
       finally { running = false }
     } catch { return reply(503) }
   })
-  server.maxConnections = 8
+  // A browser may take ::1 for localhost, so the port is held there too: another program could answer in place of the board
+  const twin = createTcp(socket => server.emit('connection',socket))
+  server.once('close',() => twin.close())
+  server.maxConnections = twin.maxConnections = 8
   server.setTimeout(12000, socket => socket.destroy())
   await new Promise((ok,fail) => {server.once('error',fail);server.listen(port,'127.0.0.1',ok)})
   access = {origin:originAt(server.address().port),token:key}
+  try { await new Promise((ok,fail) => {twin.once('error',fail);twin.listen(server.address().port,'::1',ok)}) }
+  catch (e) {
+    // a machine without IPv6 has no ::1 for anybody
+    if (e.code !== 'EADDRNOTAVAIL' && e.code !== 'EAFNOSUPPORT') { stop(); throw e }
+  }
   reset()
   return {server,access}
 }

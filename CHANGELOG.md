@@ -10,6 +10,8 @@ All notable changes to this project are listed here. The format follows
 - The board gives its page only to a browser that shows its key. Until now any program on the computer, also one of another user, that asked for
   the address as a browser does got the page, with your plans and the key to open a terminal in it. After the update run `board.cmd` once: it
   hands the key to your browser, and a bookmark works again from then on.
+- `board.cmd` sends its key only to a helper that proved it has it. Until now another program that held the port got it. The helper also holds
+  the port on `::1`, where a browser may look for `localhost`.
 
 ## [0.4.0] - 2026-12-28
 
