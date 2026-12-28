@@ -7,7 +7,7 @@ import { autoLastText, saneAutoLog } from '../src/log.ts'
 import { ASK, AUTO, autoHint, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world, goOn } from './world.ts'
 import type { World } from './world.ts'
 
-const DAY_TOAST = 'taskpass: Auto held: this plan opened as many new chats today as the number on its Auto button; it goes on by itself when the UTC day changes'
+const DAY_TOAST = 'taskpass: Auto held: this plan opened as many new chats today as the number on its Auto button. Raise that number to go on now; it goes on by itself when the UTC day changes'
 
 test('Auto holds while a background call of this chat runs', async ($, on) => {
   const w = autoWorld()
@@ -1302,6 +1302,102 @@ test('at the limit of its plan Auto waits for the new UTC day, says so once and 
   expect((slot(w, 'handover') as { text: string }).text).toBe(['continue from .task/w.md: commit step 2', LAST, 'Step 2 done.'].join(nl))
   expect([logOf(w), w.toasts]).toEqual([[['none', 'daylimit'], ['clear', '-']], [DAY_TOAST]])
   expect(w.store[AUTO]).toMatchObject({ on: true, day: utcDay(w.now), used: 1 })
+})
+
+// each way to the number: + on the row, the number in the corner of a terminal, the typed word
+const LIMIT_WAYS: [string, ($: any) => Promise<unknown>][] = [
+  ['row', $ => press($, 'max')],
+  ['command', $ => $.command.run({ command: 'taskpass', args: 'limit 10', origin: { kind: 'composer' } })],
+  ['help', async $ => {
+    const pane = await $.ui.mount({ plugin: 'taskpass', surface: 'terminal', component: 'Pane', requestId: 'help', props: { id: 'help', title: 'taskpass help', placement: 'inline', bodyColumns: 80 } } as any)
+    await pane.press({ key: 'max' } as any)
+    await pane.unmount()
+  }],
+  ['corner', async $ => {
+    const ui = await $.ui.mount({ plugin: 'taskpass', surface: 'terminal', component: 'BesidePrompt', viewport: { columns: 80, rows: 30, isFullscreen: true }, props: { maxColumns: 0, floatRows: 10, floatColumns: 80, isWorking: false } } as any)
+    const line = (await ui.find({ type: 'Client' } as any))!.props.props.line as { t: string; id?: string }[]
+    const x = line.slice(0, line.findIndex(s => s.id === 'max')).reduce((n, s) => n + s.t.length, 0)
+    await ui.pointer({ type: 'down', x, y: 0, button: 'left' })
+    await ui.unmount()
+  }],
+]
+for (const [way, raise] of LIMIT_WAYS)
+  test(`a chat held by the limit of its plan goes on moments after the person raises the number: ${way}`, async ($, on) => {
+    const w = limited()
+    engine(on, w)
+    await start($, w)
+    await $.turn.complete({ ...turn, answer: goOn(closing) })
+    await drain()
+    await raise($)
+    await drain()
+    expect([clears(w), w.store[AUTO]]).toMatchObject([0, { on: true, max: 10, used: 5 }])
+    // a moment, so a person on the way from 5 to 50 can press on
+    expect(w.afters!.at(-1)!.ms).toBeLessThan(5_000)
+    await due(w)
+    expect([clears(w), logOf(w)]).toEqual([1, [['none', 'daylimit'], ['clear', '-']]])
+    expect(w.store[AUTO]).toMatchObject({ on: true, max: 10, used: 6 })
+  })
+
+test('several presses of + renew once, and a number that is still too low waits on', async ($, on) => {
+  const w = limited()
+  w.store[AUTO] = { ...(w.store[AUTO] as object), max: 100, used: 100 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: goOn(closing) })
+  await drain()
+  // from 100 the next number is 5
+  await press($, 'max')
+  await due(w)
+  expect([clears(w), logOf(w)]).toEqual([0, [['none', 'daylimit']]])
+  w.store[AUTO] = { ...(w.store[AUTO] as object), used: 5 }
+  await press($, 'max')
+  await press($, 'max')
+  expect([clears(w), (w.store[AUTO] as { max: number }).max]).toEqual([0, 25])
+  for (const t of w.afters!) t.fire()
+  await drain()
+  expect([clears(w), logOf(w)]).toEqual([1, [['none', 'daylimit'], ['clear', '-']]])
+})
+
+test('a number raised in another window ends the wait at the next look at the clock', async ($, on) => {
+  const w = limited()
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: goOn(closing) })
+  await drain()
+  w.store[AUTO] = { ...(w.store[AUTO] as object), max: 50 }
+  await due(w)
+  expect([utcDay(w.now), clears(w)]).toEqual([(w.store[AUTO] as { day: string }).day, 1])
+})
+
+test('a raised number starts nothing where Auto is off or the person wrote meanwhile, and waits for work that runs', async ($, on) => {
+  const w = limited()
+  engine(on, w)
+  await start($, w)
+  const wait = async () => {
+    Object.assign(w, limited(), { afters: [] })
+    await $.turn.complete({ ...turn, answer: goOn(closing) })
+    await drain()
+  }
+  await wait()
+  await press($, 'oto')
+  await press($, 'max')
+  for (const t of [...w.afters!]) t.fire()
+  await drain()
+  expect([clears(w), (w.store[AUTO] as { on: boolean }).on]).toEqual([0, false])
+  await wait()
+  await typedPrompt($, 'stop, look at this')
+  await press($, 'max')
+  for (const t of [...w.afters!]) t.fire()
+  await drain()
+  expect(clears(w)).toBe(0)
+  await wait()
+  w.agents = [{ status: 'running' }]
+  await press($, 'max')
+  await due(w)
+  expect(clears(w)).toBe(0)
+  w.agents = []
+  await due(w)
+  expect(clears(w)).toBe(1)
 })
 
 test('a wait that ends under a threshold raised meanwhile sends the next step: the chat does not stand still', async ($, on) => {
