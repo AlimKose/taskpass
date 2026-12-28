@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { readSteps } from '../src/plan.ts'
+import { paneList, readSteps } from '../src/plan.ts'
 import { orderDrift } from '../src/plan-order.mjs'
 
 test('counts the open and done steps and gives the first open step with its wrapped lines', async () => {
@@ -98,17 +98,33 @@ test('a held step is skipped for next and counted; the first held reason is kept
   expect(readSteps('p.md', all)).toEqual({ open: 2, done: 1, next: null, held: 2, hold: 'G1.3' })
 })
 
-test('no marker: empty or over 80 characters, inside inline code, mid-line or on a done box (a wrapped line holds since 2026-12-19)', async () => {
+test('no marker: inside inline code, mid-line, before a bracket that is not its own, or on a done box (a wrapped line holds since 2026-12-19)', async () => {
   const cases = [
-    '- [ ] 2. b (on hold: )',
-    `- [ ] 2. b (on hold: ${'x'.repeat(81)})`,
     '- [ ] 2. write `(on hold: <reason>)` on the line',
     '- [ ] 2. b (on hold: G1.3) and more',
-    '- [ ] 2. b (on hold: a (b))',
+    '- [ ] 2. b (on hold: G1.3) and more (see c)',
   ]
-  for (const c of cases) expect([c, readSteps('p.md', c)?.next?.startsWith('2. b') || readSteps('p.md', c)?.next?.startsWith('2. write')]).toEqual([c, true])
+  for (const c of cases) expect([c, readSteps('p.md', c)?.next]).toEqual([c, c.slice(6)])
   expect(readSteps('p.md', `- [ ] 2. b (on hold: ${'x'.repeat(80)})`)).toEqual({ open: 1, done: 0, next: null, held: 1, hold: 'x'.repeat(80) })
   expect(readSteps('p.md', '- [x] 1. a (on hold: G1.3)\n- [ ] 2. b')).toEqual({ open: 1, done: 1, next: '2. b' })
+})
+
+// a marker that breaks the rules of its form was no hold until 2026-12-28, and Auto sent the step the person had put off
+test('a marker with a long, empty or bracketed reason, or a bracket left open, still holds its step', async () => {
+  const cases: [string, string][] = [
+    [`(on hold: ${'x'.repeat(81)})`, `${'x'.repeat(79)}…`],
+    ['(on hold: )', 'no reason given'],
+    ['(on hold: a (b))', 'a (b)'],
+    ['(on hold: a (b (c)) d)', 'a (b (c)) d'],
+    ['(on hold: a (b)', 'a (b'],
+    ['(see c) (on hold: a (b))', 'a (b)'],
+  ]
+  for (const [mark, hold] of cases) {
+    expect([mark, readSteps('p.md', `- [ ] 2. b ${mark}\n- [ ] 3. c`)]).toEqual([mark, { open: 2, done: 0, next: '3. c', held: 1, hold }])
+    expect([mark, readSteps('p.md', `- [ ] 2. b\n  wrapped ${mark}`)?.next]).toEqual([mark, null])
+  }
+  const [row] = paneList('- [ ] 2. b (see c) (on hold: a (b))').steps
+  expect([row?.text, row?.hold]).toEqual(['2. b (see c)', 'a (b)'])
 })
 
 // the first open box is the run order, so a prose line that disagrees with the boxes is a file error
