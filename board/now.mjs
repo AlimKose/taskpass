@@ -229,15 +229,15 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
 // since the other pages style the plain tags
 export const nowCss=sky=>`
 :root{--sky:clamp(218px,14.5vw,242px);--pad:clamp(20px,1.85vw,32px);--bar:clamp(72px,5vw,84px)}
-#top{position:relative;isolation:isolate}
+/* the picture lies with the ground, under all of the page, so the bar can stand above the page for its menu */
+#top{position:relative}
 #masthead,#workHead{color-scheme:dark;color:var(--c-text)}
 /* by night the picture runs out into the ground, by day it ends */
 #top:before{mask:linear-gradient(var(--c-n-sky) 68%,light-dark(var(--c-n-sky),transparent));content:"";position:absolute;inset:0;z-index:-1;background:var(--c-n-sky) url(${sky}) center/100% 100% no-repeat}
 :root[data-page=hours] #top:before{bottom:-104px}
 /* the names in the bar stay readable where the sun stands behind them */
 :root:not([data-page=now]) #masthead{background:linear-gradient(color-mix(in srgb,var(--c-n-sky) 74%,transparent) 60%,transparent)}
-/* above the page only while its menu is open: the panels lie on the lower edge of the picture */
-#top:has(.menu[open]){z-index:4}
+:root:not([data-page=now]) #masthead{z-index:4}
 #workHead{--thin:color-mix(in srgb,var(--c-n-glass) 74%,transparent)}
 #workList{position:relative;margin-top:-20px}
 #clear{background:var(--thin);border:1px solid color-mix(in srgb,var(--c-n-star) 17%,transparent);border-radius:9px;padding:8px 12px}
@@ -269,7 +269,7 @@ export const nowCss=sky=>`
   .stat:is(:hover,[aria-pressed=true]):before{background:color-mix(in srgb,var(--c-n-star) 10%,transparent);box-shadow:0 0 0 1px color-mix(in srgb,var(--c-n-star) 19%,transparent)}
   .stat[aria-pressed=true]:before{box-shadow:inset 0 -2px var(--c-n-word)}
   .divider{width:1px;height:48px;background:color-mix(in srgb,var(--c-n-star) 22%,transparent)}
-  #days button{--under:color-mix(in srgb,var(--c-n-sky) 78%,transparent);--halo:0 0 0 3px color-mix(in srgb,var(--c-n-sky) 63%,transparent);position:absolute;translate:-50% -7px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:0 3px 4px;border-radius:8px;font-size:12px;line-height:1.25;font-weight:600;color:var(--c-n-star);background:linear-gradient(transparent 19px,var(--under) 19px);text-shadow:0 0 5px var(--c-n-sky),0 1px 9px var(--c-n-sky)}
+  #days button{--under:color-mix(in srgb,var(--c-n-sky) 88%,transparent);--halo:0 0 0 3px color-mix(in srgb,var(--c-n-sky) 63%,transparent);position:absolute;translate:-50% -7px;display:flex;flex-direction:column;align-items:center;gap:3px;padding:0 3px 4px;border-radius:8px;font-size:12px;line-height:1.25;font-weight:600;color:var(--c-n-star);background:linear-gradient(transparent 17px,var(--under) 17px);text-shadow:0 0 5px var(--c-n-sky),0 1px 9px var(--c-n-sky)}
   #days i{width:13px;height:13px;border-radius:50%;background:var(--c-n-star);border:3px solid var(--c-n-mark);box-shadow:var(--halo),0 0 14px var(--c-n-mark);margin-bottom:3px;transition:scale .15s}
   #days .late{flex-direction:column-reverse;translate:-50% calc(-100% + 11px);padding:4px 3px 0;background:linear-gradient(var(--under) calc(100% - 19px),transparent calc(100% - 19px))}
   #days .late i{margin:3px 0 0;border-color:var(--c-n-late);box-shadow:var(--halo),0 0 14px var(--c-n-late)}
