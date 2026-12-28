@@ -13,6 +13,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- Auto obeys the `Blocked-by:` line of a plan: it sends no step while a plan named there has an open step, and says which one. Until now only
+  the plan tree showed the line. An ID no plan has, or a line that cannot be read, holds the plan too. The look needs Node.js 22.18 or newer.
 - A step stays on hold also when its reason breaks the form: over 80 characters, with brackets in it, or empty. Until now such a marker was read
   as no hold, and Auto sent a step you had put off. A long reason is shown cut.
 - A chat that waits because its plan opened as many new chats today as its number allows goes on a few seconds after you raise the number,

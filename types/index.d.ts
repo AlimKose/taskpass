@@ -4,7 +4,7 @@ export type TaskItem = { done: boolean; text: string; hold?: string; depth?: 1; 
 /** the parts of the Tasks pane a press opened, for one plan file; another file starts closed */
 export type Folds = { file: string; done: boolean; findings: boolean }
 
-/** a plan's steps: the outermost boxes outside fences and handoff blocks; next = the first open one not on hold, one line. held = open boxes whose line ends in (on hold: <reason>), hold = the first one's reason; both only when held > 0 */
+/** a plan's steps: the outermost boxes outside fences and handoff blocks; next = the first open one not on hold, one line. held = open boxes whose line ends in (on hold: <reason>), hold = the first one's reason; both only when held > 0. A bound plan whose Blocked-by line holds it has no next, and all its open boxes count as held */
 /** orderDrift: "<a> before <b>" when an Order line of the plan disagrees with the open boxes' file order (src/plan-order.mjs) */
 export type Steps = { open: number; done: number; next: string | null; held?: number; hold?: string; subOpen?: number; orderDrift?: string; loose?: true; findings?: { open: number; total: number; items: TaskItem[] } }
 

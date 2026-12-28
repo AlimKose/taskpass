@@ -20,7 +20,7 @@ const shown = (t: string) => cutWords(plain(t), MAX_TASK_CHARS)
 // an ID as plans and goals name each other: {1..64} characters that need no escaping
 export const PLAN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 // other plans one plan waits for {0..10}
-const MAX_WAITS = 10
+export const MAX_WAITS = 10
 export type PlanLinks = { id?: string; parent?: string; waits: string[]; bad: string[] }
 // the lines that tie a plan to the others, from the head of the file: before its first ## section. bad = the lines there that hold no
 // ID, so a typing error is said and not taken for a line that is not there

@@ -204,6 +204,17 @@ test('a plan with no Blocked-by line asks no program', async ($, on) => {
   expect(w.blockersAsked).toBeUndefined()
 })
 
+for (const [name, other, renewed] of [['is not renewed', OPEN_PLAN, false], ['is renewed once that one is closed', CLOSED_PLAN, true]] as [string, string, boolean][])
+  test(`past the threshold a plan that waits for another ${name}`, async ($, on) => {
+    const w = autoWorld()
+    w.files = { 'w.md': block('2. b', '-').replace('# w', ['# w', '', 'Blocked-by: s4', '', '## Steps', '- [x] 1. a', '- [ ] 2. b'].join(nl)), 's4·first.md': other }
+    engine(on, w)
+    await start($, w)
+    await $.turn.complete({ ...turn, answer: goOn(said('w.md', '2. b')) })
+    await drain()
+    expect(slot(w, 'handover') !== null).toBe(renewed)
+  })
+
 test('a renewal keeps the order too', async ($, on) => {
   const w = autoWorld()
   w.file = [block('x', '-'), STEPS].join(nl)

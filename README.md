@@ -64,7 +64,7 @@ taskpass is an unofficial community plugin. It is not made by, affiliated with o
 ## Requirements
 
 - Claude Code. The automated tests run on 2.1.353; it was tried by hand on 2.1.357 and 2.1.358. Older versions were not tested.
-- `node` and `git` on your PATH, and a project that is a git repository. In a folder with no git only the handoffs are known to be saved. The Open plans window needs Node.js 22.18 or newer, the board Node.js 24.
+- `node` and `git` on your PATH, and a project that is a git repository. In a folder with no git only the handoffs are known to be saved. The Open plans window and a plan's `Blocked-by:` line need Node.js 22.18 or newer, the board Node.js 24.
 - Windows with the VS Code extension for everything. See [Tested platforms](#tested-platforms) for the rest.
 
 ## Install
@@ -329,6 +329,9 @@ It **waits** and says why on the row when:
 - an `Order:` line in the plan disagrees with the order of its boxes,
 - there are uncommitted files it cannot tell apart from another chat's,
 - every open step and finding ends in `(on hold: <reason>)` or is marked `[ask]`,
+- the plan has a line `Blocked-by: s4` above its first `##` heading and `s4` still has an open step, or no plan has that ID. Several IDs
+  stand with commas between them. It looks again at the end of the chat's next turn. This needs Node.js 22.18 or newer; where the
+  look fails, the plan waits,
 - the plan file lists its work with no `- [ ]` box; Claude is told the form once, right after it writes such a file,
 - the last fresh chat started less than 10 minutes ago,
 - the plan opened as many new chats today as the limit you picked with **+**. Raise the number and the chat goes on a few

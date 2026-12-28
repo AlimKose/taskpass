@@ -45,12 +45,12 @@ const localDay = (ms) => {
 }
 
 // hands each plan file's text to each(name, text, at), newest first, so a cap drops the plans nobody touched for longest. Throws when
-// dir is no real .task folder
-export function walkPlans({ dir, maxNames = MAX_NAMES, maxFiles = MAX_FILES, maxBytes = MAX_BYTES, maxMs = MAX_MS, readFile = (p) => fs.readFileSync(p, 'utf8') }, each) {
+// dir is no real .task folder. only = the names to look at
+export function walkPlans({ dir, only = () => true, maxNames = MAX_NAMES, maxFiles = MAX_FILES, maxBytes = MAX_BYTES, maxMs = MAX_MS, readFile = (p) => fs.readFileSync(p, 'utf8') }, each) {
   const at = Date.now()
   const late = () => Date.now() - at > maxMs
   if (path.basename(dir) !== '.task' || !fs.lstatSync(dir).isDirectory()) throw new Error('not a .task folder')
-  const names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && isPlanFile(e.name)).map((e) => e.name)
+  const names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && isPlanFile(e.name) && only(e.name)).map((e) => e.name)
   let cut = names.length > maxNames
   let bad = 0
   const files = []

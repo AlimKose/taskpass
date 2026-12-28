@@ -6,7 +6,8 @@ import type { AutoChat, Bond, Home, Reading, Run, Steps } from '../types'
 import { boxRenewal, handoffNext, newestBlock, nextDone, saidOf, withItems } from './block.ts'
 import type { Block } from './block.ts'
 import { aheadOf, modeOf, readSteps, sigOf } from './plan.ts'
-import { rootOf } from './text.ts'
+import { planLinks } from './plans.ts'
+import { cutWords, rootOf } from './text.ts'
 import { AUTO_DEFAULTS, autoKey, bondKey, runKey, saneAuto, saneBond, saneRun, touchedKey } from './store.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -126,13 +127,37 @@ export async function planText($: any, dir: string, file: string): Promise<strin
   return $.fs.read(p).catch(() => null)
 }
 
-// the bound file alone, whatever the others hold; null when it is gone, unreadable or too big
+// why a plan waits for other plans by its Blocked-by line, null when it does not. A line or a plan that cannot be read holds too: a step
+// that runs too early is worse than one that waits. A program and not $.fs, for the reason in scripts/open-plans.mjs; only a plan with
+// the line pays for it. It reads for 10 s at most
+const BLOCKERS_TIMEOUT_MS = 12_000
+const MAX_BLOCKERS_CHARS = 2_000
+const MAX_BLOCKED_CHARS = 120
+async function blockedBy($: any, dir: string, text: string): Promise<string | null> {
+  const { waits, bad } = planLinks(text)
+  if (bad.includes('Blocked-by')) return 'its Blocked-by line cannot be read'
+  if (waits.length === 0) return null
+  try {
+    const r = await $.process.run(['node', `${$.plugin.root}/scripts/blocked-by.mjs`, '--dir', dir, ...waits], { timeoutMs: BLOCKERS_TIMEOUT_MS })
+    const left: unknown = r.exitCode === 0 && typeof r.stdout === 'string' && r.stdout.length <= MAX_BLOCKERS_CHARS ? JSON.parse(r.stdout) : null
+    if (Array.isArray(left) && left.every(x => waits.some(id => x === id || x === `${id} (not found)`))) return left.length === 0 ? null : cutWords(`Blocked-by ${left.join(', ')}`, MAX_BLOCKED_CHARS)
+  } catch {}
+  return cutWords(`Blocked-by ${waits.join(', ')}, which could not be checked`, MAX_BLOCKED_CHARS)
+}
+// a plan that waits has no step to send: every open step and finding is on hold
+async function stepsNow($: any, dir: string, file: string, text: string): Promise<Steps | null> {
+  const steps = readSteps(file, text)
+  const hold = steps === null || steps.next === null ? null : await blockedBy($, dir, text)
+  return steps === null || hold === null ? steps : { ...steps, next: null, held: steps.open + (steps.findings?.open ?? 0), hold }
+}
+
+// the bound file, whatever the others hold but for the plans it waits for; null when it is gone, unreadable or too big
 export async function boundBlock($: any, dir: string, file: string): Promise<(Block & { steps: Steps | null; sig: number; boxOnly?: Reading['boxOnly'] }) | null> {
   const text = await planText($, dir, file)
   if (text === null) return null
   try {
     const block = newestBlock(text, file) ?? withItems(text, { ts: null, clear: false, file, goal: null, items: [], done: 0, total: 0, next: null, anyOpen: false })
-    const steps = readSteps(file, text)
+    const steps = await stepsNow($, dir, file, text)
     const boxOnly = boxRenewal(text, block, steps)
     return { ...block, steps, sig: sigOf(text), ...(boxOnly ? { boxOnly } : {}) }
   } catch {
