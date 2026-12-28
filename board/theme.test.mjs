@@ -38,3 +38,16 @@ test('the look a person chose is set before the page is drawn, by a script the p
   assert.ok(html.includes("'sha256-"+createHash('sha256').update(head).digest('base64')+"'"))
   assert.equal(html.match(/<button class="theme"/g).length,2)
 })
+// Now, Hours, Work, the map and the windows are one place: the same night, the same glass
+test('no page has greys of its own: every ground and line of the dark look is a night blue',()=>{
+  for(const name of 'bg card field hover head pinned edge rim radar term neutral-bg neutral-rim gray-bg gray-rim heat0 ground side chosen guide link hub'.split(' ')){
+    const [r,,b]=[1,3,5].map(i=>parseInt(colours.get('c-'+name)[1].slice(i,i+2),16))
+    assert.ok(b-r>=10,name+' '+colours.get('c-'+name)[1])
+  }
+})
+test('every panel of every page is the same glass over the one picture, and solid for who asks for less of it',()=>{
+  const rules=[...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([,,body])=>/backdrop-filter:(?!none)/.test(body)).map(([,name])=>name).join(',')
+  for(const name of ['.panel','.table','.both section','dialog','.menu>div','#peek'])assert.ok(rules.split(',').some(s=>s.trim()===name),name)
+  assert.match(css,/@media\(prefers-reduced-transparency:reduce\)/)
+  assert.equal(/<style>(.*?)<\/style>/s.exec(html)[1].match(/data:image\/webp/g).length,2)
+})
