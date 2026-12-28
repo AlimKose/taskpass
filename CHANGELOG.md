@@ -13,6 +13,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- When no step of a plan is free, the board says what the plan waits for. Until now it showed the reason of the hold, such as `a key`, as the next
+  step, on the Work page, in the details and in the CSV.
 - The board reads a day with no year, such as `from 30 December`, where the plan waits for it. Its year is the one nearest to the last change
   of the plan. A day that is only named, such as `asked 3 May`, still gives nothing.
 - Auto obeys the `Blocked-by:` line of a plan: it sends no step while a plan named there has an open step, and says which one. Until now only

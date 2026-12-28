@@ -18,7 +18,7 @@ export function tableCSV(rows,meta,status) {
   for(const r of rows){
     const m=meta(r)
     lines.push([m.pin?'Yes':'No',r.project,r.chats[0]?.name || r.title,r.file?'.task/'+r.file:'',
-      status(r),m.note,r.left,r.next || r.step,r.url,r.file?'continue from .task/'+r.file:''].map(cell).join(','))
+      status(r),m.note,r.left,nextOf(r),r.url,r.file?'continue from .task/'+r.file:''].map(cell).join(','))
   }
   return '\ufeff'+lines.join('\r\n')+'\r\n'
 }
@@ -31,10 +31,12 @@ export function byDate(meta,oldest) {
 // What the person put away by hand asks nothing of them
 export function putAway(said){return ['Snoozed','Done','Deployed','On hold'].includes(said)}
 export function needsMe(r,said){return Boolean(r.pending&&r.question)&&!putAway(said)}
+// its next step, or why it has none: then every open step is on hold
+export function nextOf(r){return r.next||r.step||(r.wait?'On hold: '+r.wait:'')}
 // what a row says of its plan; pending = the plan has open steps
 export function saysNow(r){
   const ask=Boolean(r.pending&&r.question)
-  return {ask,text:(ask?r.question:r.pending&&(r.next||r.step))||''}
+  return {ask,text:(ask?r.question:r.pending&&nextOf(r))||''}
 }
 
 // The red chips at the start of that line: what the plan waits for by its own words. day = YYYY-MM-DD
@@ -358,7 +360,7 @@ export async function start(){
     watch.observe($('sync'),{childList:true,attributes:true})
     $('panel').onclose=()=>watch.disconnect()
     d.append(node('h3','Private note'),note,receipt)
-    for(const [name,value] of [['Open question',r.question],['Last handoff',r.left||'No handoff found.'],['Next step',r.next||r.step],['Plan note',r.note]]){
+    for(const [name,value] of [['Open question',r.question],['Last handoff',r.left||'No handoff found.'],['Next step',r.next||r.step],['The plan waits for',!(r.next||r.step)&&r.wait],['Plan note',r.note]]){
       if(value)d.append(node('h3',name),node('p',value))
     }
     if(r.file && !r.pending)d.append(node('small','No open checklist items. Verify before resuming.'))

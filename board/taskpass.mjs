@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {byDate,chipsOf,needsMe,openOf,pageOf,putAway,saysNow,start,tableCSV} from './personal.mjs'
+import {byDate,chipsOf,needsMe,nextOf,openOf,pageOf,putAway,saysNow,start,tableCSV} from './personal.mjs'
 const sky='data:image/webp;base64,'+readFileSync(new URL('./sky.webp',import.meta.url)).toString('base64')
 const logo='data:image/svg+xml;base64,'+readFileSync(new URL('../brand/taskpass-logo.svg',import.meta.url)).toString('base64')
 import {statuses,validateBackup,openState} from './state.mjs'
@@ -163,7 +163,7 @@ pre{white-space:pre-wrap;background:var(--c-term);color:var(--c-termtext);font:1
 @media(max-width:670px){header{display:block}.top h1{font-size:21px}aside{display:none}.filters select{flex:1}.row{min-width:1199px}nav{gap:0}}
 `
 export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},now){
-  const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,saysNow,chipsOf,openOf,pageOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+nowPage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
+  const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,nextOf,saysNow,chipsOf,openOf,pageOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+nowPage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
   const look=css+mapCss+homeCss+nowCss(sky)
   const policy="default-src 'none'; img-src data:; style-src "+hash(look)+"; script-src "+hash(early)+" "+hash(script)+"; base-uri 'none'; form-action 'none'; connect-src "+(access?.origin || "'none'")
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><link rel="icon" href="${logo}"><title>Taskpass · Work queue</title><style>${look}</style><script>${early}</script></head>

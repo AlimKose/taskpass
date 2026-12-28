@@ -25,7 +25,7 @@ export function handoff(text) {
   return { left:get(WHERE), next:get(NEXT), question:openAsk(text)?.slice(0,600) ?? null }
 }
 // one higher when a plan is read in another way, so that no older reading is used
-const VERSION = 8
+const VERSION = 9
 const MAX_HELD = 200
 // what a text waits for: live = a yes to prod, days = the days it names. wrote = the day the plan last changed, which gives a day
 // with no year its year
@@ -120,7 +120,7 @@ export function scan(config,root,old) {
         const row=planRow(name,text,st.mtimeMs)?.row
         const note=/^Note:[ \t]+(.+)$/m.exec(text.split(/^## /m,1)[0])?.[1]?.slice(0,160)
         const said=handoff(text)
-        const plan=row ? {title:text.match(/^# (.+)$/m)?.[1].slice(0,160) || name,next:row.next ?? row.hold,note,...waitsOf(name,text,said,row.next,new Date(st.mtimeMs).toISOString().slice(0,10))} : null
+        const plan=row ? {title:text.match(/^# (.+)$/m)?.[1].slice(0,160) || name,next:row.next,wait:row.hold,note,...waitsOf(name,text,said,row.next,new Date(st.mtimeMs).toISOString().slice(0,10))} : null
         const code=saidCode(text)
         files[p]={m:st.mtimeMs,s:st.size,plan,handoff:said,tree:anyPlan(name,text),...(code!==undefined && SANE_CODE.test(code) ? {code} : {})}
       } catch {failed.push(name);unread[d.name]=(unread[d.name] ?? 0)+1}

@@ -195,7 +195,9 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
     if(s.mode)fact(s.mode,'Mode',MEANS[s.mode])
     fact('check','Done when',s.check,'do')
     if(s.ask||s.g==='run')fact('all','Where the plan stands',r.left)
-    if(!s.step)fact('arrow','Next step of the plan',r.next||r.step,'violet')
+    const next=r.next||r.step
+    if(!s.step)fact('arrow','Next step of the plan',next,'violet')
+    if(!next&&r.wait!==s.hold)fact('hold','The plan waits for',r.wait)
     if(facts.childElementCount)d.append(facts)
     const chat=r.file&&r.chats.find(c=>c.open)
     if(chat)d.append(node('p','Open now in the chat '+chat.name+'.','open'))

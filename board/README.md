@@ -12,9 +12,9 @@ The card on the right says what a step waits for, how it is done and what comes 
 
 Click **Private note** in any row and type. Edits save automatically. Check the connection indicator for the save result. Select the session name to edit the same note in a larger field or view the last handoff, earlier sessions and the PowerShell panel.
 
-**Needs me** lists the open plans whose last handoff leaves a question for you. A row you set to Snoozed, On hold, Done or Deployed is not in it. In every tab a row shows that question, or else the plan's next step. Point at it for the whole text, or select the session name.
+**Needs me** lists the open plans whose last handoff leaves a question for you. A row you set to Snoozed, On hold, Done or Deployed is not in it. In every tab a row shows that question, or else the plan's next step, or **On hold:** and the reason when no step is free. Point at it for the whole text, or select the session name.
 
-**Open** says how many steps and findings of the plan are open, of all: `34/67`. A red **Prod** at the start of the line says that the plan's own words wait for your yes to go to prod, a red day such as **30 Dec 26** that they wait for that day. Point at one to see which text said it: the open question, the next step, or a step on hold when nothing else can go on. A day needs its year. One that is only named, as in "put off on 2026-12-24", is left out once it has passed. The words are matched, not understood, so a mark can be wrong. It changes no status and starts nothing.
+**Open** says how many steps and findings of the plan are open, of all: `34/67`. A red **Prod** at the start of the line says that the plan's own words wait for your yes to go to prod, a red day such as **30 Dec 26** that they wait for that day. Point at one to see which text said it: the open question, the next step, or a step on hold when nothing else can go on. A day with no year counts only where the text waits for it. A day that is only named, as in "put off on 2026-12-24", is left out once it has passed. The words are matched, not understood, so a mark can be wrong. It changes no status and starts nothing.
 
 Rows go by the date of their last activity, newest first. Select **Date** in the table head for oldest first. Pinned rows stay on top in both orders.
 
