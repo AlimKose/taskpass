@@ -5,6 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { SAFE_FILE } from '../src/names.mjs'
 import { dayOf } from '../src/waits.ts'
 import { folderOf, keyOf, planOfTitle } from './chats.mjs'
+import { itemsOf } from './steps.mjs'
 import { chatUrl, fileUrl, folderUrl } from './links.mjs'
 
 const MAX_SESSIONS = 20_000
@@ -70,11 +71,12 @@ export function tracker(all, previous = {}, now = Date.now()) {
     if (!rows.has(id)) {
       const plan = info.plan
       const file = path.basename(p)
+      const items = itemsOf(info, day)
       rows.set(id, {
         id, project: home.name, dir: home.dir, editor:folderUrl(home.dir), file, url: pathToFileURL(p).href, code: fileUrl(p),
         title: plan?.title ?? file.slice(0,-3), at: info.m, chats: [],
         left: info.handoff?.left, next: info.handoff?.next, question: info.handoff?.question,
-        step: plan?.next, pending: !!plan, ...(plan?.boxes ? { boxes: plan.boxes } : {}), ...waitsFor(plan, day), note: [plan?.due,plan?.note].filter(Boolean).join(' · '),
+        step: plan?.next, pending: !!plan, ...(plan?.boxes ? { boxes: plan.boxes } : {}), ...waitsFor(plan, day), ...(items.length > 0 ? { items } : {}), note: [plan?.due,plan?.note].filter(Boolean).join(' · '),
         prompt: 'Continue from .task/' + file + ' in ' + home.dir + '. First verify the project folder and read the latest handoff block in this file. Check the current files and open steps. Summarize where we left off and continue with the next unblocked step. Respect holds and ask before any action requiring approval. If the plan is complete, stop.'
       })
     }

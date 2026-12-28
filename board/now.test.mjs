@@ -17,7 +17,7 @@ function items(t,text){
   const task=path.join(base,'root','shop','.task')
   fs.mkdirSync(task,{recursive:true})
   fs.writeFileSync(path.join(task,'a.md'),text)
-  return tracker(scan(path.join(base,'config'),path.join(base,'root')),{},NOON).rows.find(r=>r.file==='a.md').items??[]
+  return tracker(scan(path.join(base,'config'),path.join(base,'root')),{},NOON).rows.find(r=>r.file==='a.md')?.items??[]
 }
 const brief=list=>list.map(i=>[i.g,i.id,i.day])
 
@@ -83,12 +83,18 @@ test('Focus has the late ones first, then the decisions, a question before a yes
   assert.deepEqual(p.$('stats').querySelectorAll('strong').map(s=>s.textContent),['2','2','2'])
   assert.equal(p.$('groups').querySelectorAll('.bad .when').length+p.$('groups').querySelectorAll('.when.bad').length,1)
 })
+test('of many late steps Focus has the three that came last, and the way to all',async()=>{
+  const p=await open([plan('old',{items:['2026-10-27','2026-12-26','2026-11-22','2026-12-04'].map(day=>item('due',day,{day,hold:day}))})])
+  assert.deepEqual(names(p),['2026-12-26','2026-12-04','2026-11-22'])
+  assert.deepEqual(p.$('days').querySelectorAll('.late').map(b=>b.textContent),['4 Dec1 step','26 Dec1 step'])
+  press(p,'groups','View all 4');assert.equal(names(p).length,4)
+})
 test('a view shows its own steps, All every one, and a day of the line only its own',async()=>{
   const p=await open()
   press(p,'views','Upcoming');assert.deepEqual(names(p),['count it'])
   press(p,'views','On hold');assert.deepEqual(names(p),['wait'])
   press(p,'views','All steps');assert.equal(names(p).length,8)
-  press(p,'stats','Running');assert.deepEqual(names(p),['runs-1','free chat'])
+  press(p,'stats','Running');assert.deepEqual(names(p),['free chat','runs-1'])
   press(p,'days','26 Dec');assert.deepEqual(names(p),['the late one'])
   press(p,'days','5 Jan');assert.deepEqual(names(p),['count it'])
 })
@@ -103,8 +109,8 @@ test('there is no button without an act: a plan opens, goes on in a terminal whe
   const p=await open()
   assert.deepEqual(buttons(p),['Continue in terminal','Open plan','Copy line'])
   assert.doesNotMatch(p.$('now').textContent,/Approve|Start now|Later|Agent mode|Mark as read/)
-  press(p,'stats','Running');assert.deepEqual(buttons(p),['Open plan','Copy line'])
-  p.$('groups').querySelectorAll('.step')[1].onclick();assert.deepEqual(buttons(p),[])
+  press(p,'stats','Running');assert.deepEqual(buttons(p),[])
+  p.$('groups').querySelectorAll('.step')[1].onclick();assert.deepEqual(buttons(p),['Open plan','Copy line'])
 })
 test('a plan the person put away asks nothing on the first page either',async()=>{
   const p=await open()

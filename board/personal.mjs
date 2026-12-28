@@ -1,6 +1,7 @@
 import {placeNames,planMap} from './map-view.mjs'
 import {graphForces} from './graph.mjs'
 import {homePage,placesAround} from './home.mjs'
+import {nowPage} from './now.mjs'
 export {validateBackup} from './state.mjs'
 
 // One physical line per item, even when pasted notes contain tabs or newlines.
@@ -55,6 +56,9 @@ export function openOf(r){
   return {text:b.open+'/'+b.total,title:'Open: '+[part(b.steps,'step'),part(b.findings,'finding')].filter(Boolean).join(', ')}
 }
 
+// which page an address names. The map lies over the Work page
+export function pageOf(hash){return /^#(work$|map=)/.test(hash)?'work':hash==='#hours'?'hours':'now'}
+
 export async function start(){
   const $=id=>document.getElementById(id)
   const node=(tag,text,cls)=>{
@@ -75,11 +79,16 @@ export async function start(){
     for(const b of document.querySelectorAll('.theme')){b.textContent=dark()?'☀ Light':'☾ Dark';b.title='Change to the '+(dark()?'light':'dark')+' look'}
   }
   for(const b of document.querySelectorAll('.theme'))b.onclick=()=>{
-    const next=dark()?'light':'dark'
-    document.documentElement.dataset.theme=next
+    const next=dark()?'light':'dark',root=document.documentElement
+    const change=()=>{root.dataset.theme=next;look()}
     // with no storage the choice lasts until the next load
     try{localStorage.setItem('taskpass.theme',next)}catch{}
-    look()
+    if(!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches)return change()
+    // the new look opens as a circle from the button
+    const at=b.getBoundingClientRect()
+    root.style.setProperty('--tx',at.x+at.width/2+'px');root.style.setProperty('--ty',at.y+at.height/2+'px');root.dataset.turn=''
+    const turning=document.startViewTransition(change)
+    turning.ready.catch(()=>{});turning.finished.finally(()=>delete root.dataset.turn)
   }
   system.addEventListener('change',look)
   look()
@@ -215,6 +224,7 @@ export async function start(){
     const field=document.activeElement
     const id=field?.dataset.noteId
     recover();draw()
+    if(document.documentElement.dataset.page==='now')first()
     if(id){
       const next=[...$('list').querySelectorAll('.inline-note')].find(el=>el.dataset.noteId===id)
       if(next && next.value===field.value){
@@ -466,15 +476,22 @@ export async function start(){
     $('radar').append(dot)
   })
   draw()
+  const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away:r=>putAway(status(r)),acts(r){
+    if(!r.file)return []
+    const chat=r.chats.some(c=>c.open),keyed=(b,key)=>{b.dataset.key=key;return b}
+    return [...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),
+      keyed(openPlan(r,'Open plan',chat?'primary':''),'o'),keyed(copy('Copy line','continue from .task/'+r.file),'c')]
+  }})
   const home=homePage({$,node,btn,hours,now,placesAround,open(project){
     $('project').value=project;$('find').value='';$('filter').value='';tab='All';reset()
     location.hash='work'
   }})
   function turn(){
-    const work=/^#(work$|map=)/.test(location.hash)
-    $('home').hidden=work;$('workList').hidden=$('workHead').hidden=!work
-    for(const [id,on] of [['toHome',!work],['toWork',work]])on?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
-    if(!work)home()
+    const page=pageOf(location.hash)
+    document.documentElement.dataset.page=page
+    for(const [id,name] of [['toNow','now'],['toHours','hours'],['toWork','work']])name===page?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
+    if(page==='hours')home()
+    else if(page==='now')first()
   }
   addEventListener('hashchange',turn)
   turn()

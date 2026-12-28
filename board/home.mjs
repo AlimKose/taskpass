@@ -33,7 +33,7 @@ export function placesAround(list){
   fits(far,gap)
   return all
 }
-// The home page: the person in the middle, the projects around, and a heat map of projects by day. It is put into the page as text,
+// The Hours page: the person in the middle, the projects around, and a heat map of projects by day. It is put into the page as text,
 // so it uses nothing from outside its own body but what it is given.
 export function homePage({$,node,btn,hours,now,placesAround,open}){
   const NS='http://www.w3.org/2000/svg'

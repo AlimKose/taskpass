@@ -251,14 +251,15 @@ with `board/board.cmd` in the plugin's folder, `~/.claude/plugins/marketplaces/t
   <img src="docs/board-work-light.webp" width="860" alt="The Work page of the board: 14 open plans of four example projects with the next step of each, two of them marked as a question that waits for you, and a status, a private note and buttons in each row">
 </picture>
 
-**Home** shows where the time went:
+**Hours** shows where the time went:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/board-home-dark.webp">
-  <img src="docs/board-home-light.webp" width="860" alt="The home page of the board: you in the middle, four example projects around it, larger the more hours they took, and a heat map of the hours by project and day">
+  <img src="docs/board-home-light.webp" width="860" alt="The Hours page of the board: you in the middle, four example projects around it, larger the more hours they took, and a heat map of the hours by project and day">
 </picture>
 
-- **Home**: the hours you and Claude spent on each project, counted from the time stamps of Claude Code's transcripts.
+- **Now**, the first page: the steps whose day has come, the decisions that wait for you, what comes next and the chats that write now.
+- **Hours**: the hours you and Claude spent on each project, counted from the time stamps of Claude Code's transcripts.
 - **Work**: every open plan with its next step, and under **Needs me** the ones that wait for your answer. Pins, statuses and private notes
   stay on your disk.
 - **Plan map**: one project as a tree and a graph. A click opens the plan in VS Code or gives you the line to continue it.

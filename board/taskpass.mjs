@@ -1,11 +1,13 @@
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {byDate,chipsOf,needsMe,openOf,putAway,saysNow,start,tableCSV} from './personal.mjs'
+import {byDate,chipsOf,needsMe,openOf,pageOf,putAway,saysNow,start,tableCSV} from './personal.mjs'
+const sky='data:image/webp;base64,'+readFileSync(new URL('./sky.webp',import.meta.url)).toString('base64')
 const logo='data:image/svg+xml;base64,'+readFileSync(new URL('../brand/taskpass-logo.svg',import.meta.url)).toString('base64')
 import {statuses,validateBackup,openState} from './state.mjs'
 import {placeNames,planMap,mapCss} from './map-view.mjs'
 import {graphForces} from './graph.mjs'
 import {homePage,homeCss,placesAround} from './home.mjs'
+import {nowPage,nowCss} from './now.mjs'
 
 const hash=s=>"'sha256-"+createHash('sha256').update(s).digest('base64')+"'"
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -28,11 +30,16 @@ const LOOK={
   // the map
   ground:['#ffffff','#1e1e1e'],side:['#f3f5f8','#262626'],accent:['#6246c8','#a996ff'],accentfill:['#6f55d9','#6f55d9'],chosen:['#e6e0fb','#36314b'],guide:['#d5dae2','#3d3d3d'],
   link:['#c6cdd8','#4b4b4b'],hub:['#6f7785','#b9bdc6'],sub:['#8d95a3','#9298a3'],root:['#2b2f36','#f2f2f2'],
-  ask:['#d02f39','#fb5a60'],open:['#1f6bdb','#5aa2ff'],hold:['#a65a00','#e9973f'],done:['#687181','#858f9c'],ontag:['#ffffff','#161616']
+  ask:['#d02f39','#fb5a60'],open:['#1f6bdb','#5aa2ff'],hold:['#a65a00','#e9973f'],done:['#687181','#858f9c'],ontag:['#ffffff','#161616'],
+  // the first page. Its head is a night sky in both looks
+  'n-page':['#eff2f8','#0c101c'],'n-panel':['#ffffff','#151b2b'],'n-sub':['#f5f6fb','#1c2336'],'n-ink':['#141d36','#f4f6ff'],'n-dim':['#52607a','#b2bed6'],'n-line':['#e2e6f0','#2b344a'],'n-hover':['#f6f8fc','#1d253b'],'n-active':['#eef0ff','#272f52'],
+  'n-accent':['#4939c8','#b3acff'],'n-edge':['#6454ec','#9f94ff'],'n-bad':['#b32e30','#ff968e'],'n-green':['#006c56','#68e2be'],'n-go':['#5543df','#5543df'],'n-go2':['#6040d5','#6040d5'],
+  'n-hue0':['#1f59b8','#88c2ff'],'n-tint0':['#e2edff','#203b62'],'n-hue1':['#863aac','#d7a3ff'],'n-tint1':['#f3e8ff','#40285b'],'n-hue2':['#026b59','#6eeacc'],'n-tint2':['#dbf6ee','#163f3f'],'n-hue3':['#a34307','#ffb78d'],'n-tint3':['#ffebdc','#4e3025'],'n-hue4':['#9a2c5c','#ff9fc6'],'n-tint4':['#fde5ef','#4b2338'],
+  'n-sky':['#0b112c','#0b112c'],'n-star':['#ffffff','#ffffff'],'n-haze':['#d9dff5','#d9dff5'],'n-glass':['#101936','#101936'],'n-mark':['#7ba2ff','#7ba2ff'],'n-late':['#ff8d5c','#ff8d5c'],'n-due':['#ffb28b','#ffb28b'],'n-word':['#c7b1ff','#c7b1ff'],'n-run':['#6fefca','#6fefca']
 }
 const palette=':root{color-scheme:light dark;'+Object.entries(LOOK).map(([name,[light,dark]])=>'--c-'+name+':light-dark('+light+','+dark+')').join(';')+'\n}\n:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}'
-// before the page is drawn, else the other look flashes up at each load
-const early="try{const t=localStorage.getItem('taskpass.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch{}"
+// before the page is drawn, else the other look or another page flashes up at each load
+const early='document.documentElement.dataset.page=('+pageOf.toString()+")(location.hash);try{const t=localStorage.getItem('taskpass.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch{}"
 const css=palette+`
 *{box-sizing:border-box}
 :root{font:14px/1.45 "Segoe UI",system-ui,sans-serif;color:var(--c-text);background:var(--c-bg);--b:var(--c-b);--edge:var(--c-edge);--dim:var(--c-dim)}
@@ -156,13 +163,18 @@ pre{white-space:pre-wrap;background:var(--c-term);color:var(--c-termtext);font:1
 @media(max-width:670px){header{display:block}.top h1{font-size:21px}aside{display:none}.filters select{flex:1}.row{min-width:1199px}nav{gap:0}}
 `
 export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},now){
-  const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,saysNow,chipsOf,openOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
-  const policy="default-src 'none'; img-src data:; style-src "+hash(css+mapCss+homeCss)+"; script-src "+hash(early)+" "+hash(script)+"; base-uri 'none'; form-action 'none'; connect-src "+(access?.origin || "'none'")
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><link rel="icon" href="${logo}"><title>Taskpass · Work queue</title><style>${css}${mapCss}${homeCss}</style><script>${early}</script></head>
+  const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,saysNow,chipsOf,openOf,pageOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+nowPage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
+  const look=css+mapCss+homeCss+nowCss(sky)
+  const policy="default-src 'none'; img-src data:; style-src "+hash(look)+"; script-src "+hash(early)+" "+hash(script)+"; base-uri 'none'; form-action 'none'; connect-src "+(access?.origin || "'none'")
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><link rel="icon" href="${logo}"><title>Taskpass · Work queue</title><style>${look}</style><script>${early}</script></head>
 <body><div id="syncAlert" hidden><span id="syncMessage" role="alert"></span><button id="saveCopy">Export JSON</button><button id="retry">Retry</button></div>
-<div class="top"><h1><span class="logo" aria-hidden="true"></span>Taskpass</h1><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toHome">Home</a><a href="#work" id="toWork">Work</a></div><small title="When the plans and chats were read. Reload the page to read them again">${esc(new Date(now).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</small>
+<div id="masthead"><div class="top"><h1><span class="logo" aria-hidden="true"></span>Taskpass</h1><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toNow">Now</a><a href="#hours" id="toHours">Hours</a><a href="#work" id="toWork">Work</a></div><small title="When the plans and chats were read. Reload the page to read them again">${esc(new Date(now).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</small>
 <span id="sync" role="status" aria-live="polite">Connecting…</span>
+<label class="find"><span data-icon="search"></span><input type="search" id="nowFind" placeholder="Search all steps and plans" aria-label="Search all steps and plans" maxlength="120" autocomplete="off"><kbd>/</kbd></label>
 <details class="menu" id="exports"><summary>Export</summary><div><button id="export" title="Back up all pins, statuses and notes">JSON</button><button id="csv">CSV</button></div></details><button id="import">Import</button><input type="file" id="backup" hidden accept=".json"><button class="theme"></button></div>
+<div id="stats" role="group" aria-label="All projects"></div><div id="days" role="group" aria-label="Steps with a day, late ones left of the sun, coming ones right of it"></div></div><div id="peek" popover="manual"></div>
+<main id="now"><div class="queue panel"><div id="views" role="group" aria-label="Views of the steps"></div><label id="nowFilter"><span data-icon="filter"></span><select id="nowProject" aria-label="Filter by project"><option value="">All projects</option></select><span data-icon="down"></span></label><div id="groups"></div></div>
+<div class="side"><div id="step" class="panel" role="region" aria-label="The chosen step"></div><div id="running" class="panel"></div><div class="hints"><span><kbd>J</kbd><kbd>K</kbd> Move</span><span><kbd>/</kbd> Search</span><span><kbd>O</kbd> Open plan</span><span><kbd>C</kbd> Copy line</span></div></div></main>
 <div id="home"></div>
 <header id="workHead"><div class="head"><div class="filters"><input type="search" id="find" aria-label="Search" maxlength="120" placeholder="Search projects, sessions, plans and notes"><select id="project" aria-label="Project"></select><select id="filter" aria-label="Status"></select><button id="clear">Reset</button></div><div id="projectBar"><button id="pinProject">Pin project</button><button id="treeOpen">Plan map</button><div id="shortcuts" aria-label="Pinned projects"></div></div><nav id="tabs"></nav></div>
 <aside><svg id="radar" viewBox="0 0 208 208" aria-label="Last project activity. The outer ring includes 30 days and older.">
