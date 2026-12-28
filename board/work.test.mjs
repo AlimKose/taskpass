@@ -35,6 +35,14 @@ test('the short and the long text to copy have names of their own',async()=>{
   p.rows()[0].querySelector('.pick').onclick()
   assert.deepEqual(copies(p.$('detail')),['Copy full prompt'])
 })
+test('the details show what waits before the note, and go on in a terminal by the main button, or open the plan when a chat has it',async()=>{
+  const plan=more=>({id:'plan:a',project:'shop',dir:'C:/shop',file:'a.md',title:'a',at:1,chats:[],pending:true,prompt:'x',code:'vscode://file/x',question:'which?',next:'go',left:'half',...more})
+  const of=async more=>{const p=await page([plan(more)]);p.rows()[0].querySelector('.pick').onclick();return p.$('detail')}
+  const d=await of()
+  assert.deepEqual(d.querySelectorAll('h3').map(h=>h.textContent),['Open question','Next step','Last handoff','Private note','PowerShell · read-only'])
+  assert.deepEqual(d.querySelectorAll('.primary').map(b=>b.textContent),['Continue in terminal'])
+  assert.deepEqual((await of({open:true})).querySelectorAll('.primary').map(b=>b.textContent),['Open plan'])
+})
 test('a note typed in the details reaches the row and does not build the table again',async()=>{
   const p=await page(some()),before=p.rows()
   before[0].querySelector('.pick').onclick()

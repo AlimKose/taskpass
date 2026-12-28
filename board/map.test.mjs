@@ -94,7 +94,12 @@ test('Fit all brings every dot into view and keeps the selection',async()=>{
 })
 test('the details have one main button',async()=>{
   const p=await opened()
-  assert.deepEqual(p.$('mapSide').querySelectorAll('.primary').map(b=>b.textContent),['Open in VS Code'])
+  assert.deepEqual(p.$('mapSide').querySelectorAll('.primary').map(b=>b.textContent),['Continue in terminal'])
+})
+test('a dot says with a sign too that its plan waits for the person',async()=>{
+  const p=await opened(),g=p.$('mapNodes').kids
+  for(const n of g)if(n.dataset.tone)assert.equal(n.querySelectorAll('.sign').length,n.dataset.tone==='ask'?1:0,n.at['aria-label'])
+  assert.ok(g.some(n=>n.dataset.tone==='ask'))
 })
 // the name a person knows is the chat's, as the Work list shows it. The file's name often differs
 const found=p=>p.$('mapTree').querySelectorAll('.line').filter(l=>{for(let e=l;e;e=e.up)if(e.hidden)return false;return true}).map(l=>l.dataset.id)
