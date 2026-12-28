@@ -43,6 +43,14 @@ export function planLinks(text: string): PlanLinks {
   return { ...(id !== undefined ? { id } : {}), ...(parent !== undefined ? { parent } : {}), waits, bad }
 }
 
+// why a plan waits by its Blocked-by line, null when it does not. left = what blockers (tree.ts) says of those plans, null when nobody could
+// look. A line or a plan that cannot be read holds too: a step that runs too early is worse than one that waits
+export function whyBlocked({ waits, bad }: Pick<PlanLinks, 'waits' | 'bad'>, left: string[] | null): string | null {
+  if (bad.includes('Blocked-by')) return 'its Blocked-by line cannot be read'
+  if (waits.length === 0 || left?.length === 0) return null
+  return cutWords(left === null ? `Blocked-by ${waits.join(', ')}, which could not be checked` : `Blocked-by ${left.join(', ')}`, MAX_TASK_CHARS)
+}
+
 // A plan's own note: one line in its head, above the first "## " heading, `Note: [YYYY-MM-DD ·] <text>`. The person writes it to
 // say why the plan rests and when to come back; the first such line counts. The head is looked at for {0..20,000} characters
 const MAX_HEAD_CHARS = 20_000

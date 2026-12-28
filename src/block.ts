@@ -359,6 +359,12 @@ export function withItems(text: string, latest: Block): Block {
   return { ...latest, anyOpen, nextClosed, goal: live ? goal : null, items: pane.steps, findingRows: pane.findings, hidden: pane.hidden, title: pane.title, done: pane.done, total: pane.total }
 }
 
+// the rows of a plan that waits as a whole: none is the current one, and each open one says why, but for a sub-box, which waits with its step
+export function allHeld(block: Block, why: string): Block {
+  const row = ({ now, ...t }: TaskItem): TaskItem => (t.done || t.hold !== undefined || t.depth === 1 ? t : { ...t, hold: why })
+  return { ...block, items: block.items.map(row), ...(block.findingRows !== undefined ? { findingRows: block.findingRows.map(row) } : {}) }
+}
+
 // the same block was read before and its Next was not shown then: a box was open. When it names a box that is ticked now, that tick is
 // what it asked for. A newer block, or a chat that starts on the ticked plan, may name work left under a closed step: that one is shown
 export function nextDone(block: Block, was: Reading | null): boolean {

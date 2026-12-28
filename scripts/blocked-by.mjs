@@ -8,19 +8,14 @@
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MAX_WAITS, PLAN_ID } from '../src/plans.ts'
-import { nameId } from '../src/text.ts'
-import { anyPlan, blockers } from '../src/tree.ts'
+import { anyPlan, blockers, mayBe } from '../src/tree.ts'
 import { walkPlans } from './open-plans.mjs'
 
 const MAX_PATH_CHARS = 1_024
 
 export function readBlockers({ dir, ids, ...caps }) {
   const plans = []
-  const only = (name) => {
-    const id = nameId(name)
-    return id === null || ids.includes(id)
-  }
-  const { cut } = walkPlans({ dir, only, ...caps }, (name, text) => {
+  const { cut } = walkPlans({ dir, only: (name) => mayBe(name, ids), ...caps }, (name, text) => {
     const p = anyPlan(name, text)
     if (p !== null) plans.push(p)
   })

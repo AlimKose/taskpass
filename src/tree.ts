@@ -80,8 +80,14 @@ const stillOpen = (ids: string[], byId: Map<string, TreePlan[]>): string[] => id
   if (them === undefined) return [`${id} (not found)`]
   return them.every(x => x.open === 0 && x.done > 0) ? [] : [id]
 })
-// the same for Auto, which has no tree (scripts/blocked-by.mjs)
+// the same for what has no tree: Auto (scripts/blocked-by.mjs), the Open plans window and the board
 export const blockers = (ids: string[], read: TreePlan[]): string[] => stillOpen(ids, idMap(read.filter(isPart)))
+
+// false = by its name alone the file is none of these plans: a new plan's ID is in its name, an old one's in its ID line
+export function mayBe(file: string, ids: string[]): boolean {
+  const id = nameId(file)
+  return id === null || ids.includes(id)
+}
 
 // what a plan waits for, the reason it cannot remove itself first
 function stateOf(p: TreePlan, byId: Map<string, TreePlan[]>): string {

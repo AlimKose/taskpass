@@ -5,6 +5,8 @@ import { pathToFileURL } from 'node:url'
 import { SAFE_FILE } from '../src/names.mjs'
 import { dayOf } from '../src/waits.ts'
 import { folderOf, keyOf, planOfTitle } from './chats.mjs'
+import { whyBlocked } from '../src/plans.ts'
+import { blockers } from '../src/tree.ts'
 import { itemsOf } from './steps.mjs'
 import { chatUrl, fileUrl, folderUrl } from './links.mjs'
 
@@ -27,6 +29,16 @@ function waitsFor(plan, day) {
   if (!live && !next) return {}
   return { ...(live ? { prod: true } : {}), ...(next ? { day: next.day } : {}), from: { ...(live ? { prod: live.from } : {}), ...(next ? { day: next.from } : {}) } }
 }
+// A plan that waits for another one has no step that can go on, as Auto reads it: its next step gives way to the reason. Read at each scan and
+// never kept with the plan, since the other plan's file says it. trees = the plans of the same folder
+function heldBy(info, trees) {
+  const { plan, handoff, tree } = info
+  const why = plan && tree && (plan.next || handoff?.next) ? whyBlocked(tree, blockers(tree.waits, trees())) : null
+  if (why === null) return info
+  const { do: free, tell, ask, hold } = plan.boxes.modes
+  return { ...info, handoff: { ...handoff, next: undefined }, plan: { ...plan, next: undefined, wait: why, waits: plan.waits.filter(w => w.from !== 'the next step'),
+    boxes: { ...plan.boxes, modes: { do: 0, tell: 0, ask, hold: hold + free + tell } } } }
+}
 export function tracker(all, previous = {}, now = Date.now()) {
   const day = today(now)
   const { found, windows, bonds, cache, chats, stats } = all
@@ -38,6 +50,7 @@ export function tracker(all, previous = {}, now = Date.now()) {
     if (!home || !SAFE_FILE.test(path.basename(p)) || ARCHIVE_NAME.test(path.basename(p))) continue
     files.set(keyOf(p), { p, info, home })
   }
+  const treesOf = home => () => [...files.values()].filter(f => f.home === home && f.info.tree).map(f => f.info.tree)
   // Retain only the observed name and project, never a transcript or an old "open" flag.
   const sessions = new Map()
   const recentCutoff = Date.now() - 7 * 86400000
@@ -66,9 +79,10 @@ export function tracker(all, previous = {}, now = Date.now()) {
   const order = (a,b) => Number(!!b.open) - Number(!!a.open) || b.at - a.at
   const sorted = [...sessions].sort((a,b) => order(a[1], b[1]))
   const rows = new Map()
-  function planRow({ p, home, info }) {
+  function planRow({ p, home, info: read }) {
     const id = 'plan:' + keyOf(p)
     if (!rows.has(id)) {
+      const info = heldBy(read, treesOf(home))
       const plan = info.plan
       const file = path.basename(p)
       const items = itemsOf(info, day)
