@@ -174,6 +174,39 @@ test('only a new plan of this project with a _ in its name’s place is numbered
   expect(Object.keys(w.store).filter(k => k.startsWith('planNo'))).toEqual([])
 })
 
+test('a new plan named with letters outside ASCII gets its number and a name in plain ones, and the chat hears it', async ($, on) => {
+  const w = fresh({ files: { 's0.md': '# s', 'sr3·b.md': '# b' } })
+  const paths = tool(w)
+  engine(on, w)
+  await start($, w)
+  const r = await plan($, 'sr_·eklenti·farkı.md')
+  expect(paths).toEqual(['C:/repo/.task/sr4·eklenti·farki.md'])
+  expect(said(r)).toContain('.task/sr4·eklenti·farki.md')
+  expect(bond(w)).toBe('sr4·eklenti·farki.md')
+  await plan($, 's_·İŞ·ğüşöç.md')
+  // the same letters, each as a base letter and its mark
+  await plan($, `s_·${'çöp'.normalize('NFD')}.md`)
+  await plan($, 's_·straße·øl.md')
+  expect(paths.slice(1)).toEqual(['C:/repo/.task/s1·IS·gusoc.md', 'C:/repo/.task/s2·cop.md', 'C:/repo/.task/s3·strasse·ol.md'])
+})
+
+test('a free number a chat wrote itself with such letters stays, in a plain name the chat hears; no plan that is there is written over', async ($, on) => {
+  const w = fresh({ files: { 's0.md': '# s', 's5·cop.md': '# old', 's_·kutuları.md': '# k' } })
+  const paths = tool(w)
+  engine(on, w)
+  await start($, w)
+  const r = await plan($, 's9·farkı.md')
+  expect(paths).toEqual(['C:/repo/.task/s9·farki.md'])
+  expect(said(r)).toContain('.task/s9·farki.md')
+  const two = await plan($, 's5·çöp.md')
+  expect(paths[1]).toBe('C:/repo/.task/s10·cop.md')
+  expect(said(two)).toContain('s5·cop.md')
+  expect(w.files!['s5·cop.md']).toBe('# old')
+  // a file that is there keeps its name
+  await plan($, 's_·kutuları.md')
+  expect(paths[2]).toBe('C:/repo/.task/s_·kutuları.md')
+})
+
 // a number a chat wrote itself
 test('a number another plan has is not given a second time: the new plan gets the next one, and the chat hears both names', async ($, on) => {
   const w = fresh({ files: { 'sr12·one.md': '# o', 'sr14·c.md': '# c' } })
