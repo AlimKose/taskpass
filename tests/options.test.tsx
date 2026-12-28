@@ -206,13 +206,12 @@ test('font_patch on, no VS Code: nothing runs', { options: { font_patch: true } 
   expect(patches(w)).toEqual([])
 })
 
-const wakes = (w: { runs?: string[][] }) => (w.runs ?? []).filter(a => /board[.]mjs$/.test(a[1] ?? ''))
 test('a session start on Windows asks once for the helper of the board, and says nothing when that fails', async ($, on) => {
   const w = world({ fails: 'Port 4747 is taken' })
   engine(on, w)
   await start($, w)
   await settle()
-  expect(wakes(w).map(a => a.slice(2))).toEqual([['--again']])
+  expect((w.wakes ?? []).map(a => a.slice(2))).toEqual([['--again']])
   expect(w.toasts).toEqual([])
 })
 
@@ -221,7 +220,7 @@ test('off Windows a session start asks for no board', async ($, on) => {
   engine(on, w)
   await start($, w)
   await settle()
-  expect(wakes(w)).toEqual([])
+  expect(w.wakes ?? []).toEqual([])
 })
 
 test('no new tab off Windows: the renewal holds with its reason and starts no process; Auto stays on', async ($, on) => {

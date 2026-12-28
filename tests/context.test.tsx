@@ -279,6 +279,8 @@ const counted = { day: '2026-12-11', days: 30, files: 12, cut: false, skill: { l
 test('Count 30-day use runs the counter once for this folder, keeps the count and marks the rows', async ($, on) => {
   const seen = engine(on)
   on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+    // the board's launcher, which each session asks for
+    if (/board[.]mjs$/.test(e.argv[1] ?? '')) return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     seen.ran.push([...e.argv])
     return { value: { exitCode: 0, stdout: `${JSON.stringify(counted)}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
   })
@@ -313,7 +315,10 @@ test('a counter that fails or prints something else leaves no count', async ($, 
     { exitCode: 0, stdout: JSON.stringify({ ...counted, days: 0 }), stderr: '' },
     { exitCode: 0, stdout: `${JSON.stringify(counted)}${' '.repeat(200_000)}`, stderr: '' },
   ]
-  on('process.run', () => ({ value: { ...outs.shift()!, isStdoutTruncated: false, isStderrTruncated: false } }))
+  on('process.run', (_: unknown, e: { argv: readonly string[] }) => {
+    const out = /board[.]mjs$/.test(e.argv[1] ?? '') ? { exitCode: 0, stdout: '', stderr: '' } : outs.shift()!
+    return { value: { ...out, isStdoutTruncated: false, isStderrTruncated: false } }
+  })
   on('ui.toast', (_: unknown, e: { text: string }) => {
     toasts.push(e.text)
     return { value: undefined }

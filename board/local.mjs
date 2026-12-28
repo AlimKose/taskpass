@@ -22,6 +22,7 @@ const BUILD_MS = 60_000
 const TICKET_MS = 120_000
 // what this process runs. The launcher replaces a helper that runs an older text of it
 export const helperCode = () => ['local.mjs','door.mjs','state.mjs'].reduce((h,f) => h.update(fs.readFileSync(new URL(f,import.meta.url))),createHash('sha256')).digest('hex')
+export const ownVersion = () => JSON.parse(fs.readFileSync(new URL('../.claude-plugin/plugin.json',import.meta.url),'utf8')).version
 const exec = promisify(execFile)
 const fresh = () => randomBytes(24).toString('hex')
 const exact = (value, keys) => value && typeof value === 'object' && !Array.isArray(value) && Object.keys(value).sort().join(',') === keys
@@ -150,15 +151,10 @@ export function buildPage(out,access,{file = new URL('./page.mjs',import.meta.ur
 
 export async function companion(out,{key,port = PORT,invoke = runTool,build = access => buildPage(out,access)}) {
   const db = storage(out)
-  const code = helperCode()
+  const code = helperCode(), version = ownVersion()
   let access, dirs, building, ticket
-  let lastTool = 0, running = false, idle
+  let lastTool = 0, running = false
   const stop = () => { server.close(); twin.close(); server.closeIdleConnections() }
-  const reset = () => {
-    clearTimeout(idle)
-    idle = setTimeout(stop, 8*60*60*1000)
-    idle.unref()
-  }
   // loads at the same time wait for one build
   const load = () => building ??= build(access).then(page => {
     if (typeof page?.html !== 'string' || !Array.isArray(page.projects)) throw Error('The scan gave no page.')
@@ -193,10 +189,8 @@ export async function companion(out,{key,port = PORT,invoke = runTool,build = ac
       msg = JSON.parse(Buffer.concat(chunks).toString('utf8'))
     } catch { return reply(400) }
     if (opens) return exact(msg,'action') && msg.action === 'open' ? reply(200,{key}) : reply(400)
-    // A visible idle tab may check liveness. Only real work renews the helper.
-    if (exact(msg,'action') && msg.action === 'ping') return reply(200,{ok:true,code})
+    if (exact(msg,'action') && msg.action === 'ping') return reply(200,{ok:true,code,version})
     if (exact(msg,'action') && msg.action === 'stop') { res.setHeader('Connection','close'); reply(200,{ok:true}); return stop() }
-    reset()
     if (exact(msg,'action') && msg.action === 'ticket') {
       ticket = {word:fresh(),until:Date.now()+TICKET_MS}
       return reply(200,{ticket:ticket.word})
@@ -239,12 +233,11 @@ export async function companion(out,{key,port = PORT,invoke = runTool,build = ac
     // a machine without IPv6 has no ::1 for anybody
     if (e.code !== 'EADDRNOTAVAIL' && e.code !== 'EAFNOSUPPORT') { stop(); throw e }
   }
-  reset()
   return {server,access}
 }
 
-if (process.send && process.argv[2] === 'serve') process.once('message',async ({out}) => {
+if (process.send && process.argv[2] === 'serve') process.once('message',async ({out,port}) => {
   let said
-  try { await companion(out,{key:boardKey(out)}); said = {ok:true} } catch (e) { said = {error:e.code ?? e.message} }
+  try { await companion(out,{key:boardKey(out),port}); said = {ok:true} } catch (e) { said = {error:e.code ?? e.message} }
   process.send(said,() => process.disconnect())
 })

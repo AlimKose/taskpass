@@ -5,6 +5,16 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The README opens with a film of 30 seconds, from the board to the last step of a plan in VS Code.
+
+### Fixed
+
+- The board's bookmark no longer goes dead. Its helper ended after eight idle hours and with a restart of Windows, and the browser then said only
+  that it cannot connect. Now it stays until Windows ends, and a new session of Claude Code starts it again, without opening a browser and
+  only if you have opened the board before. `board/README.md` says how to turn that off.
+
 ## [0.4.1] - 2026-12-28
 
 ### Security

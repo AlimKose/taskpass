@@ -29,6 +29,8 @@ function engine(on: any, store: Record<string, unknown> = { sound: ON }, fail = 
     return { value: { isPlaced: true } }
   })
   on('process.run', (_: unknown, e: { argv: readonly string[]; init?: { env?: Record<string, string> } }) => {
+    // the board's launcher, which each session asks for
+    if (/board[.]mjs$/.test(e.argv[1] ?? '')) return { value: { exitCode: 0, stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (fail) throw new Error('ENOENT powershell')
     seen.ran.push([...e.argv])
     seen.wavs.push(e.init?.env?.TASKPASS_WAV)

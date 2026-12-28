@@ -63,6 +63,8 @@ export type World = {
   size?: number
   // every process.run that is not git or powershell, argv whole (handoff-write calls)
   runs?: string[][]
+  // each start of the board's launcher, argv whole: every session asks for it, so it is kept out of runs
+  wakes?: string[][]
   // a store write of this key rejects, as one whose lock was not got in time (~0.2% under load)
   refuse?: string
   // the first session.id after a renewal asked for the surfaces throws
@@ -313,6 +315,10 @@ export function engine(on: any, w: World) {
   on('clock.after', (_: unknown, e: { ms: number }) => new Promise(res => (w.afters ??= []).push({ ms: e.ms, fire: () => res({ value: undefined }) })))
   on('tool.call', (_: unknown, e: any) => (w.tool ? w.tool(e) : { result: {} }))
   on('process.run', (_: unknown, e: { argv: readonly string[]; init?: { stdin?: string; cwd?: string; env?: Record<string, string> } }) => {
+    if (/board[.]mjs$/.test(e.argv[1] ?? '')) {
+      ;(w.wakes ??= []).push([...e.argv])
+      return { value: { exitCode: w.fails === undefined ? 0 : 1, stdout: '', stderr: w.fails ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
     const ranIn = slashed(e.init?.cwd ?? w.cwd)
     // a pathspec list sees only its own entries; '.' or none sees them all
     if (e.argv[0] === 'git') {

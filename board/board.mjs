@@ -1,37 +1,22 @@
 #!/usr/bin/env node
-// Starts the board's helper, or finds the one that runs, and opens its address.
-import { fork, spawn } from 'node:child_process'
+// Starts the board's helper, or finds the one that runs, and opens its address. With --again, which a session of Claude Code sends, it
+// only sees to the helper, and only for someone who has opened the board before.
+import { spawn } from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { boardKey, helperCode, originAt, PORT } from './local.mjs'
-import { ask } from './client.mjs'
+import { boardKey, originAt, PORT } from './local.mjs'
+import { ask, ensure } from './client.mjs'
 
 const out = path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(),'.claude'),'board')
+const again = process.argv.includes('--again')
+if (again && !fs.existsSync(path.join(out,'key'))) process.exit()
 fs.mkdirSync(out,{recursive:true,mode:0o700})
 if (!fs.lstatSync(out).isDirectory()) throw Error('Invalid board folder')
 const key = boardKey(out)
 const origin = originAt(PORT)
-const start = () => new Promise((ok,fail) => {
-  const child = fork(new URL('./local.mjs',import.meta.url),['serve'],{detached:true,windowsHide:true,stdio:['ignore','ignore','ignore','ipc']})
-  const limit = setTimeout(() => fail(Error('The helper did not start in time.')),10000)
-  child.once('error',fail)
-  child.once('exit',() => fail(Error('The helper stopped at once.')))
-  child.once('message',msg => { clearTimeout(limit); child.unref(); ok(msg) })
-  child.send({out})
-})
-
-let live = await ask('ping',key)
-if (live && live.code !== helperCode()) {
-  await ask('stop',key)
-  for (let i = 0; i < 30 && (live = await ask('ping',key).catch(() => true)); i++) await new Promise(r => setTimeout(r,100))
-  if (live) throw Error('The older helper did not stop.')
-}
-if (!live) {
-  const {error} = await start()
-  // two starts at once: the other one's helper is as good
-  if (error && !(error === 'EADDRINUSE' && await ask('ping',key))) throw Error('The helper could not start: '+error)
-}
+await ensure(out,key,{again})
+if (again) process.exit()
 // The browser gets a ticket and not the key: an address stays in its history. It lies behind the #, which is sent to no server
 const {ticket} = await ask('ticket',key) ?? {}
 if (!/^[0-9a-f]{48}$/.test(ticket)) throw Error('The helper gave no ticket.')

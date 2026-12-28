@@ -74,7 +74,7 @@ import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, 
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
 import { boundFile, homeDir, measure, noteCompacted, past, priorSession, reloaded, setHome } from '../src/place.ts'
 import { leaving } from '../src/left.ts'
-import { patchFont } from '../src/platform.ts'
+import { patchFont, wakeBoard } from '../src/platform.ts'
 import { detaches, detachesPs, MAX_RUNNING, noteRun, setRunning, taskRow, trackRun } from '../src/running.ts'
 import { loadSettings } from '../src/settings.ts'
 import { owe, turnSound } from '../src/sound.ts'
@@ -129,6 +129,7 @@ export const register: Register = (on, options) => {
       await setHome($, e.cwd, 'start', undefined, session.active)
       await loadSettings($)
       if (options?.font_patch === true) void patchFont($).catch(() => {})
+      void wakeBoard($).catch(() => {})
     } catch {}
     await measure($).catch(() => {})
     if (session.active() && was !== null) rearm($, await $.session.id(), was.headAt)

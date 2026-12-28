@@ -237,7 +237,7 @@ The [plan map](#the-board) of the board draws the same tree.
 
 A page on your own computer that shows the plans of all projects right under your Documents folder. Windows only, with Node.js 24. Start it
 with `board/board.cmd` in the plugin's folder, `~/.claude/plugins/marketplaces/taskpass` after an install; it opens
-`http://localhost:4747/`.
+`http://localhost:4747/`. From then on that address is a bookmark: each session of Claude Code sees to it that the board runs.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/board-map-dark.webp">

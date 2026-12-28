@@ -53,6 +53,13 @@ export async function patchFont($: any, tries = 0): Promise<void> {
   await update($, fontRun, v => ({ ...v, told: said }))
 }
 
+// The board's address is a bookmark, so a session brings its helper back after a restart of Windows. The launcher starts nothing for a
+// person who never opened the board. Never awaited, and a failure is not told: who opens the board next sees it, and board.cmd says why
+export async function wakeBoard($: any): Promise<void> {
+  if ((await notWindows($)) !== null) return
+  await $.process.run(['node', `${String($.plugin.root).split('\\').join('/')}/board/board.mjs`, '--again'], { timeoutMs: 20_000 })
+}
+
 const CHAT_URL = 'vscode://anthropic.claude-code/open'
 
 // argv with no shell string, and cmd gets one of three URL forms: a bare one, a prompt of {1..200} characters of a plan name's
