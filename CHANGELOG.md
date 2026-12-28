@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-28
+
 ### Security
 
 - The board gives its page only to a browser that shows its key. Until now any program on the computer, also one of another user, that asked for
@@ -333,6 +335,7 @@ First public version.
 - Panes for context use, tasks, sound and help.
 - Options `question_mark` and `font_patch`, and an optional status line.
 
+[0.4.1]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.1
 [0.4.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.0
 [0.3.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.3.0
 [0.2.1]: https://github.com/AlimKose/taskpass/releases/tag/v0.2.1

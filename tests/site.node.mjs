@@ -90,8 +90,8 @@ test('the pages name the shipped version, and the picture texts show the default
   const { version } = JSON.parse(read('.claude-plugin/plugin.json'))
   const index = read('docs/index.html')
   assert.ok(index.includes(`Version ${version},`))
-  // new pictures belong to each version: the caption names the one they were taken of
-  for (const f of ['README.md', 'docs/index.html']) assert.ok(read(f).includes(`taskpass ${version} in VS Code.`), f)
+  // new pictures belong to each minor version: the caption names the one they were taken of, a patch keeps them
+  for (const f of ['README.md', 'docs/index.html']) assert.equal(/taskpass (\d+\.\d+)\.\d+ in VS Code\./.exec(read(f))?.[1], version.replace(/\.\d+$/, ''), f)
   const store = read('src/store.ts')
   const threshold = `${Number(/DEFAULTS: BandSettings = .*threshold: ([\d_]+)/.exec(store)[1].replaceAll('_', '')) / 1000}k`
   const auto = `/${/AUTO_DEFAULTS: AutoChat = .*max: (\d+)/.exec(store)[1]}`

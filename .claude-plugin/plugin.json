@@ -1,6 +1,6 @@
 {
   "name": "taskpass",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "Works through a long plan step by step, across as many Claude Code chats as it takes: plans as Markdown files, an opt-in runner that sends the next step, an automatic handoff to a fresh chat, and a row, windows and a local board that show where each plan stands.",
   "author": {
     "name": "AlimKose",
