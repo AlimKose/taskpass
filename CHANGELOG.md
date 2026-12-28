@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-28
+
 ### Fixed
 
 - In a folder with no git repository the handoff is saved, under the title `no-commit`. Until now each turn ended with "handoff not saved" and the
@@ -354,6 +356,7 @@ First public version.
 - Panes for context use, tasks, sound and help.
 - Options `question_mark` and `font_patch`, and an optional status line.
 
+[0.4.3]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.3
 [0.4.2]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.2
 [0.4.1]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.1
 [0.4.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.0
