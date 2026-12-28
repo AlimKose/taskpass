@@ -11,14 +11,15 @@ import { wordsOf } from './steps.mjs'
 
 const NOON=Date.parse('2026-12-28T12:00:00')
 const block=(next,question='-')=>'\n## HANDOFF 2026-12-27T10:00Z · abc\nWhere: here\nNext: '+next+'\nPitfall: -\nOpen question: '+question+'\n'
-function items(t,text){
+function row(t,text){
   const base=fs.mkdtempSync(path.join(os.tmpdir(),'board-now-'))
   t.after(()=>fs.rmSync(base,{recursive:true,force:true}))
   const task=path.join(base,'root','shop','.task')
   fs.mkdirSync(task,{recursive:true})
   fs.writeFileSync(path.join(task,'a.md'),text)
-  return tracker(scan(path.join(base,'config'),path.join(base,'root')),{},NOON).rows.find(r=>r.file==='a.md')?.items??[]
+  return tracker(scan(path.join(base,'config'),path.join(base,'root')),{},NOON).rows.find(r=>r.file==='a.md')
 }
+const items=(t,text)=>row(t,text)?.items??[]
 const brief=list=>list.map(i=>[i.g,i.id,i.day])
 
 test('a held step is due when its day came, coming when it did not, a decision when it waits for a yes, else on hold',t=>{
@@ -138,6 +139,19 @@ test('Focus and All say how many open steps have each mode, of the project chose
   assert.deepEqual(said(),['15 Do','1 Tell','3 Ask','3 On hold'])
   p.type('nowProject','other','onchange');assert.deepEqual(said(),['10 Do','0 Tell','1 Ask','0 On hold'])
   press(p,'views','On hold');assert.equal(said(),undefined)
+})
+test('the reason of a hold is no next step: the row keeps it apart, and only while no step is free',t=>{
+  const of=(text)=>{const {step,wait}=row(t,text);return [step,wait]}
+  assert.deepEqual(of('# a\n- [ ] 1. a (on hold: from 2026-12-26)\n- [ ] 2. b (on hold: a key)\n'),[undefined,'from 2026-12-26'])
+  assert.deepEqual(of('# a\n- [ ] 1. a [ask]\n'),[undefined,'your yes, it is marked [ask]'])
+  assert.deepEqual(of('# a\n- [ ] 1. a (on hold: a key)\n- [ ] 2. b\n'),['2. b',undefined])
+})
+test('the card says what a plan with no free step waits for, never as its next step, and not twice',async()=>{
+  const facts=async(more,it)=>{const p=await open([plan('w',{items:[item('due','count',{day:'2026-12-26',...it})],...more})]);return p.$('step').querySelectorAll('.fact').map(f=>f.querySelectorAll('strong')[0].textContent+': '+f.querySelectorAll('p')[0].textContent)}
+  assert.deepEqual(await facts({wait:'a key'},{hold:'from 2026-12-26'}),['Waiting for: from 2026-12-26','The plan waits for: a key'])
+  assert.deepEqual(await facts({wait:'from 2026-12-26'},{hold:'from 2026-12-26'}),['Waiting for: from 2026-12-26'])
+  assert.deepEqual(await facts({wait:'a key',next:'go'},{hold:'from 2026-12-26'}),['Waiting for: from 2026-12-26','Next step of the plan: go'])
+  assert.deepEqual(await facts({step:'2. b'},{hold:'from 2026-12-26'}),['Waiting for: from 2026-12-26','Next step of the plan: 2. b'])
 })
 test('with nothing to show the page says so',async()=>{
   const p=await open([])

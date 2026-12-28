@@ -16,6 +16,11 @@ test('a whole filtered set as CSV: a single line per record, quotes and commas k
   assert.equal(rows[1],`Yes,"Test, one",a b,.task/a.md,In progress,'@action line 2,'=1+1,"next step ""now""",file:///a.md,continue from .task/a.md`)
   assert.equal(rows[65],'Yes,,Unlinked,,In progress,\'@action line 2,,,,')
 })
+test('a plan with no free step says in the CSV that it is on hold, not that the reason is its next step',()=>{
+  const line=more=>tableCSV([{project:'p',chats:[],title:'t',url:'u',...more}],()=>({pin:false,note:''}),()=>'').trimEnd().split('\r\n')[1]
+  assert.equal(line({wait:'a key'}),'No,p,t,,,,,On hold: a key,u,')
+  assert.equal(line({wait:'a key',next:'go'}),'No,p,t,,,,,go,u,')
+})
 test('no formula in a spreadsheet that splits at a semicolon either, where quotes in the middle of a field do not hold it together',()=>{
   const left=text=>tableCSV([{project:'p',chats:[],title:'t',left:text,step:'n',url:'u'}],()=>({pin:false,note:''}),()=>'').trimEnd().split('\r\n')[1]
   for(const text of ['a;=1+1;b','a;+1+1;b','a;-1+1;b','a;@SUM(1,1);b','x, y;=1+1;b',';;=1+1;b','"";=1+1;b','a; =1+1;b','a;"=1+1";b','a;＝1+1;b'])
