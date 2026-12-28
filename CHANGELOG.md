@@ -8,8 +8,9 @@ All notable changes to this project are listed here. The format follows
 ### Added
 
 - A mark in a plan's box says how you want that step done. `[ask]`: Auto never sends it and goes on with the next free step. `[tell]`: Auto sends it
-  and Claude is told to say what it did. `[do]`, or no mark, is as before. The board's first page shows the mode of a step and how many open steps
-  have each, and lists the `[ask]` steps under Decisions.
+  and Claude is told to say what it did. `[do]`, or no mark, is as before. The board's first page lists the `[ask]` steps under Decisions.
+- The board's first page has four buttons, Do, Tell, Ask and On hold, that count all open steps by their mode and list them. In the card of a
+  step you set its mode with a press, and the board writes the mark into the plan. A step that changed meanwhile is left alone.
 
 ### Fixed
 

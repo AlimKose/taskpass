@@ -196,16 +196,18 @@ export function bodySig(text: string): number {
   const kinds = lineKinds(lines)
   return sigOf(lines.filter((l, i) => l.trim() !== '' && !(kinds[i] as LineKind).quoted && !/^Code:[ \t]/.test(l)).join('\n'))
 }
-// a box's text with its wrapped lines, joined by one space
-export function wholeOf(lines: string[], b: PlanBox): string {
+// a box's text and its wrapped lines, one each
+function partsOf(lines: string[], b: PlanBox): string[] {
   const parts = [b.text]
   for (let i = b.at + 1; i < lines.length; i++) {
     const line = lines[i] ?? ''
     if (line.trim() === '' || indentOf(line) <= b.indent || LIST_ITEM.test(line) || FENCE.test(line)) break
     parts.push(line.trim())
   }
-  return parts.join(' ')
+  return parts
 }
+// the same joined by one space
+export const wholeOf = (lines: string[], b: PlanBox): string => partsOf(lines, b).join(' ')
 export const outermost = (bs: PlanBox[]) => {
   const top = bs.reduce((min, b) => Math.min(min, b.indent), Infinity)
   return bs.filter(b => b.indent === top)
@@ -272,24 +274,84 @@ function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines'
 
 // what is open in a plan: the outermost steps and findings, open and all, and those that wait: held itself, or every open sub-box is.
 // readSteps counts held findings only when no step is free, as Auto needs it; here all count.
-// modes = each open one once: ask when marked so, else on hold when it waits, else tell or do; no mark is do, as Auto sends it
+// modes = how many open ones have each tile
 export type HeldBox = { text: string; hold: string; mode?: Mode; finding?: true }
 export type Modes = Record<Mode | 'hold', number>
 export function openWork(text: string): { steps: [number, number]; findings: [number, number]; modes: Modes; held: HeldBox[] } {
-  const { lines, boxes, found } = scanPlan(text)
-  const { stuck } = walk({ lines, boxes, found: [] })
-  const steps = outermost(boxes)
-  const fouter = outermost(found)
+  const { boxes, found } = scanPlan(text)
   const modes: Modes = { do: 0, tell: 0, ask: 0, hold: 0 }
-  const held = (b: PlanBox, finding: boolean): HeldBox[] => {
-    if (!b.open) return []
-    const { hold, mode, bare } = stateOf(lines, b, stuck)
-    modes[mode === 'ask' ? 'ask' : hold !== null ? 'hold' : (mode ?? 'do')]++
-    if (hold === null) return []
-    return [{ text: cutWords(plain(withoutMode(bare)), MAX_STEP_CHARS), hold, ...(mode !== null ? { mode } : {}), ...(finding ? { finding: true as const } : {}) }]
+  const held: HeldBox[] = []
+  for (const { tile, key: _, hold, ...box } of openBoxes(text)) {
+    modes[tile]++
+    if (hold !== undefined) held.push({ ...box, hold })
   }
   const count = (bs: PlanBox[]): [number, number] => [bs.filter(b => b.open).length, bs.length]
-  return { steps: count(steps), findings: count(fouter), modes, held: [...steps.flatMap(b => held(b, false)), ...fouter.flatMap(b => held(b, true))] }
+  return { steps: count(outermost(boxes)), findings: count(outermost(found)), modes, held }
+}
+// each open outermost step, then finding, in file order. tile = the mode that counts it: ask when marked so, else hold when it waits, else
+// tell or do; no mark is do, as Auto sends it. key = the hash of its lines, by which its mark is set (withMode); none when the same lines
+// stand twice, or when an open sub-step has a mark of its own, which one set here would not change
+export type OpenBox = { text: string; tile: Mode | 'hold'; hold?: string; mode?: Mode; finding?: true; key?: number }
+export function openBoxes(text: string): OpenBox[] {
+  const scan = scanPlan(text)
+  const { lines, boxes, found } = scan
+  const { stuck } = walk({ lines, boxes, found: [] })
+  const list = openTop(scan)
+  const keys = list.map(({ b }) => sigOf(rawOf(lines, b).join('\n')))
+  const times = new Map<number, number>()
+  for (const k of keys) times.set(k, (times.get(k) ?? 0) + 1)
+  return list.map(({ b, all, i: at }, i) => {
+    const { hold, mode, bare } = stateOf(lines, b, stuck)
+    const key = keys[i] as number
+    return {
+      text: cutWords(plain(withoutMode(bare)), MAX_STEP_CHARS), tile: mode === 'ask' ? 'ask' : hold !== null ? 'hold' : (mode ?? 'do'),
+      ...(hold !== null ? { hold } : {}), ...(mode !== null ? { mode } : {}), ...(all === found ? { finding: true as const } : {}),
+      ...(times.get(key) === 1 && !markedInside(lines, all, at) ? { key } : {}),
+    }
+  })
+}
+// the open outermost boxes with their place i in the list they stand in
+const openTop = ({ boxes, found }: Pick<ReturnType<typeof scanPlan>, 'boxes' | 'found'>) => [boxes, found].flatMap(all => {
+  const top = outermost(all)[0]?.indent
+  return all.flatMap((b, i) => (b.open && b.indent === top ? [{ b, all, i }] : []))
+})
+const rawOf = (lines: string[], b: PlanBox) => lines.slice(b.at, b.at + partsOf(lines, b).length)
+function markedInside(lines: string[], all: PlanBox[], at: number): boolean {
+  const { indent } = all[at] as PlanBox
+  for (let i = at + 1; i < all.length && (all[i] as PlanBox).indent > indent; i++) {
+    const kid = all[i] as PlanBox
+    if (kid.open && modeOf(wholeOf(lines, kid)) !== null) return true
+  }
+  return false
+}
+// the plan with the mark of one open box set, before its hold or at its end, and the box's new key; do takes the mark out, as none is do.
+// null when no box has the key, or when the plan would not read the box as meant afterwards
+export function withMode(text: string, key: number, mode: Mode): { text: string; key: number } | null {
+  const before = openBoxes(text)
+  const n = before.findIndex(b => b.key === key)
+  if (n < 0) return null
+  const scan = scanPlan(text)
+  const box = openTop(scan)[n]?.b as PlanBox
+  const at = box.at
+  const own = rawOf(scan.lines, box)
+  const raw = text.split('\n')
+  const end = at + own.length
+  const eol = raw[at]?.endsWith('\r') ? '\r\n' : '\n'
+  const said = marked(own.join('\n'), mode).replaceAll('\n', eol) + (raw[end - 1]?.endsWith('\r') ? '\r' : '')
+  const out = [...raw.slice(0, at), said, ...raw.slice(end)].join('\n')
+  const after = openBoxes(out)
+  const [was, now] = [before[n], after[n]] as [OpenBox, OpenBox | undefined]
+  const waits = (b: OpenBox) => (b.hold === ASK_HOLD ? undefined : b.hold)
+  if (after.length !== before.length || now?.key === undefined || now.text !== was.text || (now.mode ?? 'do') !== mode || (waits(was) !== undefined && waits(now) !== waits(was))) return null
+  return { text: out, key: now.key }
+}
+function marked(box: string, mode: Mode): string {
+  const bare = withoutMode(box)
+  if (mode === 'do') return bare
+  const first = bare.split('\n', 1)[0] as string
+  const cut = holdOf(first) !== null ? holdAt(first)?.at : holdOf(bare) !== null ? holdAt(bare)?.at : undefined
+  const head = bare.slice(0, cut).trimEnd()
+  return `${head} [${mode}]${bare.slice(head.length)}`
 }
 export const heldCount = (text: string): number => openWork(text).held.length
 

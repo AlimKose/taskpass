@@ -18,6 +18,8 @@ export const PORT = 4747
 export const originAt = port => 'http://localhost:'+port
 const MAX = 16 * 1024 * 1024
 const BUILD_MS = 60_000
+const MODE_MS = 9000
+const MODES = ['do','tell','ask']
 // from the launcher to the browser it opens, which may have to start first
 const TICKET_MS = 120_000
 // what this process runs. The launcher replaces a helper that runs an older text of it
@@ -135,21 +137,23 @@ export async function runTool(action,dir,file) {
   return stdout.trim()
 }
 
-// One load of the page: a scan in a process of its own. The helper stays small and answers meanwhile
-export function buildPage(out,access,{file = new URL('./page.mjs',import.meta.url),limit = BUILD_MS} = {}) {
+// A piece of work in a process of its own: one message to it, one back. The helper stays small and answers meanwhile
+export function inChild(file,msg,limit,what) {
   return new Promise((ok,fail) => {
     const child = fork(file,[],{windowsHide:true,stdio:['ignore','ignore','pipe','ipc']})
     let said = ''
-    const timer = setTimeout(() => { fail(Error('The scan took longer than '+limit/1000+' seconds.')); child.kill() },limit)
+    const timer = setTimeout(() => { fail(Error(what+' took longer than '+limit/1000+' seconds.')); child.kill() },limit)
     child.stderr.on('data',d => { said = (said+d).slice(-4000) })
     child.once('error',e => { clearTimeout(timer); fail(e) })
-    child.once('close',code => { clearTimeout(timer); fail(Error(said.trim() || 'The scan stopped with code '+code+'.')) })
-    child.once('message',msg => { clearTimeout(timer); ok(msg) })
-    child.send({out,access},() => {}) // a child that is gone already is told by close
+    child.once('close',code => { clearTimeout(timer); fail(Error(said.trim() || what+' stopped with code '+code+'.')) })
+    child.once('message',answer => { clearTimeout(timer); ok(answer) })
+    child.send(msg,() => {}) // a child that is gone already is told by close
   })
 }
+export const buildPage = (out,access,{file = new URL('./page.mjs',import.meta.url),limit = BUILD_MS} = {}) => inChild(file,{out,access},limit,'The scan')
+const markStep = async (dir,file,step,mode) => (await inChild(new URL('./mode.mjs',import.meta.url),{dir,file,step,mode},MODE_MS,'The write')).done
 
-export async function companion(out,{key,port = PORT,invoke = runTool,build = access => buildPage(out,access)}) {
+export async function companion(out,{key,port = PORT,invoke = runTool,mark = markStep,build = access => buildPage(out,access)}) {
   const db = storage(out)
   const code = helperCode(), version = ownVersion()
   let access, dirs, building, ticket
@@ -207,15 +211,21 @@ export async function companion(out,{key,port = PORT,invoke = runTool,build = ac
         const result = db.write(msg.revision,msg.data)
         return reply(result.conflict ? 409 : 200,result)
       }
-      const onPlan = msg?.action === 'plan' || msg?.action === 'continue'
-      if (!exact(msg,onPlan ? 'action,file,project' : 'action,project') || !(onPlan || commands.has(msg.action) || msg.action === 'terminal')) return reply(400)
+      const marks = msg?.action === 'mode'
+      const onPlan = marks || msg?.action === 'plan' || msg?.action === 'continue'
+      if (marks && !(MODES.includes(msg.mode) && Number.isInteger(msg.step) && msg.step >= 0 && msg.step < 2**32)) return reply(400)
+      if (!exact(msg,marks ? 'action,file,mode,project,step' : onPlan ? 'action,file,project' : 'action,project') || !(onPlan || commands.has(msg.action) || msg.action === 'terminal')) return reply(400)
       // a page that was open before this helper started
       if (!dirs) { req.socket.setTimeout(BUILD_MS+5000); await load() }
       if (!dirs.has(msg.project)) return reply(400)
       const dir = dirs.get(msg.project)
       if (onPlan) try { planFile(dir,msg.file) } catch { return reply(400) }
-      if (running || Date.now()-lastTool < 1000) return reply(429)
+      if (running || (!marks && Date.now()-lastTool < 1000)) return reply(429)
       running = true
+      if (marks) {
+        try { const done = await mark(dir,msg.file,msg.step,msg.mode); return reply(done ? 200 : 409,done ?? {}) }
+        finally { running = false }
+      }
       lastTool = Date.now()
       try { return reply(200,{output:await invoke(msg.action,dir,...(onPlan ? [msg.file] : []))}) }
       finally { running = false }

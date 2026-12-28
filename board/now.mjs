@@ -1,7 +1,8 @@
 // The first page: what is due, what waits for a decision, what comes and which chats write now. It starts nothing by itself: its
-// buttons are the ones the board has for a plan. It is put into the page as text, so it uses nothing from outside its own body but
-// what it is given: pinned and away say what the person set for a row, acts(r) gives the buttons a row can have
-export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
+// buttons are the ones the board has for a plan, and the mode of a step. It is put into the page as text, so it uses nothing from outside its own body but
+// what it is given: pinned and away say what the person set for a row, acts(r) gives the buttons a row can have,
+// setMode(r,key,mode) writes a mark into the plan and gives the step's new key
+export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
   const DAY=86400000,SHOWN=200,TOP=3
   const PATHS={
     search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0ZM16 16l5 5',
@@ -20,10 +21,14 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
     arrow:'M4 12h16m-6-6 6 6-6 6',check:'m5 12 5 5 9-10',
     do:'M8 5v14l11-7Z',tell:'M6 17V11a6 6 0 1 1 12 0v6l2 1H4ZM10 21h4'
   }
-  const NAMES={focus:'Focus',all:'All steps',next:'Upcoming',hold:'On hold',due:'Due now',word:'Decisions',run:'Running'}
-  // the modes of a step, in the order of the count
-  const MODES={do:'Do',tell:'Tell',ask:'Ask'}
+  const NAMES={focus:'Focus',all:'All steps',next:'Upcoming',hold:'On hold',due:'Due now',word:'Decisions',run:'Running',free:'Ready'}
+  // the modes of a step, in the order of their buttons
+  const MODES={do:'Do',tell:'Tell',ask:'Ask'},TILES={...MODES,hold:'On hold'}
   const MEANS={do:'Do: Auto sends it in its turn.',tell:'Tell: Auto sends it in its turn, and Claude is to say what it did.',ask:'Ask: it waits until you say yes in a chat. Auto does not send it.'}
+  const NOTES={do:'These go on without you: where Auto is on, it sends each in its turn. A step with no mark is Do. The first step of each plan comes first.',
+    tell:'Auto sends these too, and Claude is to say in its answer what it did.',
+    ask:'Auto sends none of these. Say yes in a chat of the plan, or choose Do or Tell in the card.',
+    hold:'Each waits for what its card says. Some may still wait for a decision of yours.'}
   const calm=matchMedia('(prefers-reduced-motion: reduce)')
   function icon(name){
     const [s,p]=['svg','path'].map(tag=>document.createElementNS('http://www.w3.org/2000/svg',tag))
@@ -38,36 +43,46 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
   const local=new Date(now),today=[local.getFullYear(),local.getMonth()+1,local.getDate()].map(n=>String(n).padStart(2,'0')).join('-')
   const date=(at,zone)=>new Date(at).toLocaleDateString('en-GB',{...(zone?{timeZone:zone}:{}),day:'numeric',month:'short',...(Math.abs(at-now)>180*DAY?{year:'2-digit'}:{})})
   const dayName=day=>day===today?'Today':date(Date.parse(day),'UTC')
-  const steps=rows.flatMap(r=>[...(r.items??[]).map(i=>({...i,r})),...r.chats.filter(c=>c.busy).map(c=>({g:'run',title:c.name,chat:c,r}))])
-  for(const s of steps){
-    s.late=s.g==='due'&&s.day<today
-    s.search=[s.r.project,s.r.file,s.r.title,s.id,s.title,s.full,s.check,s.hold,...s.r.chats.map(c=>c.name)].join(' ').toLowerCase()
+  let steps
+  // a step whose mode was just set, with the lists it stood in: it stays there until the view changes, to be taken back
+  let kept=null
+  const at=s=>kept?.s===s?kept:s
+  function collect(set){
+    steps=rows.flatMap(r=>[...(r.items??[]).map(i=>({...i,r})),...r.chats.filter(c=>c.busy).map(c=>({g:'run',title:c.name,chat:c,r}))])
+    const s=set&&steps.find(x=>x.r===set.r&&x.key===set.key)
+    kept=s?{s,g:set.g,m:set.m}:null
+    const count=new Map()
+    for(const s of steps){
+      s.late=s.g==='due'&&s.day<today
+      s.search=[s.r.project,s.r.file,s.r.title,s.id,s.title,s.full,s.check,s.hold,...s.r.chats.map(c=>c.name)].join(' ').toLowerCase()
+      // its place among the steps of its plan with the same mode
+      if(s.m){const k=at(s).m+s.r.id;s.nth=count.get(k)??0;count.set(k,s.nth+1)}
+    }
   }
+  collect()
   const projects=[...new Set(steps.map(s=>s.r.project))].sort()
   const byDay=(a,b)=>a.day<b.day?-1:a.day>b.day?1:0,newest=(a,b)=>(b.r.at??0)-(a.r.at??0)
   // what came last is first: a day that passed long ago is more often one that nobody waits for
-  const ORDER={due:(a,b)=>byDay(b,a),next:byDay,run:newest,hold:newest,word:(a,b)=>Number(pinned(b.r))-Number(pinned(a.r))||Number(!!b.ask)-Number(!!a.ask)||newest(a,b)}
+  const ORDER={due:(a,b)=>byDay(b,a),next:byDay,run:newest,hold:newest,free:(a,b)=>a.nth-b.nth||newest(a,b),word:(a,b)=>Number(pinned(b.r))-Number(pinned(a.r))||Number(!!b.ask)-Number(!!a.ask)||newest(a,b)}
   const letters=p=>{const w=p.split(/[-_ .]+/).filter(Boolean);return (w.length>1?w[0][0]+w[1][0]:p.slice(0,2)).toUpperCase()}
   const tile=p=>span('tile hue'+projects.indexOf(p)%5,letters(p))
-  let view='focus',onlyDay=null,picked=null,list=[],turning=null
+  let view='focus',onlyDay=null,picked=null,list=[]
   const query=()=>$('nowFind').value.trim().toLowerCase()
-  const of=(some,g)=>some.filter(s=>s.g===g).sort(ORDER[g])
-  // A change of view fades. A key pressed meanwhile ends it, so it never costs time
-  function change(fn){
-    turning?.skipTransition()
-    if(!document.startViewTransition||calm.matches||document.hidden)return fn()
-    const t=turning=document.startViewTransition(fn)
-    t.ready.catch(()=>{});t.finished.finally(()=>{if(turning===t)turning=null})
-  }
+  const of=(some,g)=>some.filter(s=>at(s).g===g).sort(ORDER[g])
+  const ofMode=(some,m)=>some.filter(s=>at(s).m===m).sort(m==='do'||m==='tell'?ORDER.free:newest)
+  // A new view fades in. No view transition: while one runs, the page takes no press (seen in Chrome, 2026-12-29)
+  function fade(){if(!calm.matches)for(const id of ['groups','step'])$(id).animate([{opacity:0},{opacity:1}],160)}
   function go(to,{all=false,day=null,target=null}={}){
-    view=to;onlyDay=day;$('nowFind').value=''
+    view=to;onlyDay=day;kept=null;$('nowFind').value=''
     if(all)$('nowProject').value=''
-    change(()=>{draw(target);scrollTo(0,0);if(target)pick(target)})
+    draw(target);scrollTo(0,0);if(target)pick(target)
+    fade()
   }
   function mark(s){
     if(s.ask)return span('mode ask',icon('ask'),'Question')
     if(s.live){const m=span('mode ask',icon('lock'),'Prod');m.title='Waits for your yes to go to prod';return m}
-    return s.mode?span('mode '+s.mode,icon(s.mode),MODES[s.mode]):span('mode')
+    const m=s.mode??(s.m==='do'?'do':'')
+    return m?span('mode '+m,icon(m),MODES[m]):span('mode')
   }
   function when(s){
     if(s.g==='run')return span('when do','Writing')
@@ -87,18 +102,20 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
     if(tabs.size)$('stats').append(span('divider'))
     $('stats').append(b);tabs.set(g,b)
   }
-  for(const g of ['focus','all','next','hold']){const b=press('',()=>go(g),icon(g),NAMES[g]);$('views').append(b);tabs.set(g,b)}
+  for(const g of ['focus','all','next']){const b=press('',()=>go(g),icon(g),NAMES[g]);$('views').append(b);tabs.set(g,b)}
   $('views').append($('nowFilter'))
+  for(const m of Object.keys(TILES)){const b=press(m,()=>go(view===m&&!query()?'focus':m),icon(m),span('',TILES[m]),node('strong'));$('modes').append(b);tabs.set(m,b)}
   for(const p of projects)$('nowProject').add(new Option(p,p))
   for(const e of document.querySelectorAll('[data-icon]'))e.append(icon(e.dataset.icon))
   function draw(target=null){
     const open=steps.filter(s=>s.g==='run'||!away(s.r)),q=query(),p=$('nowProject').value
     const some=open.filter(s=>(!p||s.r.project===p)&&(q?s.search.includes(q):!onlyDay||s.day===onlyDay))
-    const groups=$('groups')
+    const groups=$('groups'),plans=rows.filter(r=>r.pending&&r.boxes?.modes&&!away(r)&&(!p||r.project===p))
     groups.replaceChildren();list=[]
     for(const [g,b] of tabs){
       b.setAttribute('aria-pressed',String(!q&&view===g))
-      if(b.className.startsWith('stat'))b.firstChild.textContent=String(of(open,g).length)
+      if(b.className.startsWith('stat'))b.firstChild.textContent=String(open.filter(s=>s.g===g).length)
+      if(TILES[g])b.querySelector('strong').textContent=String(plans.reduce((n,r)=>n+r.boxes.modes[g],0))
     }
     function section(items,title,symbol,{tone='',tail,note}={}){
       if(!items.length)return
@@ -109,30 +126,21 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
       const said=[note,items.length>SHOWN?'The first '+SHOWN+' of '+items.length+'. Search or choose a project to see the others.':''].filter(Boolean).join(' ')
       groups.append(el('section','',head,...(said?[node('p',said,'note')]:[]),box))
     }
-    // what goes on without the person and what does not, of every open step, also those that no list here has
-    function counts(){
-      const plans=rows.filter(r=>r.pending&&r.boxes?.modes&&!away(r)&&(!p||r.project===p))
-      if(!plans.length)return
-      const box=el('div','modes flex',...Object.entries({...MODES,hold:'On hold'}).map(([m,name])=>span('flex '+m,icon(m),plans.reduce((n,r)=>n+r.boxes.modes[m],0)+' '+name)))
-      box.title='All open steps and findings of these plans by their mode. One with no mark is Do.'
-      groups.append(box)
-    }
     const back=()=>press('link end',()=>go('focus'),'Back to Focus',icon('arrow'))
     const words='Read from the words of the plans: an open question, or a step that waits for a yes to prod. The newest plans first.'
-    const holds='These name no day and no yes to prod. Some may still wait for a decision of yours: read what each waits for.'
-    if(q)section(['due','word','run','next','hold'].flatMap(g=>of(some,g)),'Search results','search',{tail:press('link end',()=>go(view),'Clear',icon('close'))})
+    if(q)section(['due','word','run','next','hold','free'].flatMap(g=>of(some,g)),'Search results','search',{tail:press('link end',()=>go(view),'Clear',icon('close'))})
     else if(view==='focus'){
       const due=of(some,'due'),word=of(some,'word'),late=due.filter(s=>s.late),all=(g,n)=>press('link end',()=>go(g),'View all '+n,icon('arrow'))
       section(late.slice(0,TOP),'Needs attention','alert',{tone:'bad',tail:late.length>TOP?all('due',due.length):undefined})
       section(word.slice(0,TOP),'Top decisions','word',{tone:'violet',tail:all('word',word.length)})
       section(due.filter(s=>!s.late),late.length?'Also due today':'Due today','due')
       if(!list.length)section(of(some,'next').slice(0,TOP),'Up next','next')
-    }else if(view==='all')for(const g of ['due','word','run','next','hold'])section(of(some,g),NAMES[g],g)
+    }else if(view==='all')for(const g of ['due','word','run','next','hold','free'])section(of(some,g),NAMES[g],g==='free'?'do':g)
     else if(view==='next')for(const [day,items] of Object.entries(Object.groupBy(of(some,'next'),s=>s.day)))section(items,dayName(day),'next')
-    else section(of(some,view),NAMES[view],view,{tail:view==='hold'?undefined:back(),note:view==='word'?words:view==='hold'?holds:''})
+    else if(TILES[view])section(ofMode(some,view),TILES[view],view,{tone:view,tail:back(),note:NOTES[view]})
+    else section(of(some,view),NAMES[view],view,{tail:back(),note:view==='word'?words:''})
     if(!list.length)groups.append(el('div','blank',node('h2',q?'No matches':'Nothing here'),
-      q?'Try another word of the step, the project or the plan.':view==='focus'?'No step is due and no decision waits.':'Choose another view to see more steps.',...(view==='focus'&&!q&&!p?[]:[press('link',()=>go('focus',{all:true}),'Show Focus',icon('arrow'))])))
-    if(!q&&(view==='focus'||view==='all'))counts()
+      q?'Try another word of the step, the project or the plan.':view==='focus'?'No step is due and no decision waits.':view==='tell'||view==='ask'?'No step is marked '+MODES[view]+'. Choose a step and press '+MODES[view]+' in its card.':'Choose another view to see more steps.',...(view==='focus'&&!q&&!p?[]:[press('link',()=>go('focus',{all:true}),'Show Focus',icon('arrow'))])))
     picked=null
     pick(list.find(x=>x.s===target)?.s??list[0]?.s,false)
     running(of(open,'run'),q)
@@ -192,26 +200,46 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
     if(s.full)d.append(node('p',s.full,'reason'))
     const facts=el('div','facts'),fact=(symbol,title,text,tone='')=>{if(text)facts.append(el('div','fact',span('dot '+tone,icon(symbol)),node('strong',title),node('p',text)))}
     fact(s.live?'lock':'due','Waiting for',s.hold)
-    if(s.mode)fact(s.mode,'Mode',MEANS[s.mode])
+    const sets=s.key!==undefined&&!s.live
+    if(s.mode&&!sets)fact(s.mode,'Mode',MEANS[s.mode])
     fact('check','Done when',s.check,'do')
     if(s.ask||s.g==='run')fact('all','Where the plan stands',r.left)
     const next=r.next||r.step
     if(!s.step)fact('arrow','Next step of the plan',next,'violet')
     if(!next&&r.wait!==s.hold)fact('hold','The plan waits for',r.wait)
     if(facts.childElementCount)d.append(facts)
+    if(sets)d.append(modesOf(s))
     const chat=r.file&&r.chats.find(c=>c.open)
     if(chat)d.append(node('p','Open now in the chat '+chat.name+'.','open'))
     const buttons=acts(r)
     if(buttons.length)d.append(el('div','actions',...buttons))
   }
-  $('nowProject').onchange=()=>draw()
-  $('nowFind').oninput=()=>draw()
+  // Do, Tell and Ask of the step on the card. No key of the keyboard is one of them: Do on an [ask] step is a yes
+  function modesOf(s,on=s.mode??'do'){
+    const buttons=Object.keys(MODES).map(m=>{const b=press(m,()=>choose(s,m,buttons),icon(m),MODES[m]);b.setAttribute('aria-pressed',String(m===on));return b})
+    const group=el('div','flex',...buttons)
+    group.setAttribute('role','group');group.setAttribute('aria-label','Mode of this step')
+    return el('div','set',node('strong','Mode'),group,node('p',MEANS[on]+(s.hold&&on!=='ask'?' First its hold has to end.':'')))
+  }
+  async function choose(s,mode,buttons){
+    if(mode===(s.mode??'do'))return
+    const nth=Object.keys(MODES).indexOf(mode)
+    for(const b of buttons)b.disabled=true
+    const {g,m}=at(s),key=await setMode(s.r,s.key,mode)
+    for(const b of buttons)b.disabled=false
+    if(key===undefined){buttons[nth].focus();return}
+    const mine=picked===s
+    collect(mine?{r:s.r,key,g,m}:undefined)
+    const now=kept?.s
+    draw(mine?now:steps.find(x=>x.r===picked?.r&&x.title===picked?.title&&x.g===picked?.g))
+    if(now)$('step').querySelectorAll('.set button')[nth]?.focus()
+  }
+  $('nowProject').onchange=$('nowFind').oninput=()=>{kept=null;draw()}
   document.addEventListener('keydown',e=>{
     if(document.documentElement.dataset.page!=='now'||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||document.querySelector('dialog[open]'))return
     const k=e.key.toLowerCase(),find=$('nowFind')
-    turning?.skipTransition()
     if(e.target===find){
-      if(k==='escape'){e.preventDefault();find.value='';draw();find.blur()}
+      if(k==='escape'){e.preventDefault();find.value='';kept=null;draw();find.blur()}
       else if((k==='enter'||k==='arrowdown')&&picked){e.preventDefault();pick(picked)}
       return
     }
@@ -301,6 +329,12 @@ export const nowCss=sky=>`
   #nowFilter span{position:absolute;pointer-events:none;left:10px;display:flex}
   #nowFilter span:last-child{left:auto;right:8px}
   #nowFilter svg{width:15px}
+  #modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px var(--pad) 4px}
+  #modes button{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 14px;border:1px solid var(--line);border-radius:12px;font-size:14px;font-weight:600;color:var(--c-n-ink);background:var(--thin);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--c-n-star) 12%,transparent)}
+  #modes strong{margin-left:auto;font-size:17px;font-weight:600}
+  #modes .ask svg{color:var(--c-n-accent)}#modes .do svg{color:var(--c-n-green)}#modes .tell svg{color:var(--c-n-blue)}#modes .hold svg{color:var(--c-n-dim)}
+  #modes button:hover{background:color-mix(in srgb,var(--c-n-edge) 14%,transparent)}
+  #modes [aria-pressed=true]{background:color-mix(in srgb,var(--c-n-edge) 24%,transparent);border-color:var(--c-n-edge)}
   #groups{padding:0 10px 12px}
   .head{min-height:52px;gap:9px;padding:8px calc(var(--pad) - 10px) 5px}
   section+section{border-top:1px solid var(--line);margin-top:8px}
@@ -323,8 +357,16 @@ export const nowCss=sky=>`
   .mode svg{width:15px;height:15px}
   .when{text-align:right;color:var(--c-n-dim);font-size:13px;font-weight:550;white-space:nowrap}
   :is(.ask,.violet){color:var(--c-n-accent)}.do{color:var(--c-n-green)}.tell{color:var(--c-n-blue)}
-  .modes{gap:6px 20px;flex-wrap:wrap;margin-top:8px;padding:13px calc(var(--pad) - 10px) 4px;border-top:1px solid var(--line);font-size:13px;font-weight:550}
-  .modes span{gap:6px}.modes svg{width:15px;height:15px}.modes .hold{color:var(--c-n-dim)}.bad{color:var(--c-n-bad)}
+  .bad{color:var(--c-n-bad)}
+  .set{margin-top:20px}
+  .set strong{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
+  .set .flex{gap:4px;padding:4px;border:1px solid var(--line);border-radius:12px;background:var(--thin)}
+  .set button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 10px;border-radius:8px;font-size:14px;font-weight:600;color:var(--c-n-ink);background:none}
+  .set button:hover{background:color-mix(in srgb,var(--c-n-edge) 12%,transparent)}
+  .set [aria-pressed=true]{background:color-mix(in srgb,var(--c-n-edge) 26%,transparent);box-shadow:inset 0 0 0 1px var(--c-n-edge)}
+  .set .do svg{color:var(--c-n-green)}.set .tell svg{color:var(--c-n-blue)}.set .ask svg{color:var(--c-n-accent)}
+  .set svg{width:16px;height:16px}
+  .set p{margin-top:8px;font-size:13px;line-height:1.48;color:var(--c-n-dim)}
   .blank{padding:42px var(--pad);text-align:center;color:var(--c-n-dim)}
   .blank h2{color:var(--c-n-ink);margin-bottom:8px}
   .blank .link{margin:14px auto 0}
@@ -358,7 +400,8 @@ export const nowCss=sky=>`
   .hints{display:flex;flex-wrap:wrap;justify-content:center;gap:6px 18px;margin:18px 0 4px;font-size:13px;color:var(--c-n-dim)}
   .hints span{display:flex;gap:5px}
   @container (width<730px){.step{grid-template-columns:34px minmax(0,1fr) 82px 62px;gap:10px}}
-  @container (width<650px){#views>button svg{display:none}}
+  @container (width<650px){#views>button svg{display:none}#modes{gap:8px}#modes button{padding:0 10px;gap:7px}}
+  @container (width<520px){#modes{grid-template-columns:1fr 1fr}}
 }
 kbd{font-family:inherit;font-size:12px;line-height:18px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);padding:0 5px;min-width:20px;text-align:center;border-radius:5px}
 @media(max-width:1040px){
@@ -380,8 +423,6 @@ kbd{font-family:inherit;font-size:12px;line-height:18px;border:1px solid color-m
     .facts{gap:12px;margin-top:16px}
   }
 }
-::view-transition-group(*){animation-duration:.2s}
-::view-transition-old(root),::view-transition-new(root){animation-duration:.16s}
 :root[data-turn]::view-transition-old(root){animation:none}
 :root[data-turn]::view-transition-new(root){animation:turn .42s cubic-bezier(.3,.7,.2,1)}
 @keyframes turn{from{clip-path:circle(0 at var(--tx) var(--ty))}to{clip-path:circle(150vmax at var(--tx) var(--ty))}}

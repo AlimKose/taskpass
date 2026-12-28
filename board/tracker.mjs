@@ -37,10 +37,17 @@ function heldBy(info, trees) {
   if (why === null) return info
   const { do: free, tell, ask, hold } = plan.boxes.modes
   return { ...info, handoff: { ...handoff, next: undefined }, plan: { ...plan, next: undefined, wait: why, waits: plan.waits.filter(w => w.from !== 'the next step'),
+    list: plan.list.map(b => (b.tile === 'do' || b.tile === 'tell' ? { ...b, tile: 'hold', hold: why } : b)),
     boxes: { ...plan.boxes, modes: { do: 0, tell: 0, ask, hold: hold + free + tell } } } }
 }
+// what the row of a plan says of its text, the same for the page and after a change of a mark. trees = as heldBy has it
+export function saidBy(read, trees, now) {
+  const info = heldBy(read, trees), { plan, handoff } = info, day = today(now), items = itemsOf(info, day)
+  return { left: handoff?.left, next: handoff?.next, question: handoff?.question,
+    // wait = why no step is free, the reason of the first one on hold
+    step: plan?.next, ...(plan?.wait ? { wait: plan.wait } : {}), ...(plan?.boxes ? { boxes: plan.boxes } : {}), ...waitsFor(plan, day), ...(items.length > 0 ? { items } : {}) }
+}
 export function tracker(all, previous = {}, now = Date.now()) {
-  const day = today(now)
   const { found, windows, bonds, cache, chats, stats } = all
   const dirs = new Map(found.map(p => [keyOf(p.dir), p]))
   const folders = new Map(found.map(p => [folderOf(p.dir), p]))
@@ -82,16 +89,12 @@ export function tracker(all, previous = {}, now = Date.now()) {
   function planRow({ p, home, info: read }) {
     const id = 'plan:' + keyOf(p)
     if (!rows.has(id)) {
-      const info = heldBy(read, treesOf(home))
-      const plan = info.plan
+      const plan = read.plan
       const file = path.basename(p)
-      const items = itemsOf(info, day)
       rows.set(id, {
         id, project: home.name, dir: home.dir, editor:folderUrl(home.dir), file, url: pathToFileURL(p).href, code: fileUrl(p),
-        title: plan?.title ?? file.slice(0,-3), at: info.m, chats: [],
-        left: info.handoff?.left, next: info.handoff?.next, question: info.handoff?.question,
-        // wait = why no step is free, the reason of the first one on hold
-        step: plan?.next, ...(plan?.wait ? { wait: plan.wait } : {}), pending: !!plan, ...(plan?.boxes ? { boxes: plan.boxes } : {}), ...waitsFor(plan, day), ...(items.length > 0 ? { items } : {}), note: [plan?.due,plan?.note].filter(Boolean).join(' · '),
+        title: plan?.title ?? file.slice(0,-3), at: read.m, chats: [],
+        ...saidBy(read, treesOf(home), now), pending: !!plan, note: [plan?.due,plan?.note].filter(Boolean).join(' · '),
         prompt: 'Continue from .task/' + file + ' in ' + home.dir + '. First verify the project folder and read the latest handoff block in this file. Check the current files and open steps. Summarize where we left off and continue with the next unblocked step. Respect holds and ask before any action requiring approval. If the plan is complete, stop.'
       })
     }

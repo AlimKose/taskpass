@@ -259,6 +259,7 @@ with `board/board.cmd` in the plugin's folder, `~/.claude/plugins/marketplaces/t
 </picture>
 
 - **Now**, the first page: the steps whose day has come, the decisions that wait for you, what comes next and the chats that write now.
+  Four buttons list all open steps by their mode, and in the card of a step you set it: **Do**, **Tell** or **Ask**.
 - **Hours**: the hours you and Claude spent on each project, counted from the time stamps of Claude Code's transcripts.
 - **Work**: every open plan with its next step, and under **Needs me** the ones that wait for your answer. Pins, statuses and private notes
   stay on your disk.

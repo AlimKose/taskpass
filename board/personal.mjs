@@ -289,6 +289,18 @@ export async function start(){
       else toast(e.message==='503'?'It could not be opened.':'Not connected. Run board.cmd again.')
     }
   }
+  // the mode of a step, written into its plan by the helper. Gives the step's new key, or nothing when it was not written
+  async function setMode(r,step,mode){
+    try{
+      const {key,row}=await db.call({action:'mode',project:r.project,file:r.file,step,mode})
+      for(const k of ['left','next','question','step','wait','boxes','prod','day','from','items'])delete r[k]
+      Object.assign(r,row);draw()
+      toast('Saved in the plan')
+      return key
+    }catch(e){
+      toast({400:'This plan or project is gone. Reload the page.',409:'The step changed meanwhile, nothing was written. Reload the page.',429:'Wait a moment and try again.',503:'It could not be saved. Reload the page to see what the plan says.'}[e.message]??'Not connected. Run board.cmd again.')
+    }
+  }
   function openPlan(r,label,cls){
     const a=link(label,r.code,cls)
     a.title='Open .task/'+r.file+' in VS Code'
@@ -479,7 +491,7 @@ export async function start(){
     $('radar').append(dot)
   })
   draw()
-  const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away:r=>putAway(status(r)),acts(r){
+  const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away:r=>putAway(status(r)),setMode,acts(r){
     if(!r.file)return []
     const chat=r.chats.some(c=>c.open),keyed=(b,key)=>{b.dataset.key=key;return b}
     return [...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),
