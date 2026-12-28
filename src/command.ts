@@ -4,9 +4,10 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { Above, BandSettings, Check } from '../types'
+import { setLimit } from './auto.ts'
 import { boundFile } from './place.ts'
 import { loadPlans } from './plans-pane.tsx'
-import { boundAuto, setAuto, setSettings } from './settings.ts'
+import { boundAuto, setSettings } from './settings.ts'
 import { DEFAULTS, MAX_PICKS, STEPS } from './store.ts'
 import { ABOVE_TITLE, flipAccept, flipMode, pressAuto, USAGE } from './ui.tsx'
 
@@ -53,10 +54,11 @@ async function wantAuto($: any, on: boolean): Promise<void> {
   else if (!pressed) $.ui.toast('taskpass: Auto starts once the plan is ready')
 }
 
-async function setPlan($: any, fn: Parameters<typeof setAuto>[1], said: (file: string) => string): Promise<void> {
+async function setPlan($: any, fn: Parameters<typeof setLimit>[1], said: (file: string) => string): Promise<void> {
   const file = await boundFile($)
   if (file === null) return void $.ui.toast(NO_PLAN)
-  await setAuto($, fn)
+  // Accept comes through here too: the look it brings finds the number as it was and waits on
+  await setLimit($, fn)
   $.ui.toast(`taskpass: ${said(file)}`)
 }
 

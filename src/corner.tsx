@@ -6,9 +6,10 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { Above, AutoChat, BandSettings, Check, Hold, Reading, Running } from '../types'
+import { setLimit } from './auto.ts'
 import { checkWait, planFault, planReady } from './check.ts'
 import { loadPlans } from './plans-pane.tsx'
-import { setAuto, setSettings } from './settings.ts'
+import { setSettings } from './settings.ts'
 import { AUTO_DEFAULTS, autoCount, DEFAULTS } from './store.ts'
 import { cellsOf, cutCells, k } from './text.ts'
 import { ABOVE_TITLE, flipMode, nextMax, nextStep, pressAuto, stepCount } from './ui.tsx'
@@ -192,7 +193,7 @@ export async function pressCorner($: any, data: unknown): Promise<void> {
   const press = PRESSES.find(p => p === id)
   if (press === 'plans') return void (await Promise.all([openAbove($, 'plans'), loadPlans($)]))
   if (press === 'auto') return pressAuto($, !working)
-  if (press === 'max') return setAuto($, nextMax)
+  if (press === 'max') return setLimit($, nextMax)
   if (press === 'step') return setSettings($, nextStep)
   if (press === 'mode') return setSettings($, flipMode)
 }

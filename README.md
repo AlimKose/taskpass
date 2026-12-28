@@ -320,8 +320,9 @@ It **waits** and says why on the row when:
 - every open step and finding ends in `(on hold: <reason>)`,
 - the plan file lists its work with no `- [ ]` box; Claude is told the form once, right after it writes such a file,
 - the last fresh chat started less than 10 minutes ago,
-- the plan opened as many new chats today as the limit you picked with **+**. It goes on by itself when the UTC day changes, as long
-  as VS Code or the terminal stays open and you send nothing in that chat meanwhile. Each plan has its own limit; there is none over
+- the plan opened as many new chats today as the limit you picked with **+**. Raise the number and the chat goes on a few
+  seconds later. Else it goes on by itself when the UTC day changes, as long as VS Code or the terminal stays open and you send nothing
+  in that chat meanwhile. Each plan has its own limit; there is none over
   all projects.
 
 When the handoff lists pending decisions by step ID, renewal can continue with the first runnable box if

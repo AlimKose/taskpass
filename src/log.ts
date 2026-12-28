@@ -36,7 +36,7 @@ const HOLD: Record<Hold, string> = {
   noplan: 'held: the plan file has no `- [ ]` step; ask Claude to write its steps as boxes',
   window: "held: VS Code could open the new tab in another window whose number starts with this one's; close and reopen this window",
   driver: 'held: another chat drives this plan; this chat sends nothing and saves no block',
-  daylimit: 'held: this plan opened as many new chats today as the number on its Auto button; it goes on by itself when the UTC day changes',
+  daylimit: 'held: this plan opened as many new chats today as the number on its Auto button. Raise that number to go on now; it goes on by itself when the UTC day changes',
 }
 // the hold line with what the plan says: an all-held plan names its first reason
 const findingsHeld = (s: Steps | null): string | null =>

@@ -103,7 +103,7 @@ export async function focusNote($: any, prompt: string): Promise<string | null> 
 // a chat past the threshold inside the cooldown is tried once more when the cooldown ends, not left to stop. One retry per turn
 // end, never from a retry; the person's prompt or the next turn end cancels it. Module memory: a reload or an engine restart
 // drops it and the next turn end decides as before. Bounds {1 s..OTO_COOLDOWN_MS} + 1 s slack
-let retry: { cancel: () => void } | null = null
+let retry: { cancel: () => void; raised?: () => void } | null = null
 export function cancelRetry(): void {
   const r = retry
   retry = null
@@ -131,29 +131,46 @@ function armRetry($: any, owner: string, since: number, waitMs: number, lines: s
 
 // a chat whose plan reached its own limit waits for the new UTC day in place of a retry: it looks at the clock {1 s..30 min}
 // apart, 48 looks a day at most, since one long timer would be off after a sleep of the machine. Cancelled and lost as a retry
-// is. headAt = the last commit as the hold saw it: one that another chat makes meanwhile does not make this chat's block old
+// is. headAt = the last commit as the hold saw it: one that another chat makes meanwhile does not make this chat's block old.
+// Each look reads the plan's number too, so one raised in another window ends the wait. A press in this chat looks RAISED_MS after
+// the last one: a click takes the next number only, and the first of several must not clear the chat under the person's hand
 const DAY_LOOK_MS = 30 * 60_000
+const RAISED_MS = 3_000
 const DAY_MS = 24 * 60 * 60_000
 function waitNewDay($: any, owner: string, since: number, r: Reading, lines: string[], seen: Seen | null): void {
   if (since !== sendCount()) return
   cancelRetry()
-  const mine = { cancel: () => {} }
+  const mine: NonNullable<typeof retry> = { cancel: () => {} }
   retry = mine
   const day = utcDay(r.at)
-  const look = (now: number) => {
-    const timer = $.clock.after(Math.min(DAY_MS - (now % DAY_MS), DAY_LOOK_MS) + 1_000, () => {
+  let last: unknown = null
+  const look = (ms: number) => {
+    mine.cancel()
+    const timer = $.clock.after(ms, () => {
       void (async () => {
         const at: number = await $.clock.now()
-        if (await $.session.id() !== owner || retry !== mine) return
-        if (utcDay(at) === day) return look(at)
+        const a = await boundAuto($)
+        if (await $.session.id() !== owner || retry !== mine || timer !== last) return
+        const sameDay = utcDay(at) === day
+        if (sameDay && (a === null || (a.day === day ? a.used : 0) >= a.max)) return look(untilLook(at))
         retry = null
         const next = { ...(await measure($)), headAt: r.headAt }
-        await actAuto($, owner, next, await read($, settings), lines, since, seen, true)
+        // a raised number is a new decision, so what holds it now (work that runs, a cooldown) gets its own wait
+        await actAuto($, owner, next, await read($, settings), lines, since, seen, !sameDay)
       })().catch(() => {})
     })
+    last = timer
     mine.cancel = () => timer?.cancel?.()
   }
-  look(r.at)
+  mine.raised = () => look(RAISED_MS)
+  look(untilLook(r.at))
+}
+const untilLook = (now: number) => Math.min(DAY_MS - (now % DAY_MS), DAY_LOOK_MS) + 1_000
+
+// the person picks the plan's number: a chat that waits at the old one looks again
+export async function setLimit($: any, fn: Parameters<typeof setAuto>[1]): Promise<void> {
+  await setAuto($, fn)
+  retry?.raised?.()
 }
 
 // A terminal has no tab to turn to, so there a detached mark ends by age: a process a command left behind this long ago is named
