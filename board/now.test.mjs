@@ -1,0 +1,128 @@
+// The first page: what is due, what waits for the person, what comes, and what runs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { scan } from './scan.mjs'
+import { tracker } from './tracker.mjs'
+import { page } from './testpage.mjs'
+import { wordsOf } from './steps.mjs'
+
+const NOON=Date.parse('2026-12-28T12:00:00')
+const block=(next,question='-')=>'\n## HANDOFF 2026-12-27T10:00Z · abc\nWhere: here\nNext: '+next+'\nPitfall: -\nOpen question: '+question+'\n'
+function items(t,text){
+  const base=fs.mkdtempSync(path.join(os.tmpdir(),'board-now-'))
+  t.after(()=>fs.rmSync(base,{recursive:true,force:true}))
+  const task=path.join(base,'root','shop','.task')
+  fs.mkdirSync(task,{recursive:true})
+  fs.writeFileSync(path.join(task,'a.md'),text)
+  return tracker(scan(path.join(base,'config'),path.join(base,'root')),{},NOON).rows.find(r=>r.file==='a.md').items??[]
+}
+const brief=list=>list.map(i=>[i.g,i.id,i.day])
+
+test('a held step is due when its day came, coming when it did not, a decision when it waits for a yes, else on hold',t=>{
+  assert.deepEqual(brief(items(t,'# a\n- [ ] 1. a\n- [ ] 2. b (on hold: from 2026-12-26)\n- [ ] 3. c (on hold: from 2026-12-28)\n- [ ] 4. d (on hold: from 2027-01-05)\n- [ ] 5. e (on hold: a yes to prod)\n- [ ] 6. f (on hold: after s4 F-1)\n\n## Findings\n- [ ] F1. g (on hold: a key)\n')),
+    [['due','2','2026-12-26'],['due','3','2026-12-28'],['next','4','2027-01-05'],['word','5',undefined],['hold','6',undefined],['hold','F1',undefined]])
+})
+test('a day of today that is only named makes nothing due',t=>{
+  assert.deepEqual(brief(items(t,'# a\n- [ ] 1. a (on hold: until a seller is live, 0 on 2026-12-28)\n')),[['hold','1',undefined]])
+})
+test('an open question is a decision, and a next step with a day is due or coming',t=>{
+  const of=(next,question,more='')=>brief(items(t,'# a\n- [ ] 1. a\n'+more+block(next,question)))
+  assert.deepEqual(of('go','which colour?'),[['word',undefined,undefined]])
+  assert.deepEqual(of('after 2026-12-26 measure'),[['due',undefined,'2026-12-26']])
+  assert.deepEqual(of('after 2027-01-03 measure','which colour?'),[['word',undefined,undefined],['next',undefined,'2027-01-03']])
+  assert.deepEqual(of('deploy it'),[['word',undefined,undefined]])
+  assert.deepEqual(of('go on'),[])
+})
+test('what the next step and a held step both say stands once',t=>{
+  const of=(next,hold)=>brief(items(t,'# a\n- [ ] 1. a\n- [ ] 2. b (on hold: '+hold+')\n'+block(next)))
+  assert.deepEqual(of('from 2027-01-05 measure','from 2027-01-05'),[['next','2','2027-01-05']])
+  assert.deepEqual(of('deploy it','a yes to prod'),[['word','2',undefined]])
+})
+test('a closed plan lists nothing',t=>assert.deepEqual(items(t,'# a\n- [x] 1. a\n'+block('go','which colour?')),[]))
+test('a step is said by its first sentence, without its number and marks; its check stands apart',()=>{
+  assert.deepEqual(wordsOf('16b. **Read** the `log` of the run. It ran at noon. Check: each item has its result.'),
+    {id:'16b',title:'Read the log of the run.',full:'It ran at noon.',check:'each item has its result.'})
+  assert.deepEqual(wordsOf('F-30 (step 27 review). reported-stock.ts drops rows'),{id:'F-30',title:'reported-stock.ts drops rows',full:'(step 27 review)'})
+  assert.deepEqual(wordsOf('Ship it?'),{title:'Ship it?'})
+  for(const text of ['767 the fee','2026-12-26 08:00 measure','PROD is measured'])assert.equal(wordsOf(text).title,text)
+  const long=wordsOf('word '.repeat(80))
+  assert.ok(long.title.length<=100&&long.title.endsWith('…'))
+  assert.equal(long.full,'word '.repeat(80).trim())
+})
+
+const plan=(name,more={})=>({id:'plan:'+name,project:'shop',dir:'C:/shop',file:name+'.md',title:name,at:1,chats:[],pending:true,prompt:'x',code:'vscode://file/x',...more})
+const item=(g,title,more={})=>({g,title,...more})
+const some=()=>[
+  plan('late',{items:[item('due','the late one',{day:'2026-12-26',hold:'from 2026-12-26'})]}),
+  plan('today',{items:[item('due','the one of today',{day:'2026-12-28',hold:'from 2026-12-28'})]}),
+  plan('ask',{at:5,question:'q',items:[item('word','which colour?',{ask:true})]}),
+  plan('prod',{project:'other',at:9,items:[item('word','ship it',{live:true,hold:'a yes to prod'}),item('next','count it',{day:'2027-01-05',hold:'from 2027-01-05'}),item('hold','wait',{hold:'a key'})]}),
+  plan('runs',{open:true,chats:[{id:'c1',name:'runs-1',at:2,open:true,busy:true}]}),
+  {id:'chat:c2',title:'free chat',project:'other',dir:'C:/other',at:2,chats:[{id:'c2',name:'free chat',at:2,open:true,busy:true}]}
+]
+const open=(rows=some())=>page(rows,{now:NOON,hash:''})
+const heads=p=>p.$('groups').querySelectorAll('h2').map(h=>h.textContent)
+const names=p=>p.$('groups').querySelectorAll('.name').map(h=>h.textContent)
+const press=(p,id,text)=>p.$(id).querySelectorAll('button').find(b=>b.textContent.includes(text)).onclick()
+const buttons=p=>p.$('step').querySelectorAll('.actions')[0]?.kids.map(b=>b.textContent)??[]
+
+test('the first page is Now, the hours are a page of their own',async()=>{
+  for(const [hash,want,tab] of [['','now','toNow'],['#hours','hours','toHours'],['#work','work','toWork'],['#map=shop','work','toWork']]){
+    const p=await page(some(),{now:NOON,hash})
+    assert.equal(p.root.dataset.page,want,hash)
+    assert.deepEqual(['toNow','toHours','toWork'].filter(id=>p.$(id).getAttribute('aria-current')),[tab])
+  }
+})
+test('Focus has the late ones first, then the decisions, a question before a yes, then those of today',async()=>{
+  const p=await open()
+  assert.deepEqual(heads(p),['Needs attention','Top decisions','Also due today'])
+  assert.deepEqual(names(p),['the late one','which colour?','ship it','the one of today'])
+  assert.deepEqual(p.$('stats').querySelectorAll('strong').map(s=>s.textContent),['2','2','2'])
+  assert.equal(p.$('groups').querySelectorAll('.bad .when').length+p.$('groups').querySelectorAll('.when.bad').length,1)
+})
+test('a view shows its own steps, All every one, and a day of the line only its own',async()=>{
+  const p=await open()
+  press(p,'views','Upcoming');assert.deepEqual(names(p),['count it'])
+  press(p,'views','On hold');assert.deepEqual(names(p),['wait'])
+  press(p,'views','All steps');assert.equal(names(p).length,8)
+  press(p,'stats','Running');assert.deepEqual(names(p),['runs-1','free chat'])
+  press(p,'days','26 Dec');assert.deepEqual(names(p),['the late one'])
+  press(p,'days','5 Jan');assert.deepEqual(names(p),['count it'])
+})
+test('a search goes over all views, and a project filter stays',async()=>{
+  const p=await open()
+  p.type('nowFind','COUNT');assert.deepEqual(names(p),['count it'])
+  p.type('nowFind','nowhere');assert.match(p.$('groups').textContent,/No matches/)
+  p.type('nowFind','')
+  p.type('nowProject','other','onchange');assert.deepEqual(names(p),['ship it'])
+})
+test('there is no button without an act: a plan opens, goes on in a terminal when no chat has it, and gives its line',async()=>{
+  const p=await open()
+  assert.deepEqual(buttons(p),['Continue in terminal','Open plan','Copy line'])
+  assert.doesNotMatch(p.$('now').textContent,/Approve|Start now|Later|Agent mode|Mark as read/)
+  press(p,'stats','Running');assert.deepEqual(buttons(p),['Open plan','Copy line'])
+  p.$('groups').querySelectorAll('.step')[1].onclick();assert.deepEqual(buttons(p),[])
+})
+test('a plan the person put away asks nothing on the first page either',async()=>{
+  const p=await open()
+  p.location.hash='#work';p.turn()
+  p.tab('All').onclick()
+  const state=p.rows().find(r=>r.textContent.includes('.task/ask.md')).querySelectorAll('select')[0]
+  state.value='Snoozed';state.onchange()
+  p.location.hash='';p.turn()
+  assert.ok(!names(p).includes('which colour?'))
+})
+test('with nothing to show the page says so',async()=>{
+  const p=await open([])
+  assert.match(p.$('groups').textContent,/Nothing/)
+  assert.equal(p.$('days').querySelectorAll('button').length,1)
+})
+test('a list is cut at 200 steps and says so',async()=>{
+  const p=await open([plan('big',{items:Array.from({length:230},(_,i)=>item('hold','step '+i,{hold:'a key'}))})])
+  press(p,'views','On hold')
+  assert.equal(names(p).length,200)
+  assert.match(p.$('groups').textContent,/200 of 230/)
+})
