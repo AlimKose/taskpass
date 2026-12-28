@@ -53,7 +53,8 @@ export function openOf(r){
   const b=r.boxes
   if(!b||!b.total)return {text:'–',title:''}
   const part=([open,total],one)=>total?open+' of '+total+' '+one+(total===1?'':'s'):''
-  return {text:b.open+'/'+b.total,title:'Open: '+[part(b.steps,'step'),part(b.findings,'finding')].filter(Boolean).join(', ')}
+  const m=b.modes
+  return {text:b.open+'/'+b.total,title:'Open: '+[part(b.steps,'step'),part(b.findings,'finding')].filter(Boolean).join(', ')+(m?'. Do '+m.do+', tell '+m.tell+', ask '+m.ask+', on hold '+m.hold:'')}
 }
 
 // which page an address names. The map lies over the Work page

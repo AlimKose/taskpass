@@ -5,6 +5,12 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- A mark in a plan's box says how you want that step done. `[ask]`: Auto never sends it and goes on with the next free step. `[tell]`: Auto sends it
+  and Claude is told to say what it did. `[do]`, or no mark, is as before. The board's first page shows the mode of a step and how many open steps
+  have each, and lists the `[ask]` steps under Decisions.
+
 ### Fixed
 
 - A step stays on hold also when its reason breaks the form: over 80 characters, with brackets in it, or empty. Until now such a marker was read

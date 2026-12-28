@@ -275,6 +275,16 @@ Auto works through the `- [ ]` steps of the bound plan, in the order of the file
 **Auto ready** (`auto ready` in a terminal) says that the last answer changed the plan, asked nothing and left a plan taskpass can
 read: a click sends the next step at once. Your next prompt takes the word away until the plan follows it.
 
+A mark in a box says how you want that step done:
+
+- `[do]`, or no mark: Auto sends it in its turn.
+- `[tell]`: the same, and Claude is told to say in its answer what it did. No code checks that it does.
+- `[ask]`: Auto never sends it and goes on with the next free step. Say yes in a chat of the plan to have it done. On a step with
+  sub-steps it counts for all of them.
+
+A mark decides what taskpass sends, not what a tool may do: that is up to your permission settings. Claude is told that only you
+loosen a mark, but it can write the plan file, so no code stops it.
+
 When you turn Auto on without that word in a chat that has already answered, Claude first compares the plan file with what you agreed in the
 chat; a message says so as the check goes out. It also checks the plan itself: whether each open step still fits the code, stands in the right order and has a check that
 can fail, and whether a step that needs you is on hold. It corrects the file and tells you what it changed and what the steps on
@@ -318,7 +328,7 @@ It **waits** and says why on the row when:
 - the handoff block is old, or another chat drives the same plan,
 - an `Order:` line in the plan disagrees with the order of its boxes,
 - there are uncommitted files it cannot tell apart from another chat's,
-- every open step and finding ends in `(on hold: <reason>)`,
+- every open step and finding ends in `(on hold: <reason>)` or is marked `[ask]`,
 - the plan file lists its work with no `- [ ]` box; Claude is told the form once, right after it writes such a file,
 - the last fresh chat started less than 10 minutes ago,
 - the plan opened as many new chats today as the limit you picked with **+**. Raise the number and the chat goes on a few

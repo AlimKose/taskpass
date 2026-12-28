@@ -5,7 +5,7 @@ import type { Atom } from 'claude-code'
 import type { AutoChat, Bond, Home, Reading, Run, Steps } from '../types'
 import { boxRenewal, handoffNext, newestBlock, nextDone, saidOf, withItems } from './block.ts'
 import type { Block } from './block.ts'
-import { aheadOf, readSteps, sigOf } from './plan.ts'
+import { aheadOf, modeOf, readSteps, sigOf } from './plan.ts'
 import { rootOf } from './text.ts'
 import { AUTO_DEFAULTS, autoKey, bondKey, runKey, saneAuto, saneBond, saneRun, touchedKey } from './store.ts'
 
@@ -141,9 +141,10 @@ export async function boundBlock($: any, dir: string, file: string): Promise<(Bl
 }
 
 // what goes out as the next step: the answer's own Next (said), which may be work left before the plan's next step (step); never a
-// jump past it, so a Next that starts with a later or held step gives the plan's own. One read of the plan, only when both are there
+// jump past it, so a Next that starts with a later or held step, or is marked [ask] itself, gives the plan's own. One read of the plan, only when both are there
 export async function inOrder($: any, file: string | null, said: string | null, step: string | null): Promise<string | null> {
   if (said === null || step === null || file === null) return said ?? step
+  if (modeOf(said) === 'ask') return step
   try {
     const dir = await findTaskDir($)
     return dir !== null && aheadOf(await $.fs.read(`${dir}/${file}`), said) !== null ? step : said

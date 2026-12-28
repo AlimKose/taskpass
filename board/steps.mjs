@@ -23,16 +23,17 @@ export function wordsOf(text) {
 }
 // the day a text waits for. One of today that is only named is what was counted or said today, no day to act on
 const waitDay = (days,today) => dayOf((days ?? []).filter(d => d.sure || d.day > today),today)
+// A step marked [ask] is a decision, but not yet while it waits for another step.
 // g = due, word (a decision of the person), next (a day to come) or hold
 export function itemsOf(info,today) {
   const {plan,handoff} = info
   if (!plan) return []
   const out = []
-  const place = (day,live) => day ? (day <= today ? 'due' : 'next') : live ? 'word' : 'hold'
+  const place = (day,word) => day ? (day <= today ? 'due' : 'next') : word ? 'word' : 'hold'
   if (handoff?.question) out.push({g:'word',...wordsOf(handoff.question),ask:true})
   for (const h of plan.held ?? []) {
     const day = waitDay(h.days,today)
-    out.push({g:place(day,h.live),...wordsOf(h.text),hold:h.hold,...(day ? {day} : {}),...(h.live ? {live:true} : {}),...(h.finding ? {finding:true} : {})})
+    out.push({g:place(day,h.live || (h.mode === 'ask' && !/^after /i.test(h.hold))),...wordsOf(h.text),hold:h.hold,...(h.mode ? {mode:h.mode} : {}),...(day ? {day} : {}),...(h.live ? {live:true} : {}),...(h.finding ? {finding:true} : {})})
   }
   // the next step may be one of these in other words
   const next = plan.waits?.find(w => w.from === 'the next step')

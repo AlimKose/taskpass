@@ -25,20 +25,20 @@ export function handoff(text) {
   return { left:get(WHERE), next:get(NEXT), question:openAsk(text)?.slice(0,600) ?? null }
 }
 // one higher when a plan is read in another way, so that no older reading is used
-const VERSION = 6
+const VERSION = 7
 const MAX_HELD = 200
 // what a text waits for: live = a yes to prod, days = the days it names
 const waitOf = (text,file) => ({...(asksProd(text,file) ? {live:true} : {}),days:daysIn(text)})
 // What a plan waits for by its own words: its question and its next step, and the steps on hold when nothing else can go on.
 // A held step that ships waits for a yes to prod unless its hold names a day or another step
 function waitsOf(name,text,said,next) {
-  const {steps,findings,held}=openWork(text)
+  const {steps,findings,modes,held}=openWork(text)
   const list=held.slice(0,MAX_HELD).map(h=>{
     const own=waitOf(h.hold,name)
     return {...h,...own,...(!own.live && !own.days.length && !/^after /i.test(h.hold) && asksProd(h.text,name) ? {live:true} : {})}
   })
   const step=said.next ?? next
-  return {boxes:{open:steps[0]+findings[0],total:steps[1]+findings[1],steps,findings},held:list,
+  return {boxes:{open:steps[0]+findings[0],total:steps[1]+findings[1],steps,findings,modes},held:list,
     waits:[...(said.question ? [{from:'the open question',...waitOf(said.question,name)}] : []),...(step ? [{from:'the next step',...waitOf(step,name)}] : []),...(held.length===steps[0]+findings[0] ? list.map(({text,live,days})=>({from:'a step on hold: '+text.slice(0,80),live,days,held:true})) : [])]}
 }
 export const nextAt = text => handoff(text).next ?? null

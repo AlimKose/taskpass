@@ -17,9 +17,13 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
     ask:'M5 4h14v13h-6l-5 4v-4H5zM10 9a2 2 0 1 1 3 1.73L12 12m0 2h.01',
     lock:'M5 10h14v11H5zM8 10V7a4 4 0 1 1 8 0v3M12 14v3',
     alert:'M10.3 4a2 2 0 0 1 3.4 0l8 14a2 2 0 0 1-1.7 3H4a2 2 0 0 1-1.7-3ZM12 9v5m0 3h.01',
-    arrow:'M4 12h16m-6-6 6 6-6 6',check:'m5 12 5 5 9-10'
+    arrow:'M4 12h16m-6-6 6 6-6 6',check:'m5 12 5 5 9-10',
+    do:'M8 5v14l11-7Z',tell:'M6 17V11a6 6 0 1 1 12 0v6l2 1H4ZM10 21h4'
   }
   const NAMES={focus:'Focus',all:'All steps',next:'Upcoming',hold:'On hold',due:'Due now',word:'Decisions',run:'Running'}
+  // the modes of a step, in the order of the count
+  const MODES={do:'Do',tell:'Tell',ask:'Ask'}
+  const MEANS={do:'Do: Auto sends it in its turn.',tell:'Tell: Auto sends it in its turn, and Claude is to say what it did.',ask:'Ask: it waits until you say yes in a chat. Auto does not send it.'}
   const calm=matchMedia('(prefers-reduced-motion: reduce)')
   function icon(name){
     const [s,p]=['svg','path'].map(tag=>document.createElementNS('http://www.w3.org/2000/svg',tag))
@@ -63,7 +67,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
   function mark(s){
     if(s.ask)return span('mode ask',icon('ask'),'Question')
     if(s.live){const m=span('mode ask',icon('lock'),'Prod');m.title='Waits for your yes to go to prod';return m}
-    return span('mode')
+    return s.mode?span('mode '+s.mode,icon(s.mode),MODES[s.mode]):span('mode')
   }
   function when(s){
     if(s.g==='run')return span('when do','Writing')
@@ -105,6 +109,14 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
       const said=[note,items.length>SHOWN?'The first '+SHOWN+' of '+items.length+'. Search or choose a project to see the others.':''].filter(Boolean).join(' ')
       groups.append(el('section','',head,...(said?[node('p',said,'note')]:[]),box))
     }
+    // what goes on without the person and what does not, of every open step, also those that no list here has
+    function counts(){
+      const plans=rows.filter(r=>r.pending&&r.boxes?.modes&&!away(r)&&(!p||r.project===p))
+      if(!plans.length)return
+      const box=el('div','modes flex',...Object.entries({...MODES,hold:'On hold'}).map(([m,name])=>span('flex '+m,icon(m),plans.reduce((n,r)=>n+r.boxes.modes[m],0)+' '+name)))
+      box.title='All open steps and findings of these plans by their mode. One with no mark is Do.'
+      groups.append(box)
+    }
     const back=()=>press('link end',()=>go('focus'),'Back to Focus',icon('arrow'))
     const words='Read from the words of the plans: an open question, or a step that waits for a yes to prod. The newest plans first.'
     const holds='These name no day and no yes to prod. Some may still wait for a decision of yours: read what each waits for.'
@@ -120,6 +132,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
     else section(of(some,view),NAMES[view],view,{tail:view==='hold'?undefined:back(),note:view==='word'?words:view==='hold'?holds:''})
     if(!list.length)groups.append(el('div','blank',node('h2',q?'No matches':'Nothing here'),
       q?'Try another word of the step, the project or the plan.':view==='focus'?'No step is due and no decision waits.':'Choose another view to see more steps.',...(view==='focus'&&!q&&!p?[]:[press('link',()=>go('focus',{all:true}),'Show Focus',icon('arrow'))])))
+    if(!q&&(view==='focus'||view==='all'))counts()
     picked=null
     pick(list.find(x=>x.s===target)?.s??list[0]?.s,false)
     running(of(open,'run'),q)
@@ -179,6 +192,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
     if(s.full)d.append(node('p',s.full,'reason'))
     const facts=el('div','facts'),fact=(symbol,title,text,tone='')=>{if(text)facts.append(el('div','fact',span('dot '+tone,icon(symbol)),node('strong',title),node('p',text)))}
     fact(s.live?'lock':'due','Waiting for',s.hold)
+    if(s.mode)fact(s.mode,'Mode',MEANS[s.mode])
     fact('check','Done when',s.check,'do')
     if(s.ask||s.g==='run')fact('all','Where the plan stands',r.left)
     if(!s.step)fact('arrow','Next step of the plan',r.next||r.step,'violet')
@@ -294,7 +308,9 @@ export const nowCss=sky=>`
   .mode{display:flex;align-items:center;gap:6px;color:var(--c-n-dim);font-size:13px;font-weight:550}
   .mode svg{width:15px;height:15px}
   .when{text-align:right;color:var(--c-n-dim);font-size:13px;font-weight:550;white-space:nowrap}
-  :is(.ask,.violet){color:var(--c-n-accent)}.do{color:var(--c-n-green)}.bad{color:var(--c-n-bad)}
+  :is(.ask,.violet){color:var(--c-n-accent)}.do{color:var(--c-n-green)}.tell{color:var(--c-n-blue)}
+  .modes{gap:6px 20px;flex-wrap:wrap;margin-top:8px;padding:13px calc(var(--pad) - 10px) 4px;border-top:1px solid var(--line);font-size:13px;font-weight:550}
+  .modes span{gap:6px}.modes svg{width:15px;height:15px}.modes .hold{color:var(--c-n-dim)}.bad{color:var(--c-n-bad)}
   .blank{padding:42px var(--pad);text-align:center;color:var(--c-n-dim)}
   .blank h2{color:var(--c-n-ink);margin-bottom:8px}
   .blank .link{margin:14px auto 0}

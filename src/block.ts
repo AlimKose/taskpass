@@ -1,7 +1,7 @@
 // The handoff block and the turn-end line as text: read, cut out of the answer, shown; the questions at an answer's end. Pure.
 import type { Reading, Seen, Steps, TaskItem } from '../types'
 import { GOAL, HEAD, LIVE, NEXT, NO_ASK, PITFALL, QUESTION, TAG } from './legacy.mjs'
-import { FENCE, headOf, holdOf, wholeOf, MAX_STEP_CHARS, MAX_TASK_CHARS, paneList, scanPlan } from './plan.ts'
+import { FENCE, headOf, MAX_STEP_CHARS, MAX_TASK_CHARS, paneList, scanPlan, whyHeld } from './plan.ts'
 import { ARCHIVE_NAME, NAME_CHARS, namesPlan, SAFE_FILE } from './text.ts'
 
 const HEADER = new RegExp(`^## (?:${HEAD}) (\\d{4}-\\d{2}-\\d{2})(?:T(\\d{2}):(\\d{2})Z)?`, 'gm')
@@ -334,7 +334,7 @@ export function boxRenewal(text: string, block: Block, steps: Steps | null): Rea
     for (const id of headOf(box.text).ids) {
       if (id === current) matches++
       if (!refs.has(id)) continue
-      if (held.has(id) || !box.open || !(holdOf(box.text) ?? holdOf(wholeOf(lines, box)))) return
+      if (held.has(id) || !box.open || whyHeld(lines, box) === null) return
       held.add(id)
     }
   }

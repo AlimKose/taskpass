@@ -18,12 +18,7 @@ export function paneList(text: string): { steps: TaskItem[]; findings: TaskItem[
   const outer = outermost(boxes)
   const top = outer[0]?.indent ?? 0
   const row = (b: PlanBox, depth: 0 | 1): TaskItem => {
-    const all = wholeOf(lines, b)
-    const own = b.open ? holdOf(b.text) : null
-    const said = own ?? (b.open ? holdOf(all) : null)
-    const hold = said ?? stuck.get(b) ?? null
-    // the marker leaves the shown text: off the first line when it ends there, else off the end of the whole box
-    const bare = own !== null ? withoutHold(b.text) + all.slice(b.text.length) : said !== null ? withoutHold(all) : all
+    const { hold, bare } = b.open ? stateOf(lines, b, stuck) : { hold: null, bare: wholeOf(lines, b) }
     const shown = cutWords(plain(bare), b.open ? MAX_STEP_CHARS : MAX_TASK_CHARS)
     return { done: !b.open, text: shown, ...(hold !== null ? { hold } : {}), ...(depth === 1 ? { depth: 1 as const } : {}), ...(b === first ? { now: true as const } : {}) }
   }
@@ -114,6 +109,21 @@ export function holdOf(line: string): string | null {
 }
 // the text without the marker that ends it
 export const withoutHold = (text: string): string => text.slice(0, holdAt(text)?.at)
+// how the person wants a step done: do = do it, tell = do it and say so, ask = only after their yes. The mark stands anywhere in the
+// box, in brackets, outside inline code and not as a link's text. Of several the strictest counts; null = no mark
+export type Mode = 'do' | 'tell' | 'ask'
+const MARKS = /`[^`]*`|\s*\[(do|tell|ask)\](?!\()/gi
+export function modeOf(text: string): Mode | null {
+  const said = new Set(Array.from(text.matchAll(MARKS), m => m[1]?.toLowerCase()))
+  return (['ask', 'tell', 'do'] as const).find(m => said.has(m)) ?? null
+}
+const withoutMode = (text: string): string => text.replace(MARKS, (all, mark) => (mark === undefined ? all : ''))
+const ASK_HOLD = 'your yes, it is marked [ask]'
+// why a box waits by its own words, wrapped lines too: its hold, or its mark [ask]. Every reader of an open box asks here
+export function whyHeld(lines: string[], b: PlanBox): string | null {
+  const all = wholeOf(lines, b)
+  return holdOf(b.text) ?? holdOf(all) ?? (modeOf(all) === 'ask' ? ASK_HOLD : null)
+}
 // findings are the boxes under a heading named Findings, Bulgular or Kusurlar (levels 1..4, any case, an optional colon or
 // closing hashes) up to the next heading of the same or a higher level
 const FINDINGS_HEAD = new RegExp(`^(#{1,4})[ \\t]+(?:${FINDINGS})[ \\t]*:?(?:[ \\t]+#+)?[ \\t]*$`, 'i')
@@ -201,6 +211,15 @@ export const outermost = (bs: PlanBox[]) => {
   return bs.filter(b => b.indent === top)
 }
 
+// an open box as it is shown: why it waits, its mode, and its text without the hold marker, which stands at the end of the first
+// line or of the whole box. A step whose sub-boxes all wait asks when the first of them does
+function stateOf(lines: string[], b: PlanBox, stuck: Map<PlanBox, string>): { hold: string | null; mode: Mode | null; bare: string } {
+  const all = wholeOf(lines, b)
+  const hold = whyHeld(lines, b) ?? stuck.get(b) ?? null
+  const bare = holdOf(b.text) !== null ? withoutHold(b.text) + all.slice(b.text.length) : holdOf(all) !== null ? withoutHold(all) : all
+  return { hold, mode: hold === ASK_HOLD ? 'ask' : modeOf(all), bare }
+}
+
 // the box Auto works next, what is on hold before the plan's end, and the open sub-boxes: box order is run order.
 // stuck = the open boxes with no hold of their own whose open sub-boxes all wait, with the first reason
 function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines' | 'boxes' | 'found'>): { first: PlanBox | undefined; holds: string[]; subOpen: number; stuck: Map<PlanBox, string> } {
@@ -208,12 +227,10 @@ function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines'
   const fouter = outermost(found)
   // an open box with sub-boxes is a container: its work is its first open, unheld sub-box (depth first), it is held when every
   // open sub-box is, and it is its own work once every sub-box is checked (closing it is what is left)
-  // a box's own text with its wrapped lines: a marker ends the first line or the whole box
-  const whole = (b: PlanBox) => wholeOf(lines, b)
   const stuck = new Map<PlanBox, string>()
   const pick = (i: number): { box: PlanBox } | { hold: string } => {
     const self = boxes[i] as PlanBox
-    const own = holdOf(self.text) ?? holdOf(whole(self))
+    const own = whyHeld(lines, self)
     if (own !== null) return { hold: own }
     let end = i + 1
     while (end < boxes.length && (boxes[end] as PlanBox).indent > self.indent) end++
@@ -245,7 +262,7 @@ function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines'
   if (first === undefined) {
     for (const b of fouter) {
       if (!b.open) continue
-      const h = holdOf(b.text) ?? holdOf(wholeOf(lines, b))
+      const h = whyHeld(lines, b)
       if (h !== null) holds.push(h)
       else first ??= b
     }
@@ -254,25 +271,25 @@ function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines'
 }
 
 // what is open in a plan: the outermost steps and findings, open and all, and those that wait: held itself, or every open sub-box is.
-// readSteps counts held findings only when no step is free, as Auto needs it; here all count
-export type HeldBox = { text: string; hold: string; finding?: true }
-export function openWork(text: string): { steps: [number, number]; findings: [number, number]; held: HeldBox[] } {
+// readSteps counts held findings only when no step is free, as Auto needs it; here all count.
+// modes = each open one once: ask when marked so, else on hold when it waits, else tell or do; no mark is do, as Auto sends it
+export type HeldBox = { text: string; hold: string; mode?: Mode; finding?: true }
+export type Modes = Record<Mode | 'hold', number>
+export function openWork(text: string): { steps: [number, number]; findings: [number, number]; modes: Modes; held: HeldBox[] } {
   const { lines, boxes, found } = scanPlan(text)
   const { stuck } = walk({ lines, boxes, found: [] })
   const steps = outermost(boxes)
   const fouter = outermost(found)
+  const modes: Modes = { do: 0, tell: 0, ask: 0, hold: 0 }
   const held = (b: PlanBox, finding: boolean): HeldBox[] => {
     if (!b.open) return []
-    const all = wholeOf(lines, b)
-    const own = holdOf(b.text)
-    const said = own ?? holdOf(all)
-    const hold = said ?? stuck.get(b)
-    if (hold === undefined) return []
-    const bare = own !== null ? withoutHold(b.text) + all.slice(b.text.length) : said !== null ? withoutHold(all) : all
-    return [{ text: cutWords(plain(bare), MAX_STEP_CHARS), hold, ...(finding ? { finding: true as const } : {}) }]
+    const { hold, mode, bare } = stateOf(lines, b, stuck)
+    modes[mode === 'ask' ? 'ask' : hold !== null ? 'hold' : (mode ?? 'do')]++
+    if (hold === null) return []
+    return [{ text: cutWords(plain(withoutMode(bare)), MAX_STEP_CHARS), hold, ...(mode !== null ? { mode } : {}), ...(finding ? { finding: true as const } : {}) }]
   }
   const count = (bs: PlanBox[]): [number, number] => [bs.filter(b => b.open).length, bs.length]
-  return { steps: count(steps), findings: count(fouter), held: [...steps.flatMap(b => held(b, false)), ...fouter.flatMap(b => held(b, true))] }
+  return { steps: count(steps), findings: count(fouter), modes, held: [...steps.flatMap(b => held(b, false)), ...fouter.flatMap(b => held(b, true))] }
 }
 export const heldCount = (text: string): number => openWork(text).held.length
 

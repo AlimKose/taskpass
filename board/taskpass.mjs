@@ -33,7 +33,7 @@ const LOOK={
   ask:['#d02f39','#fb5a60'],open:['#1f6bdb','#5aa2ff'],hold:['#a65a00','#e9973f'],done:['#687181','#858f9c'],ontag:['#ffffff','#161616'],
   // the first page. Its head is a night sky in both looks
   'n-page':['#eff2f8','#0c101c'],'n-panel':['#ffffff','#151b2b'],'n-sub':['#f5f6fb','#1c2336'],'n-ink':['#141d36','#f4f6ff'],'n-dim':['#52607a','#b2bed6'],'n-line':['#e2e6f0','#2b344a'],'n-hover':['#f6f8fc','#1d253b'],'n-active':['#eef0ff','#272f52'],
-  'n-accent':['#4939c8','#b3acff'],'n-edge':['#6454ec','#9f94ff'],'n-bad':['#b32e30','#ff968e'],'n-green':['#006c56','#68e2be'],'n-go':['#5543df','#5543df'],'n-go2':['#6040d5','#6040d5'],
+  'n-accent':['#4939c8','#b3acff'],'n-edge':['#6454ec','#9f94ff'],'n-bad':['#b32e30','#ff968e'],'n-green':['#006c56','#68e2be'],'n-blue':['#195eb5','#86c4ff'],'n-go':['#5543df','#5543df'],'n-go2':['#6040d5','#6040d5'],
   'n-hue0':['#1f59b8','#88c2ff'],'n-tint0':['#e2edff','#203b62'],'n-hue1':['#863aac','#d7a3ff'],'n-tint1':['#f3e8ff','#40285b'],'n-hue2':['#026b59','#6eeacc'],'n-tint2':['#dbf6ee','#163f3f'],'n-hue3':['#a34307','#ffb78d'],'n-tint3':['#ffebdc','#4e3025'],'n-hue4':['#9a2c5c','#ff9fc6'],'n-tint4':['#fde5ef','#4b2338'],
   'n-sky':['#0b112c','#0b112c'],'n-star':['#ffffff','#ffffff'],'n-haze':['#d9dff5','#d9dff5'],'n-glass':['#101936','#101936'],'n-mark':['#7ba2ff','#7ba2ff'],'n-late':['#ff8d5c','#ff8d5c'],'n-due':['#ffb28b','#ffb28b'],'n-word':['#c7b1ff','#c7b1ff'],'n-run':['#6fefca','#6fefca']
 }
