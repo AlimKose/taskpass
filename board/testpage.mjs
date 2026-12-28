@@ -1,6 +1,7 @@
 // For the tests: the page's own script on a small document, with no browser and no dependency
 import { runInNewContext } from 'node:vm'
 import { personalPage } from './taskpass.mjs'
+import { proofOf } from './local.mjs'
 
 // Just enough of a document to run the page's own script: a tree, attributes, simple selectors, no layout
 class El {
@@ -42,14 +43,23 @@ function read(html){
   }
   return root
 }
-export async function page(rows,{hours,maps=[],now=0,hash='#work'}={}){
-  const html=personalPage({rows,warnings:[],maps,...(hours?{hours}:{})},now),root=read(html),store=new Map()
+// call = the helper's part: it gets each message that changes a plan and gives the answer, or throws the status
+export async function page(rows,{hours,maps=[],now=0,hash='#work',call}={}){
+  const html=personalPage({rows,warnings:[],maps,...(hours?{hours}:{}),...(call?{access:{origin:'http://localhost:1',token:'0'.repeat(48)}}:{})},now),root=read(html),store=new Map()
   const document={title:'',body:root,documentElement:new El('html'),activeElement:null,createElement:t=>new El(t),createElementNS:(_,t)=>new El(t),
     getElementById:id=>root.querySelector('#'+id),querySelectorAll:s=>root.querySelectorAll(s),addEventListener(){}}
   document.getElementById('data').textContent=/id="data">([\s\S]*?)<\/script>/.exec(html)[1]
   const window={addEventListener(){}},location={hash},heard={}
+  // the page asks for the proof of the key first, then it sends
+  const answer=(status,data)=>({ok:status===200,status,json:async()=>data})
+  async function fetch(url,{headers,body}){
+    if(headers['X-Prove'])return answer(200,{proof:proofOf('0'.repeat(48),headers['X-Prove'])})
+    const msg=JSON.parse(body)
+    if(msg.action!=='mode')return answer(msg.action==='read'?200:503,{revision:'',data:{version:1,items:[]}})
+    try{return answer(200,call(msg))}catch(e){return answer(Number(e.message),{})}
+  }
   await runInNewContext(html.slice(html.lastIndexOf('<script>')+8,html.lastIndexOf('</script>')),{
-    document,window,Intl,addEventListener(type,fn){heard[type]=fn},scrollTo(){},history:{replaceState(){}},matchMedia:q=>({matches:q.includes('reduce'),addEventListener(){}}),location,setTimeout,clearTimeout,
+    document,window,Intl,addEventListener(type,fn){heard[type]=fn},scrollTo(){},history:{replaceState(){}},matchMedia:q=>({matches:q.includes('reduce'),addEventListener(){}}),location,setTimeout,clearTimeout,...(call?{fetch,crypto,TextEncoder,AbortSignal,setInterval(){}}:{}),
     MutationObserver:class{observe(){}disconnect(){}},Option:class extends El{constructor(text,value){super('option');this.textContent=text;this.value=value}},
     localStorage:{getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},confirm:()=>true
   })

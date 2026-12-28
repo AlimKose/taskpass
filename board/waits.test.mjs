@@ -102,13 +102,13 @@ test('a held step that ships waits for a yes, unless its hold says it waits for 
   assert.equal(prod('from 2027-01-05'),undefined)
   assert.equal(prod('after s4 F-1'),undefined)
 })
-test('the scan keeps the held steps with their reason, and an older cache is read again',t=>{
-  const read=root(t,{'a.md':'# a\n- [ ] 1. a (on hold: from 2027-01-05)\n\n## Findings\n- [ ] F1. '+'x'.repeat(900)+' (on hold: a yes to prod)\n'})
+test('the scan keeps the open steps with their mode and reason, and an older cache is read again',t=>{
+  const read=root(t,{'a.md':'# a\n- [ ] 1. a (on hold: from 2027-01-05)\n- [ ] 2. b [tell]\n\n## Findings\n- [ ] F1. '+'x'.repeat(900)+' (on hold: a yes to prod)\n'})
   const first=read(),plan=Object.values(first.cache.files)[0].plan
-  assert.deepEqual(plan.held.map(h=>[h.text.slice(0,5),h.hold,h.finding,h.live,h.days[0]?.day]),[['1. a','from 2027-01-05',undefined,undefined,'2027-01-05'],['F1. x','a yes to prod',true,true,undefined]])
-  assert.ok(plan.held[1].text.length<=300)
+  assert.deepEqual(plan.list.map(h=>[h.text.slice(0,5),h.tile,h.hold,h.finding,h.live,h.days?.[0]?.day]),[['1. a','hold','from 2027-01-05',undefined,undefined,'2027-01-05'],['2. b','tell',undefined,undefined,undefined,undefined],['F1. x','hold','a yes to prod',true,true,undefined]])
+  assert.ok(plan.list[2].text.length<=300)
   const old=structuredClone(first.cache);old.boardVersion--
-  for(const f of Object.values(old.files))delete f.plan.held
+  for(const f of Object.values(old.files))delete f.plan.list
   assert.deepEqual(read(old).cache.files,first.cache.files)
 })
 test('the chips stand first in the line, red, and the Open column says the count',async()=>{
