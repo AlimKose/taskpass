@@ -91,7 +91,7 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
         g.append(n.ring)
       }
       // the clear circle makes a small dot easy to hit
-      g.append(svg('circle',{class:'hit',r:n.r+6}),svg('circle',{class:'dot',r:n.r}),n.tag=svg('text',{'font-size':SIZE[n.kind]},short(called(n))))
+      g.append(svg('circle',{class:'hit',r:n.r+6}),svg('circle',{class:'dot',r:n.r}),...(n.tone==='ask'?[svg('text',{class:'sign','font-size':n.r*1.4,y:n.r*.5},'?')]:[]),n.tag=svg('text',{'font-size':SIZE[n.kind]},short(called(n))))
       g.onmouseenter=g.onfocus=()=>{over=n;light()}
       g.onmouseleave=g.onblur=()=>{if(over===n&&!n.hold){over=null;light()}}
       g.onclick=()=>{if(!g.moved)choose(n,true)}
@@ -352,39 +352,45 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
   }
 }
 export const mapCss=`
-#tree{--bg:var(--c-ground);--pane:color-mix(in srgb,var(--c-side) 72%,transparent);--line:light-dark(var(--c-edge),color-mix(in srgb,var(--c-n-star) 12%,transparent));--text:var(--c-text);--accent:var(--c-accent);background:none;backdrop-filter:none;width:100%;height:100%;max-width:none;max-height:none;padding:0;overflow:hidden;border:0;border-radius:0}
+#tree{--bg:var(--c-ground);--pane:linear-gradient(155deg,color-mix(in srgb,var(--c-n-edge) 13%,transparent),transparent 42%),var(--glass);--line:light-dark(var(--c-edge),color-mix(in srgb,var(--c-n-star) 12%,transparent));--text:var(--c-text);--accent:var(--c-accent);background:none;backdrop-filter:none;width:100%;height:100%;max-width:none;max-height:none;padding:0;overflow:hidden;border:0;border-radius:0}
 #tree[open]{display:grid;grid-template:auto minmax(0,1fr)/300px minmax(0,1fr) 330px}
 #tree [data-tone=open]{--c:var(--c-open)}#tree [data-tone=ask]{--c:var(--c-ask)}#tree [data-tone=hold]{--c:var(--c-hold)}#tree [data-tone=done]{--c:var(--c-done)}
 #tree button:hover,#tree a:hover{color:var(--text);background:var(--c-hover)}
 #tree :focus-visible{outline-color:var(--accent)}
 #tree .mapbar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:9px 60px 9px 18px;background:var(--pane);border-bottom:1px solid var(--line)}
+#tree :is(.mapbar,#mapTree,#mapSide){backdrop-filter:blur(22px) saturate(1.5)}
+@media(prefers-reduced-transparency:reduce){#tree :is(.mapbar,#mapTree,#mapSide){backdrop-filter:none}}
 #tree .close{position:absolute;top:8px;right:14px;z-index:1}
 #treeTitle{margin:0;font-size:16px;font-weight:600}
 .mapbar label{display:flex;gap:6px;align-items:center;cursor:pointer}
-#tree .mapbar select{width:auto;max-width:220px;padding:5px 8px}
+#tree .mapbar select{width:auto;max-width:220px;height:36px;padding:0 29px 0 12px}
 #tree #mapDone{accent-color:var(--accent)}
-#mapFind{width:200px;padding:5px 10px}
-#mapFit{height:32px;padding:0 12px;border:1px solid light-dark(var(--c-rim),color-mix(in srgb,var(--c-n-star) 17%,transparent));background:var(--thin)}
+#mapFind{width:200px;height:36px;padding:0 12px}
+#mapFit{height:36px;padding:0 13px;border-radius:10px;border:1px solid light-dark(var(--c-rim),color-mix(in srgb,var(--c-n-star) 17%,transparent));background:var(--thin)}
 .key{display:flex;gap:14px;margin-left:auto;font-size:13px;color:var(--dim)}
-.key span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--c)}
+.key span{display:inline-flex;align-items:center;gap:6px}
+.key span:before{content:"";display:inline-block;width:13px;height:13px;border-radius:50%;background:var(--c);font:700 10px/13px "Segoe UI",sans-serif;text-align:center;color:var(--bg)}
+/* a state has a sign as well as a colour: a question mark, a hollow dot */
+.key [data-tone=ask]:before{content:"?"}.key [data-tone=hold]:before,#mapTree .line i[data-tone=hold]{background:none;box-shadow:inset 0 0 0 2.5px var(--c)}
 #mapMain{position:relative;min-height:0;overflow:hidden}
 #mapSvg{width:100%;height:100%;cursor:grab;touch-action:none;user-select:none}
 #mapSvg:active{cursor:grabbing}
-#mapSvg .link{stroke:var(--c-link);stroke-width:1;vector-effect:non-scaling-stroke;transition:stroke .15s,opacity .15s}
-#mapSvg .link.lit{stroke:var(--accent);stroke-width:1.5}
+#mapSvg .link{stroke:var(--c-link);stroke-width:1.3;vector-effect:non-scaling-stroke;transition:stroke .15s,opacity .15s}
+#mapSvg .link.lit{stroke:var(--accent);stroke-width:2}
 #mapSvg .link.dim{opacity:.25}
 #mapSvg .node{cursor:pointer;outline:none}
 #mapSvg .dot,#mapSvg .ring circle{transition:fill .15s,opacity .15s}
 #mapSvg .dim .dot,#mapSvg .dim .ring circle{opacity:.16}
 #mapSvg .hit{fill:transparent}
 #mapSvg .dot{fill:var(--c-hub)}
-#mapSvg :is(.root,.branch) .dot{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--c-accent) 80%,transparent))}#mapSvg .root .dot{fill:var(--c-root)}#mapSvg .sub .dot{fill:var(--c-sub)}#mapSvg .plan .dot{fill:var(--c)}
-#mapSvg .node:hover .dot,#mapSvg .node:focus-visible .dot,#mapSvg .chosen .dot{fill:var(--accent)}
-#mapSvg .chosen .dot{stroke:var(--text);stroke-width:1.5;vector-effect:non-scaling-stroke}
+#mapSvg :is(.root,.branch) .dot{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--c-accent) 80%,transparent))}#mapSvg .root .dot{fill:var(--c-n-go);stroke:var(--c-heatrim);stroke-width:1.5;vector-effect:non-scaling-stroke}#mapSvg .sub .dot{fill:var(--c-sub)}#mapSvg .plan .dot{fill:var(--c)}#mapSvg .plan[data-tone=hold] .dot{fill:var(--bg);stroke:var(--c);stroke-width:3;vector-effect:non-scaling-stroke}
+/* the dot keeps the colour of its state */
+#mapSvg .node:is(:hover,:focus-visible) .hit{stroke:var(--accent);stroke-width:1.5;vector-effect:non-scaling-stroke}#mapSvg .chosen .hit{stroke:var(--text);stroke-width:2;vector-effect:non-scaling-stroke}
 #mapSvg .ring circle{fill:none;stroke:var(--c-guide);stroke-width:1.3}
 #mapSvg .ring .arc{stroke:var(--c)}
 #mapSvg text{fill:var(--text);stroke:var(--bg);stroke-linejoin:round;stroke-width:4;paint-order:stroke;pointer-events:none;transition:opacity .15s}
 #mapSvg .root text,#mapSvg .branch text{font-weight:600}
+#mapSvg .sign{fill:var(--bg);stroke:none;text-anchor:middle;font-weight:700}#mapSvg .root .sign{fill:var(--c-onfill)}#mapSvg .dim .sign{opacity:.16}
 #mapTree{min-height:0;overflow:auto;padding:10px 8px 40px;background:var(--pane);border-right:1px solid var(--line);font-size:13px;scrollbar-color:var(--c-rim) transparent}
 .tools{display:flex;gap:2px;align-items:center;margin:0 4px 6px}
 .tools h3{font-size:13px;margin:0 auto 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -409,10 +415,8 @@ export const mapCss=`
 #mapTree .fold .line{color:var(--dim)}
 #mapSide{background:var(--pane);border-left:1px solid var(--line);padding:16px 18px;overflow:auto;min-height:0;scrollbar-color:var(--c-rim) transparent}
 #mapSide h2{margin:0 0 8px;font-weight:600}
-#mapSide .tag{display:inline-block;padding:2px 9px;border-radius:5px;color:var(--c-ontag);background:var(--c);font-size:13px}
-#tree #mapSide .actions>*{border-color:var(--c-rim)}
-#tree #mapSide .primary{background:var(--c-accentfill);border-color:var(--c-accentfill);color:var(--c-onfill)}
-#tree #mapSide .primary:hover{background:var(--c-n-go)}
+#mapSide .tag{display:inline-block;padding:2px 9px;border-radius:6px;color:var(--c);background:color-mix(in srgb,var(--c) 11%,transparent);border:1px solid color-mix(in srgb,var(--c) 42%,transparent);font-size:13px;font-weight:600}
+#tree #mapSide .primary:hover{color:var(--c-onfill);background:var(--c-n-go)}
 #mapSide dt{font-size:12px;color:var(--dim)}
 #mapSide dd{margin:0 0 12px}
 #mapSide .note{font-size:13px;color:var(--dim);border-top:1px solid var(--line);padding-top:10px}

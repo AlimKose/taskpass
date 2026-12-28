@@ -152,7 +152,7 @@ export async function start(){
   recover()
   if(!rows.some(filters[tab]))tab='All'
   const tone={
-    'Continue':'green','In progress':'blue','Follow up':'violet',Blocked:'red','On hold':'gray',
+    'Continue':'green','In progress':'blue','Follow up':'violet',Blocked:'red','On hold':'orange',
     Snoozed:'gray','Ready for deployment':'red','Awaiting prod approval':'red',Prod:'red',
     'Code freeze':'orange','Deployment freeze':'orange','Release hold':'orange',Deployed:'green',Done:'green'
   }
@@ -189,7 +189,7 @@ export async function start(){
     project:(project,main)=>[btn('Open terminal',()=>act({action:'terminal',project}),main?'primary':'')],
     plan(project,n){
       const r=rows.find(r=>r.id===n.row),chat=r?.chats.find(c=>c.open)
-      const out=[openPlan({project,file:n.file,code:n.code},'Open in VS Code','primary'),...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project,file:n.file}))]),copy('Copy line','continue from .task/'+n.file)]
+      const out=[...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project,file:n.file}),'primary')]),openPlan({project,file:n.file,code:n.code},'Open plan',chat?'primary':''),copy('Copy line','continue from .task/'+n.file)]
       if(r)out.push(btn('Details',()=>detail(r)))
       if(chat)out.push(node('p','Open now in the chat '+chat.name+'.','note'))
       return out
@@ -349,10 +349,13 @@ export async function start(){
     d.append(node('small',r.project),node('h2',r.title))
     const group=node('div',null,'actions')
     if(r.file){
-      group.append(copy('Copy full prompt',r.prompt,'primary'),openPlan(r,'Open plan'),...(r.open?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}))]),copy('Copy URL',r.url))
+      group.append(...(r.open?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),openPlan(r,'Open plan',r.open?'primary':''),copy('Copy full prompt',r.prompt),copy('Copy URL',r.url))
     }
     if(r.dir)group.append(editor(r),terminal(r))
     d.append(group)
+    for(const [name,value] of [['Open question',r.question],['Next step',r.next||r.step],['The plan waits for',!(r.next||r.step)&&r.wait],['Last handoff',r.left||'No handoff found.'],['Plan note',r.note]]){
+      if(value)d.append(node('h3',name),node('p',value))
+    }
     if(c){
       const sel=node('select')
       sel.setAttribute('aria-label','Chat history')
@@ -372,9 +375,6 @@ export async function start(){
     watch.observe($('sync'),{childList:true,attributes:true})
     $('panel').onclose=()=>watch.disconnect()
     d.append(node('h3','Private note'),note,receipt)
-    for(const [name,value] of [['Open question',r.question],['Last handoff',r.left||'No handoff found.'],['Next step',r.next||r.step],['The plan waits for',!(r.next||r.step)&&r.wait],['Plan note',r.note]]){
-      if(value)d.append(node('h3',name),node('p',value))
-    }
     if(r.file && !r.pending)d.append(node('small','No open checklist items. Verify before resuming.'))
     if(r.dir){
       const tools=node('div',null,'actions')
@@ -434,7 +434,7 @@ export async function start(){
       const pick=btn(title,()=>detail(r),'pick')
       pick.title=title+' · '+(r.next || r.left || 'View details')
       if(r.open)pick.prepend(node('i',null,'dot'))
-      if(r.chats[0]?.warning)pick.prepend(node('span','Check','flag'))
+      if(r.chats[0]?.warning)pick.prepend(node('span','Check','flag check'))
       const who=node('div',null,'who')
       who.append(pick,r.file?openPlan(r,'.task/'+r.file,'file'):node('span','Unlinked','file'))
       const say=saysNow(r),now=node('span',say.text||(r.file&&!r.pending?'No open steps':'–'),say.text?'now':'now none')

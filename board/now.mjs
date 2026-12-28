@@ -80,7 +80,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
   }
   function mark(s){
     if(s.ask)return span('mode ask',icon('ask'),'Question')
-    if(s.live){const m=span('mode ask',icon('lock'),'Prod');m.title='Waits for your yes to go to prod';return m}
+    if(s.live){const m=span('mode bad',icon('lock'),'Prod');m.title='Waits for your yes to go to prod';return m}
     const m=s.mode??(s.m==='do'?'do':'')
     return m?span('mode '+m,icon(m),MODES[m]):span('mode')
   }
@@ -132,7 +132,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
     else if(view==='focus'){
       const due=of(some,'due'),word=of(some,'word'),late=due.filter(s=>s.late),all=(g,n)=>press('link end',()=>go(g),'View all '+n,icon('arrow'))
       section(late.slice(0,TOP),'Needs attention','alert',{tone:'bad',tail:late.length>TOP?all('due',due.length):undefined})
-      section(word.slice(0,TOP),'Top decisions','word',{tone:'violet',tail:all('word',word.length)})
+      section(word.slice(0,TOP),'Top decisions','word',{tone:'word',tail:all('word',word.length)})
       section(due.filter(s=>!s.late),late.length?'Also due today':'Due today','due')
       if(!list.length)section(of(some,'next').slice(0,TOP),'Up next','next')
     }else if(view==='all')for(const g of ['due','word','run','next','hold','free'])section(of(some,g),NAMES[g],g==='free'?'do':g)
@@ -262,11 +262,13 @@ export const nowCss=sky=>`
 #masthead,#workHead{color-scheme:dark;color:var(--c-text)}
 /* by night the picture runs out into the ground, by day it ends */
 #top:before{mask:linear-gradient(var(--c-n-sky) 68%,light-dark(var(--c-n-sky),transparent));content:"";position:absolute;inset:0;z-index:-1;background:var(--c-n-sky) url(${sky}) center/100% 100% no-repeat}
+/* the head of the first page is as wide as the picture, the others show a part of it, never a stretched one */
+:root:not([data-page=now]) #top:before{background-size:cover;background-position:right top}
 :root[data-page=hours] #top:before{bottom:-104px}
 /* the names in the bar stay readable where the sun stands behind them */
 :root:not([data-page=now]) #masthead{background:linear-gradient(color-mix(in srgb,var(--c-n-sky) 74%,transparent) 60%,transparent)}
 :root:not([data-page=now]) #masthead{z-index:4}
-#workHead{--thin:color-mix(in srgb,var(--c-n-glass) 74%,transparent)}
+#workHead{--thin:color-mix(in srgb,var(--c-n-glass) 88%,transparent)}
 #workList{position:relative;margin-top:-20px}
 #clear{background:var(--thin);border:1px solid color-mix(in srgb,var(--c-n-star) 17%,transparent);border-radius:9px;padding:8px 12px}
 :root:not([data-page=now]) :is(#now,#masthead #stats,#masthead #days,#masthead .find){display:none}
@@ -324,7 +326,7 @@ export const nowCss=sky=>`
   :is(#views>button,.link,.chat):hover,#views>[aria-pressed=true]{color:var(--c-n-accent)}
   #views>[aria-pressed=true]:after{content:"";position:absolute;inset:auto 0 -1px;height:3px;background:var(--c-n-edge);border-radius:4px}
   #nowFilter{position:relative;display:flex;align-items:center;margin-left:auto;min-width:0;color:var(--c-n-dim);font-size:13px;border:1px solid var(--line);border-radius:8px}
-  #nowFilter select{appearance:none;max-width:210px;border:0;background:none;color:inherit;font-weight:550;padding:7px 29px 7px 32px;text-overflow:ellipsis}
+  #nowFilter select{max-width:210px;border:0;background:none;color:inherit;font-weight:550;padding:7px 29px 7px 32px;text-overflow:ellipsis}
   #nowFilter option{background:var(--c-n-panel);color:var(--c-n-ink)}
   #nowFilter span{position:absolute;pointer-events:none;left:10px;display:flex}
   #nowFilter span:last-child{left:auto;right:8px}
@@ -332,7 +334,7 @@ export const nowCss=sky=>`
   #modes{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px var(--pad) 4px}
   #modes button{display:flex;align-items:center;gap:9px;min-height:46px;padding:0 14px;border:1px solid var(--line);border-radius:12px;font-size:14px;font-weight:600;color:var(--c-n-ink);background:var(--thin);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--c-n-star) 12%,transparent)}
   #modes strong{margin-left:auto;font-size:17px;font-weight:600}
-  #modes .ask svg{color:var(--c-n-accent)}#modes .do svg{color:var(--c-n-green)}#modes .tell svg{color:var(--c-n-blue)}#modes .hold svg{color:var(--c-n-dim)}
+  #modes .ask svg{color:var(--c-n-ask)}#modes .do svg{color:var(--c-n-green)}#modes .tell svg{color:var(--c-n-blue)}#modes .hold svg{color:var(--c-n-hold)}
   #modes button:hover{background:color-mix(in srgb,var(--c-n-edge) 14%,transparent)}
   #modes [aria-pressed=true]{background:color-mix(in srgb,var(--c-n-edge) 24%,transparent);border-color:var(--c-n-edge)}
   #groups{padding:0 10px 12px}
@@ -356,7 +358,7 @@ export const nowCss=sky=>`
   .mode{display:flex;align-items:center;gap:6px;color:var(--c-n-dim);font-size:13px;font-weight:550}
   .mode svg{width:15px;height:15px}
   .when{text-align:right;color:var(--c-n-dim);font-size:13px;font-weight:550;white-space:nowrap}
-  :is(.ask,.violet){color:var(--c-n-accent)}.do{color:var(--c-n-green)}.tell{color:var(--c-n-blue)}
+  .ask,.word{color:var(--c-n-ask)}.violet{color:var(--c-n-accent)}.hold{color:var(--c-n-hold)}.do{color:var(--c-n-green)}.tell{color:var(--c-n-blue)}
   .bad{color:var(--c-n-bad)}
   .set{margin-top:20px}
   .set strong{display:block;font-size:14px;font-weight:600;margin-bottom:8px}
@@ -364,7 +366,7 @@ export const nowCss=sky=>`
   .set button{flex:1;display:flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 10px;border-radius:8px;font-size:14px;font-weight:600;color:var(--c-n-ink);background:none}
   .set button:hover{background:color-mix(in srgb,var(--c-n-edge) 12%,transparent)}
   .set [aria-pressed=true]{background:color-mix(in srgb,var(--c-n-edge) 26%,transparent);box-shadow:inset 0 0 0 1px var(--c-n-edge)}
-  .set .do svg{color:var(--c-n-green)}.set .tell svg{color:var(--c-n-blue)}.set .ask svg{color:var(--c-n-accent)}
+  .set .do svg{color:var(--c-n-green)}.set .tell svg{color:var(--c-n-blue)}.set .ask svg{color:var(--c-n-ask)}
   .set svg{width:16px;height:16px}
   .set p{margin-top:8px;font-size:13px;line-height:1.48;color:var(--c-n-dim)}
   .blank{padding:42px var(--pad);text-align:center;color:var(--c-n-dim)}

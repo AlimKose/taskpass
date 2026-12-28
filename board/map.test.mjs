@@ -97,7 +97,9 @@ test('the details have one main button',async()=>{
   assert.deepEqual(p.$('mapSide').querySelectorAll('.primary').map(b=>b.textContent),['Continue in terminal'])
 })
 test('a dot says with a sign too that its plan waits for the person',async()=>{
-  const p=await opened(),g=p.$('mapNodes').kids
+  const p=await page([],{maps:[{project:'shop',nodes:structuredClone(nodes).map(n=>n.id==='b1'?{...n,tone:'ask',state:'waits for an answer'}:n),older:0}]})
+  p.$('treeOpen').onclick()
+  const g=p.$('mapNodes').kids
   for(const n of g)if(n.dataset.tone)assert.equal(n.querySelectorAll('.sign').length,n.dataset.tone==='ask'?1:0,n.at['aria-label'])
   assert.ok(g.some(n=>n.dataset.tone==='ask'))
 })

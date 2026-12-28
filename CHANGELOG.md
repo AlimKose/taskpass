@@ -12,6 +12,15 @@ All notable changes to this project are listed here. The format follows
 - The board's first page has four buttons, Do, Tell, Ask and On hold, that count all open steps by their mode and list them. In the card of a
   step you set its mode with a press, and the board writes the mark into the plan. A step that changed meanwhile is left alone.
 
+### Changed
+
+- One meaning has one colour on every page of the board: violet waits for you, green goes on without you, amber is on hold, red is late, blocked or
+  ships. On the plan map a dot that waits for you has a question mark too, one on hold is hollow, and a dot you select keeps its colour. The status
+  on the Work page is a coloured word, no longer a filled box, and the hours go through one violet.
+- Buttons, lists, tabs and search fields have the same sizes on every page. **Continue in terminal** is the main button in the details and on the
+  map, as on the first page. The details show the open question and the next step first.
+- On the Work page the head of the table stays in sight while you scroll, and a long next step has two lines.
+
 ### Fixed
 
 - A plan that waits for another one by its `Blocked-by:` line shows no next step any more, but what it waits for: in the Open plans window, in

@@ -159,10 +159,9 @@ export const homeCss=`
 /* it stands on the head picture, so it has the colours of the night in both looks */
 .homebar{position:relative;color-scheme:dark;color:var(--c-text);display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:6px 0 24px}
 .homebar h2{margin:0 auto 0 0;font:550 27px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.7px}
-.choice{display:flex;gap:2px;padding:3px;border-radius:11px;background:color-mix(in srgb,var(--c-n-glass) 88%,transparent);border:1px solid color-mix(in srgb,var(--c-n-star) 20%,transparent)}
-.choice button{padding:5px 13px;border-radius:8px;font-size:13px;color:var(--dim)}
-.choice button[aria-pressed=true]{color:var(--c-onfill)}
-.both{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px}
+.choice{display:flex;gap:2px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--c-n-glass) 88%,transparent);border:1px solid color-mix(in srgb,var(--c-n-star) 20%,transparent)}
+.choice button{height:32px;padding:0 13px;border-radius:9px;font-size:13px;color:var(--dim)}
+.both{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
 .both section:last-child{container-type:inline-size}
 @container(max-width:800px){.heat .thin{color:transparent}}
 .both section{border-radius:20px;padding:16px;min-width:0}
@@ -170,7 +169,7 @@ export const homeCss=`
 #around text{fill:var(--c-dim);font-size:12px;text-anchor:middle;pointer-events:none}
 #around .name{fill:var(--c-text);font-size:13px;font-weight:600}
 #around .tie{stroke:var(--c-link);stroke-opacity:.75}
-#around .me circle{fill:var(--c-fill);filter:drop-shadow(0 0 14px var(--c-n-edge))}#around .me text{fill:var(--c-onfill);font-size:15px;font-weight:600}
+#around .me circle{fill:var(--c-n-go);stroke:var(--c-heatrim);stroke-width:1.5;filter:drop-shadow(0 0 14px var(--c-n-edge))}#around .me text{fill:var(--c-onfill);font-size:15px;font-weight:600}
 #around .project{cursor:pointer;outline:none}#around .plain{cursor:grab}
 #around .project circle{stroke:var(--c-heatrim);stroke-width:1.5;filter:drop-shadow(0 0 9px color-mix(in srgb,var(--c-heat3) 60%,transparent))}
 #around .lit circle,#around .project:focus-visible circle{stroke:var(--c-text);stroke-width:3}

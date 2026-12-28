@@ -18,8 +18,8 @@ test('every colour stands in the palette, with a light and a dark value',()=>{
 const light=hex=>{const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b}
 const ratio=(a,b)=>{const [x,y]=[light(a),light(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05)}
 test('text is readable in both looks',()=>{
-  const on={text:'bg card field hover head pinned side ground chosen',dim:'bg card head pinned side ground',b:'bg card head pinned hover',onfill:'fill n-go n-go2',ok:'bg card',busy:'bg card',warn:'warnbg',bad:'badbg field',termtext:'term',toasttext:'toast',accent:'side ground chosen',
-    ask:'card field side',open:'card field side',hold:'card field side',done:'card field side','green-ink':'card field','red-ink':'card field','orange-ink':'card field','blue-ink':'card field','violet-ink':'card field','gray-ink':'card field','neutral-ink':'card field'}
+  const on={text:'bg card field hover pinned ground chosen',dim:'bg card pinned ground',b:'bg card pinned hover',onfill:'n-go n-go2',ok:'bg card',busy:'bg card',warn:'warnbg',bad:'badbg field',termtext:'term',toasttext:'toast',accent:'ground chosen',
+    ask:'card field',open:'card field',hold:'card field',done:'card field','green-ink':'card field','red-ink':'card field','orange-ink':'card field','blue-ink':'card field','violet-ink':'card field','gray-ink':'card field','neutral-ink':'card field'}
   for(const [ink,grounds] of Object.entries(on))for(const ground of grounds.split(' '))for(const i of [0,1]){
     const r=ratio(colours.get('c-'+ink)[i],colours.get('c-'+ground)[i])
     assert.ok(r>=4.5,`${ink} on ${ground}, ${i?'dark':'light'}: ${r.toFixed(2)}`)
@@ -40,7 +40,7 @@ test('the look a person chose is set before the page is drawn, by a script the p
 })
 // Now, Hours, Work, the map and the windows are one place: the same night, the same glass
 test('no page has greys of its own: every ground and line of the dark look is a night blue',()=>{
-  for(const name of 'bg card field hover head pinned edge rim radar term heat0 ground side chosen guide link hub'.split(' ')){
+  for(const name of 'bg card field hover pinned edge rim radar term heat0 ground chosen guide link hub'.split(' ')){
     const [r,,b]=[1,3,5].map(i=>parseInt(colours.get('c-'+name)[1].slice(i,i+2),16))
     assert.ok(b-r>=10,name+' '+colours.get('c-'+name)[1])
   }
