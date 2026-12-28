@@ -19,8 +19,9 @@ export const STEP = 'adım|step'
 export const RESUME = 'continue|resume|devam'
 // the comment that carries a block at the end of an answer, and the script that writes one
 export const TAG = 'devir|handoff'
-// the months as a day names them, January first, and the word before a day
+// the months as a day names them, January first, "at the latest", and the word before a day
 export const MONTHS = ['ocak', 'şubat', 'mart', 'nisan', 'mayıs', 'haziran', 'temmuz', 'ağustos', 'eylül', 'ekim', 'kasım', 'aralık']
+export const LATEST = 'en geç'
 export const DAY_WORD = 'tarih|date'
 // a step that goes live, in the old plans' language; the English words sit with their readers. It ends on a lookahead: \b is
 // ASCII-only and never matches after ı

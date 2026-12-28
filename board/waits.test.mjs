@@ -8,7 +8,7 @@ import { scan } from './scan.mjs'
 import { tracker } from './tracker.mjs'
 import { page } from './testpage.mjs'
 import * as waits from '../src/waits.ts'
-import { OLD_LIVE } from '../src/legacy.mjs'
+import { LATEST, MONTHS, OLD_LIVE } from '../src/legacy.mjs'
 
 const NOON=Date.parse('2026-12-28T12:00:00')
 const block=(next,question='-')=>'\n## HANDOFF 2026-12-27T10:00Z · abc\nWhere: here\nNext: '+next+'\nPitfall: -\nOpen question: '+question+'\n'
@@ -45,6 +45,28 @@ test('a day inside a name, a path, an address or code is no day, nor is one the 
   for(const text of ['read audit-2027-01-02.md','go on in .task/x-2027-01-02.md','2027-01-02-shop/ is the folder','open 2027-01-02.log','https://a.example/2027-01-02','run `after 2027-01-02`','after 2027-02-30','31.02.2027','after 2019-01-01','12027-01-02','2027-01-021'])
     assert.deepEqual(waits.daysIn(text),[],text)
   assert.ok(waits.daysIn('2027-01-02 '.repeat(500)).length<=8)
+})
+test('a day with no year is the one nearest to when the text was written, and only where the text waits for it',()=>{
+  const at=(text,wrote='2026-12-28')=>waits.daysIn(text,wrote)
+  for(const [text,want] of [
+    ['30 December: measure','2026-12-30'],['from 30 Dec','2026-12-30'],['after 4 Jan 08:21 UTC','2027-01-04'],['24 Dec the count','2026-12-24'],['due 3 May','2027-05-03'],
+    ['until 9 Sept.','2026-09-09'],['before 30 december','2026-12-30'],['28 '+MONTHS[11]+"'x the run",'2026-12-28'],['on it, '+LATEST+' 1 '+MONTHS[0],'2027-01-01'],
+  ])assert.deepEqual(at(text),[{day:want,sure:true}],text)
+  // written in January, the same words mean the December before
+  assert.deepEqual(at('after 30 Dec','2027-01-03'),[{day:'2026-12-30',sure:true}])
+  // only named: it may be what was, and no year says so
+  for(const text of ['asked 3 May, yes','put off on 24 December','the person, 30 Dec: dropped','the run of 29 Oct failed'])assert.deepEqual(at(text),[],text)
+  // no day at all, a year of its own, or a day no near year has
+  for(const text of ['after 3 markets','from 3 decisions','after 3 may be','after 31 Feb','after 29 Feb','read 30 Dec-list.md','after 30 Dec.md','after 30 Dec 2019','after 30 Dec, 2025','after 30 Dec 20261','run `after 30 Dec`'])assert.deepEqual(at(text),[],text)
+  // with no day it was written on, there is no year to take
+  for(const wrote of [undefined,'','2026-13-01'])assert.deepEqual(waits.daysIn('from 30 Dec',wrote),[])
+})
+test('the scan takes the year from the last change of the plan, so that it stays the same however late the board is read',t=>{
+  const read=root(t,{'a.md':'# a\n- [ ] 1. measure (on hold: from 30 December)\n'})
+  const file=Object.keys(read().cache.files)[0]
+  fs.utimesSync(file,new Date('2026-12-20T12:00:00Z'),new Date('2026-12-20T12:00:00Z'))
+  const all=read()
+  for(const now of [NOON,Date.parse('2027-08-01T12:00:00')])assert.equal(tracker(all,{},now).rows.find(r=>r.file==='a.md').day,'2026-12-30')
 })
 test('a row says prod and the day, from the question first, then the next step',t=>{
   const steps='# a\n- [ ] 1. a\n'
