@@ -11,12 +11,12 @@ import { wordsOf } from './steps.mjs'
 
 const NOON=Date.parse('2026-12-28T12:00:00')
 const block=(next,question='-')=>'\n## HANDOFF 2026-12-27T10:00Z · abc\nWhere: here\nNext: '+next+'\nPitfall: -\nOpen question: '+question+'\n'
-function row(t,text){
+function row(t,text,more={}){
   const base=fs.mkdtempSync(path.join(os.tmpdir(),'board-now-'))
   t.after(()=>fs.rmSync(base,{recursive:true,force:true}))
   const task=path.join(base,'root','shop','.task')
   fs.mkdirSync(task,{recursive:true})
-  fs.writeFileSync(path.join(task,'a.md'),text)
+  for(const [f,s] of Object.entries({'a.md':text,...more}))fs.writeFileSync(path.join(task,f),s)
   return tracker(scan(path.join(base,'config'),path.join(base,'root')),{},NOON).rows.find(r=>r.file==='a.md')
 }
 const items=(t,text)=>row(t,text)?.items??[]
@@ -145,6 +145,16 @@ test('the reason of a hold is no next step: the row keeps it apart, and only whi
   assert.deepEqual(of('# a\n- [ ] 1. a (on hold: from 2026-12-26)\n- [ ] 2. b (on hold: a key)\n'),[undefined,'from 2026-12-26'])
   assert.deepEqual(of('# a\n- [ ] 1. a [ask]\n'),[undefined,'your yes, it is marked [ask]'])
   assert.deepEqual(of('# a\n- [ ] 1. a (on hold: a key)\n- [ ] 2. b\n'),['2. b',undefined])
+})
+test('a plan that waits for another plan has no next step on the board, whatever its handoff says, until that one has no open step',t=>{
+  const text='# a\n\nBlocked-by: s4\n\n## Steps\n- [ ] 1. a\n- [ ] 2. b [tell]\n- [ ] 3. c [ask]\n- [ ] 4. d (on hold: from 2026-12-26)\n'
+  const of=(other,next='after 2027-01-03 deploy it',question='-')=>{const r=row(t,text+block(next,question),{'s4·first.md':other});return [r.step,r.next,r.wait,r.boxes.modes,brief(r.items),[r.day,r.prod]]}
+  const held=[['word','3',undefined],['due','4','2026-12-26']],modes={do:0,tell:0,ask:1,hold:3}
+  assert.deepEqual(of('# s4\n- [ ] 1. x\n'),[undefined,undefined,'Blocked-by s4',modes,held,[undefined,undefined]])
+  assert.deepEqual(of('# s4\n- [ ] 1. x\n','go','after 2027-01-05 to prod?').at(-1),['2027-01-05',true])
+  assert.deepEqual(of('# s4\n- [x] 1. x\n','go'),['1. a','go',undefined,{do:1,tell:1,ask:1,hold:1},held,[undefined,undefined]])
+  assert.equal(row(t,text).wait,'Blocked-by s4 (not found)')
+  assert.equal(row(t,text.replace('s4','the first plan')).wait,'its Blocked-by line cannot be read')
 })
 test('the card says what a plan with no free step waits for, never as its next step, and not twice',async()=>{
   const facts=async(more,it)=>{const p=await open([plan('w',{items:[item('due','count',{day:'2026-12-26',...it})],...more})]);return p.$('step').querySelectorAll('.fact').map(f=>f.querySelectorAll('strong')[0].textContent+': '+f.querySelectorAll('p')[0].textContent)}
