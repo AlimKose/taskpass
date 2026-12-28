@@ -195,6 +195,14 @@ test('a child process makes the page; one that dies or hangs is an error, not a 
   await assert.rejects(buildPage(dir,{},{file:child('dies.mjs',"throw Error('no scan')")}),/no scan/)
   await assert.rejects(buildPage(dir,{},{file:child('hangs.mjs','setInterval(()=>{},1000)'),limit:400}),/took longer/)
 })
+test('the helper does not end by itself, however long nobody uses it',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']})
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'board-idle-'))
+  const {server}=await companion(dir,{key:boardKey(dir),port:0,build:async()=>({html:'',projects:[]})})
+  t.after(()=>{server.close();server.closeAllConnections();fs.rmSync(dir,{recursive:true,force:true})})
+  t.mock.timers.tick(7*24*3600_000)
+  assert.equal(server.listening,true)
+})
 test('the helper stops only for the key',async t=>{
   const {post,load}=await serve(t,[])
   assert.equal((await post({action:'stop'},{token:'wrong'})).status,403)

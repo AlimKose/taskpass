@@ -16,7 +16,8 @@ to act. A path that breaks the rule is a bug.
 
 | Side effect | Code | Allowed triggers today | Kind | Status |
 |---|---|---|---|---|
-| Start the board's helper | `board/board.mjs` | the person starts the launcher; it starts one helper on 127.0.0.1 and ::1, or replaces one that runs an older code, and opens its address with a ticket for the key, good for one use within two minutes | P | opt-in, ends after 8 idle hours |
+| Start the board's helper | `board/board.mjs` | the person starts the launcher; it starts one helper on 127.0.0.1 and ::1, or replaces one that runs an older code, and opens its address with a ticket for the key, good for one use within two minutes | P | opt-in, runs until Windows ends |
+| Start the board's helper again | `wakeBoard`, `board/board.mjs --again` | a session starts on Windows and the person has opened the board before (`board/key` is there); nothing starts without that file, no browser opens; a helper that runs is replaced only when it names a lower version | H | opt-in by the first start of the launcher |
 | Make the board's page | `board/local.mjs`, `board/door.mjs`, `board/page.mjs` | a browser tab that holds the key, or the launcher's ticket for it, opens the address, never a site that embeds or reads it; it reads plans, chats and the time stamps of the transcripts and writes the cache and the hours under the user's config directory | P | no plan edits |
 | Store pins, status and private notes | `board/local.mjs`, `board/personal.mjs` | personal edits, import, or recovery of those saved edits on page load, revision checked | P + T | no plan edits |
 | Warn about lost connections or unsaved edits | `board/state.mjs`, `board/personal.mjs` | local helper checks and save results update the board and tab title, pending edits request a browser warning before leaving | P | no external notifications |
