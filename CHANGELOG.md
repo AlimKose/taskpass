@@ -5,6 +5,8 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-28
+
 ### Added
 
 - The README opens with a film of 30 seconds, from the board to the last step of a plan in VS Code.
@@ -345,6 +347,7 @@ First public version.
 - Panes for context use, tasks, sound and help.
 - Options `question_mark` and `font_patch`, and an optional status line.
 
+[0.4.2]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.2
 [0.4.1]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.1
 [0.4.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.4.0
 [0.3.0]: https://github.com/AlimKose/taskpass/releases/tag/v0.3.0
