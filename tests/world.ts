@@ -1,5 +1,7 @@
 // The test world: a folder, a store, git, a window and a clock in memory, beneath the plugin. Shared by the hook tests.
-import { mainThere, planTwin, projectLetter, saidCode, SANE_CODE, topNumbers } from '../src/names.mjs'
+import { mainThere, nameId, planTwin, projectLetter, saidCode, SANE_CODE, topNumbers } from '../src/names.mjs'
+import { readSteps } from '../src/plan.ts'
+import { planLinks } from '../src/plans.ts'
 import { codeAt } from '../src/title.ts'
 
 const BLOCK_AT = Date.parse('2026-10-30T10:00:00Z')
@@ -87,6 +89,9 @@ export type World = {
   // plan names of the repo's other worktrees
   farPlans?: string[]
   tops?: { exitCode: number; stdout: string } | 'throws'
+  // what scripts/blocked-by.mjs answers in place of what `files` say; how often it was asked
+  blockers?: { exitCode: number; stdout: string } | 'throws'
+  blockersAsked?: number
   // what session.info answers; unset platform = windows
   platform?: string
   transcriptPath?: string
@@ -363,6 +368,15 @@ export function engine(on: any, w: World) {
       const tops = topNumbers(names, projectLetter(repo) ?? '')
       const twin = e.argv[4] === '--name' ? planTwin(names, e.argv[5] ?? '') : null
       return { value: { stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...(w.tops ?? { exitCode: 0, stdout: `${JSON.stringify({ repo, tops, twin, main: mainThere(names, projectLetter(repo) ?? '') })}${nl}` }) } }
+    }
+    if (e.argv[1]?.endsWith('/scripts/blocked-by.mjs')) {
+      w.blockersAsked = (w.blockersAsked ?? 0) + 1
+      if (w.blockers === 'throws') throw new Error('timed out')
+      const left = e.argv.slice(4).flatMap(id => {
+        const them = Object.entries(w.files ?? {}).filter(([name, text]) => (nameId(name) ?? planLinks(text).id) === id).map(([name, text]) => readSteps(name, text))
+        return them.length === 0 ? [`${id} (not found)`] : them.every(s => s !== null && s.open === 0 && s.done > 0) ? [] : [id]
+      })
+      return { value: { stderr: '', isStdoutTruncated: false, isStderrTruncated: false, ...(w.blockers ?? { exitCode: 0, stdout: `${JSON.stringify(left)}${nl}` }) } }
     }
     ;(w.runs ??= []).push([...e.argv])
     ;(w.runCwds ??= []).push(ranIn)

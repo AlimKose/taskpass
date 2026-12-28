@@ -154,6 +154,56 @@ test('with only an [ask] step left Auto sends no step, stays on and says why', a
   expect(w.toasts).toEqual(['taskpass: Auto on hold: your yes, it is marked [ask]'])
 })
 
+// Blocked-by: a plan that waits for another sends nothing, whatever its boxes and the answer say
+const waiting = (line: string) => ['# w', '', line, '', '## Steps', '- [x] 1. a', '- [ ] 2. b', '', '## Findings', '- [ ] F1. c', ''].join(nl)
+const OPEN_PLAN = ['# s4', '', '- [x] 1. a', '- [ ] 2. b', ''].join(nl)
+const CLOSED_PLAN = ['# s4', '', '- [x] 1. a', '', '## Findings', '- [ ] F1. left', ''].join(nl)
+const oneTurn = async ($: any, on: any, w: World) => {
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: goOn(said('w.md', '2. b')) })
+  await settle()
+}
+const steps = (w: World) => sent(w).filter(t => t.startsWith('continue from'))
+for (const [name, line, over, why] of [
+  ['with an open step', 'Blocked-by: s4', { 's4·first.md': OPEN_PLAN }, 'Blocked-by s4'],
+  ['named by its ID line', 'Blocked-by: T4', { 'first.md': `ID: T4${nl}${OPEN_PLAN}` }, 'Blocked-by T4'],
+  ['that is not there', 'Blocked-by: s9', { 's4·first.md': CLOSED_PLAN }, 'Blocked-by s9 (not found)'],
+  ['of two, one still open', 'Blocked-by: s4, s6', { 's4·first.md': CLOSED_PLAN, 's6·more.md': OPEN_PLAN }, 'Blocked-by s6'],
+  ['in a line that cannot be read', 'Blocked-by: the first plan', { 's4·first.md': CLOSED_PLAN }, 'its Blocked-by line cannot be read'],
+] as [string, string, Record<string, string>, string][])
+  test(`Auto sends no step of a plan that waits for a plan ${name}, stays on and says why`, async ($, on) => {
+    const w = runWorld({ files: { 'w.md': waiting(line), ...over } })
+    await oneTurn($, on, w)
+    expect(steps(w)).toEqual([])
+    expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+    await $.turn.complete({ ...turn, answer: goOn(said('w.md', '2. b')) })
+    await settle()
+    expect(steps(w)).toEqual([])
+    expect(w.toasts.join(nl)).toContain(`Auto on hold: ${why}`)
+  })
+
+for (const blockers of ['throws', { exitCode: 1, stdout: '' }, { exitCode: 0, stdout: 'no json' }, { exitCode: 0, stdout: '{}' }] as World['blockers'][])
+  test(`a wait nobody could check holds the plan: ${JSON.stringify(blockers)}`, async ($, on) => {
+    const w = runWorld({ files: { 'w.md': waiting('Blocked-by: s4'), 's4·first.md': CLOSED_PLAN }, blockers })
+    await oneTurn($, on, w)
+    expect(steps(w)).toEqual([])
+  })
+
+test('once every step of the other plan is closed the next one goes out, its open findings hold nothing', async ($, on) => {
+  const w = runWorld({ files: { 'w.md': waiting('Blocked-by: s4'), 's4·first.md': CLOSED_PLAN } })
+  await oneTurn($, on, w)
+  expect(steps(w)).toEqual(['continue from .task/w.md: 2. b'])
+  expect(w.blockersAsked).toBeGreaterThan(0)
+})
+
+test('a plan with no Blocked-by line asks no program', async ($, on) => {
+  const w = runWorld({ files: { 'w.md': waiting('Parent: s0'), 's4·first.md': OPEN_PLAN } })
+  await oneTurn($, on, w)
+  expect(steps(w)).toEqual(['continue from .task/w.md: 2. b'])
+  expect(w.blockersAsked).toBeUndefined()
+})
+
 test('a renewal keeps the order too', async ($, on) => {
   const w = autoWorld()
   w.file = [block('x', '-'), STEPS].join(nl)
