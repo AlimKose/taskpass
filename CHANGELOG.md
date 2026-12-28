@@ -13,6 +13,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- The board reads a day with no year, such as `from 30 December`, where the plan waits for it. Its year is the one nearest to the last change
+  of the plan. A day that is only named, such as `asked 3 May`, still gives nothing.
 - Auto obeys the `Blocked-by:` line of a plan: it sends no step while a plan named there has an open step, and says which one. Until now only
   the plan tree showed the line. An ID no plan has, or a line that cannot be read, holds the plan too. The look needs Node.js 22.18 or newer.
 - A step stays on hold also when its reason breaks the form: over 80 characters, with brackets in it, or empty. Until now such a marker was read

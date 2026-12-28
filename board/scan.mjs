@@ -25,21 +25,22 @@ export function handoff(text) {
   return { left:get(WHERE), next:get(NEXT), question:openAsk(text)?.slice(0,600) ?? null }
 }
 // one higher when a plan is read in another way, so that no older reading is used
-const VERSION = 7
+const VERSION = 8
 const MAX_HELD = 200
-// what a text waits for: live = a yes to prod, days = the days it names
-const waitOf = (text,file) => ({...(asksProd(text,file) ? {live:true} : {}),days:daysIn(text)})
+// what a text waits for: live = a yes to prod, days = the days it names. wrote = the day the plan last changed, which gives a day
+// with no year its year
+const waitOf = (text,file,wrote) => ({...(asksProd(text,file) ? {live:true} : {}),days:daysIn(text,wrote)})
 // What a plan waits for by its own words: its question and its next step, and the steps on hold when nothing else can go on.
 // A held step that ships waits for a yes to prod unless its hold names a day or another step
-function waitsOf(name,text,said,next) {
+function waitsOf(name,text,said,next,wrote) {
   const {steps,findings,modes,held}=openWork(text)
   const list=held.slice(0,MAX_HELD).map(h=>{
-    const own=waitOf(h.hold,name)
+    const own=waitOf(h.hold,name,wrote)
     return {...h,...own,...(!own.live && !own.days.length && !/^after /i.test(h.hold) && asksProd(h.text,name) ? {live:true} : {})}
   })
   const step=said.next ?? next
   return {boxes:{open:steps[0]+findings[0],total:steps[1]+findings[1],steps,findings,modes},held:list,
-    waits:[...(said.question ? [{from:'the open question',...waitOf(said.question,name)}] : []),...(step ? [{from:'the next step',...waitOf(step,name)}] : []),...(held.length===steps[0]+findings[0] ? list.map(({text,live,days})=>({from:'a step on hold: '+text.slice(0,80),live,days,held:true})) : [])]}
+    waits:[...(said.question ? [{from:'the open question',...waitOf(said.question,name,wrote)}] : []),...(step ? [{from:'the next step',...waitOf(step,name,wrote)}] : []),...(held.length===steps[0]+findings[0] ? list.map(({text,live,days})=>({from:'a step on hold: '+text.slice(0,80),live,days,held:true})) : [])]}
 }
 export const nextAt = text => handoff(text).next ?? null
 function entries(dir) {
@@ -119,7 +120,7 @@ export function scan(config,root,old) {
         const row=planRow(name,text,st.mtimeMs)?.row
         const note=/^Note:[ \t]+(.+)$/m.exec(text.split(/^## /m,1)[0])?.[1]?.slice(0,160)
         const said=handoff(text)
-        const plan=row ? {title:text.match(/^# (.+)$/m)?.[1].slice(0,160) || name,next:row.next ?? row.hold,note,...waitsOf(name,text,said,row.next)} : null
+        const plan=row ? {title:text.match(/^# (.+)$/m)?.[1].slice(0,160) || name,next:row.next ?? row.hold,note,...waitsOf(name,text,said,row.next,new Date(st.mtimeMs).toISOString().slice(0,10))} : null
         const code=saidCode(text)
         files[p]={m:st.mtimeMs,s:st.size,plan,handoff:said,tree:anyPlan(name,text),...(code!==undefined && SANE_CODE.test(code) ? {code} : {})}
       } catch {failed.push(name);unread[d.name]=(unread[d.name] ?? 0)+1}
