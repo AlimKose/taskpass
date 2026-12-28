@@ -8,7 +8,7 @@ import { boundFile, inOrder, inPlace } from './place.ts'
 import { headOf } from './plan.ts'
 import { openChat } from './platform.ts'
 import { plain, SAFE_FILE } from './text.ts'
-import { DOC, namesProd, RUN_PROD } from './waits.ts'
+import { DOC, IN_NAME, namesProd, RUN_PROD } from './waits.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
 const ringing: Atom<boolean> = atom({ plugin: 'taskpass', key: 'ringing' } as const, false)
@@ -17,8 +17,6 @@ const goalNote = atom({ plugin: 'taskpass', key: 'goal' } as const, null)
 const asked: Atom<boolean> = atom({ plugin: 'taskpass', key: 'asked' } as const, false)
 const asks: Atom<string[]> = atom({ plugin: 'taskpass', key: 'asks' } as const, [])
 const CONTINUE_TEXT = 'continue'
-// prod as the first part of a longer name, "tools/prod-pending/x.mjs" or "--by prod-ops": what a thing is called, not where the step acts
-const IN_NAME = /(?<![\w-])prod(?:uction)?(?=[-_][a-z])/gi
 // with one of these in the Next the name may well be the target
 const ACTS = /\b(?:deploy|ship|releas|launch|publish|migrat|roll|cut|restart|reload|stop|start|push|apply|restore|drop|delet|truncat|updat|insert|ssh|scp|rsync|psql|docker|kubectl|systemctl|curl)|--?(?:env|environment|target|host|stage|context|profile|project)\b/i
 // a migration that is to be written is no act; one that runs on something is

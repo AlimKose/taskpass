@@ -36,6 +36,25 @@ export function saysNow(r){
   return {ask,text:(ask?r.question:r.pending&&(r.next||r.step))||''}
 }
 
+// The red chips at the start of that line: what the plan waits for by its own words. day = YYYY-MM-DD
+export function chipsOf(r){
+  const by=what=>r.from?.[what]?', by '+r.from[what]:''
+  const out=[]
+  if(r.pending&&r.prod)out.push({text:'Prod',title:'Waits for your yes to go to prod'+by('prod')})
+  if(r.pending&&r.day){
+    const [y,m,d]=r.day.split('-')
+    out.push({text:Number(d)+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]+' '+y.slice(2),title:'Waits for this day'+by('day')})
+  }
+  return out
+}
+// open of all boxes of the plan, 34/67
+export function openOf(r){
+  const b=r.boxes
+  if(!b||!b.total)return {text:'–',title:''}
+  const part=([open,total],one)=>total?open+' of '+total+' '+one+(total===1?'':'s'):''
+  return {text:b.open+'/'+b.total,title:'Open: '+[part(b.steps,'step'),part(b.findings,'finding')].filter(Boolean).join(', ')}
+}
+
 export async function start(){
   const $=id=>document.getElementById(id)
   const node=(tag,text,cls)=>{
@@ -396,6 +415,13 @@ export async function start(){
       const say=saysNow(r),now=node('span',say.text||(r.file&&!r.pending?'No open steps':'–'),say.text?'now':'now none')
       now.title=say.text
       if(say.ask)now.prepend(node('span','Question','flag'))
+      for(const c of chipsOf(r).reverse()){
+        const chip=node('span',c.text,'chip')
+        chip.dataset.tone='red';chip.title=c.title
+        now.prepend(chip)
+      }
+      const count=openOf(r),open=node('span',count.text,'open')
+      open.title=count.title
       const state=states('Set status');state.value=status(r)
       state.dataset.tone=tone[state.value]||'neutral'
       state.setAttribute('aria-label','Status · '+title)
@@ -406,7 +432,7 @@ export async function start(){
       if(r.dir)actions.append(compact(editor(r),'Code'),compact(terminal(r),'Term','Open Terminal in '+r.project))
       const date=node('span',r.at===undefined?'–':fmt(r.at),'date')
       if(r.at!==undefined)date.title='Last activity · '+new Date(r.at).toLocaleString('en-GB')
-      line.append(pin,date,project,who,now,state,note,actions)
+      line.append(pin,date,project,who,open,now,state,note,actions)
       list.append(line)
     }
     $('range').textContent=view.length?(page*60+1)+'–'+(page*60+view.length)+' of '+hits.length:'0 items'

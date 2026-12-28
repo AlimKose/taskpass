@@ -3,6 +3,7 @@ import { ARCHIVE_NAME } from '../src/text.ts'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { SAFE_FILE } from '../src/names.mjs'
+import { dayOf } from '../src/waits.ts'
 import { folderOf, keyOf, planOfTitle } from './chats.mjs'
 import { chatUrl, fileUrl, folderUrl } from './links.mjs'
 
@@ -10,7 +11,23 @@ const MAX_SESSIONS = 20_000
 const validId = s => typeof s === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/i.test(s)
 const label = s => typeof s === 'string' ? s.slice(0, 120) : ''
 
-export function tracker(all, previous = {}) {
+// the day of the person who reads the board, by the clock of this machine
+function today(now) {
+  const d = new Date(now)
+  return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+}
+// prod = the plan waits for a yes to prod; day = the one it waits for: what the question says, else the next step, else the nearest
+// one of the steps on hold. from = which of them said it
+function waitsFor(plan, day) {
+  const list = plan?.waits ?? []
+  const live = list.find(w => w.live)
+  const days = list.map(w => ({ ...w, day: dayOf(w.days, day) })).filter(w => w.day)
+  const next = days.find(w => !w.held) ?? days.sort((a, b) => (a.day < b.day ? -1 : 1))[0]
+  if (!live && !next) return {}
+  return { ...(live ? { prod: true } : {}), ...(next ? { day: next.day } : {}), from: { ...(live ? { prod: live.from } : {}), ...(next ? { day: next.from } : {}) } }
+}
+export function tracker(all, previous = {}, now = Date.now()) {
+  const day = today(now)
   const { found, windows, bonds, cache, chats, stats } = all
   const dirs = new Map(found.map(p => [keyOf(p.dir), p]))
   const folders = new Map(found.map(p => [folderOf(p.dir), p]))
@@ -57,7 +74,7 @@ export function tracker(all, previous = {}) {
         id, project: home.name, dir: home.dir, editor:folderUrl(home.dir), file, url: pathToFileURL(p).href, code: fileUrl(p),
         title: plan?.title ?? file.slice(0,-3), at: info.m, chats: [],
         left: info.handoff?.left, next: info.handoff?.next, question: info.handoff?.question,
-        step: plan?.next, pending: !!plan, note: [plan?.due,plan?.note].filter(Boolean).join(' · '),
+        step: plan?.next, pending: !!plan, ...(plan?.boxes ? { boxes: plan.boxes } : {}), ...waitsFor(plan, day), note: [plan?.due,plan?.note].filter(Boolean).join(' · '),
         prompt: 'Continue from .task/' + file + ' in ' + home.dir + '. First verify the project folder and read the latest handoff block in this file. Check the current files and open steps. Summarize where we left off and continue with the next unblocked step. Respect holds and ask before any action requiring approval. If the plan is complete, stop.'
       })
     }

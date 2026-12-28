@@ -8,6 +8,7 @@ import { scan } from './scan.mjs'
 import { tracker } from './tracker.mjs'
 import { page } from './testpage.mjs'
 import * as waits from '../src/waits.ts'
+import { OLD_LIVE } from '../src/legacy.mjs'
 
 const NOON=Date.parse('2026-12-28T12:00:00')
 const block=(next,question='-')=>'\n## HANDOFF 2026-12-27T10:00Z · abc\nWhere: here\nNext: '+next+'\nPitfall: -\nOpen question: '+question+'\n'
@@ -54,6 +55,14 @@ test('a row says prod and the day, from the question first, then the next step',
   assert.deepEqual(of('read docs/prod-x.md and audit-2027-01-02.md'),[undefined,undefined])
   assert.deepEqual(of('go on'),[undefined,undefined])
 })
+test('a tool or a plan named after prod, or a word that says what is live, gives no chip',()=>{
+  for(const text of ['first command node tools/prod-pending/index.mjs --status','step 4 of .task/prod-batch-prep.md','a read-only prod-watch sweep',OLD_LIVE[0]+' panel'])assert.equal(waits.asksProd(text,'a.md'),false,text)
+  for(const text of ['ship it with the prod batch','the prod question, first command node tools/prod-pending/index.mjs','deploy it',OLD_LIVE[1]])assert.equal(waits.asksProd(text,'a.md'),true,text)
+})
+test('a row keeps which text said it',t=>{
+  assert.deepEqual(row(t,'# a\n- [ ] 1. a\n'+block('after 2026-12-30 go','to prod?')).from,{prod:'the open question',day:'the next step'})
+  assert.deepEqual(row(t,'# a\n- [ ] 1. measure (on hold: from 2026-12-30)\n').from,{day:'a step on hold: 1. measure'})
+})
 test('with no handoff the step itself speaks',t=>{
   const r=row(t,'# a\n- [ ] 1. deploy it after 2026-12-30\n')
   assert.deepEqual([r.prod,r.day],[true,'2026-12-30'])
@@ -82,11 +91,11 @@ test('the scan keeps the held steps with their reason, and an older cache is rea
 })
 test('the chips stand first in the line, red, and the Open column says the count',async()=>{
   const plan=more=>({id:'plan:a',project:'shop',dir:'C:/shop',file:'a.md',title:'a',at:1,chats:[],pending:true,prompt:'x',next:'measure',...more})
-  const p=await page([plan({recent:true,prod:true,day:'2026-12-24',question:'go?',boxes:{open:34,total:67,steps:[30,60],findings:[4,7]}})])
+  const p=await page([plan({recent:true,prod:true,day:'2026-12-24',from:{prod:'the open question',day:'the next step'},question:'go?',boxes:{open:34,total:67,steps:[30,60],findings:[4,7]}})])
   const now=p.rows()[0].querySelector('.now'),chips=now.querySelectorAll('.chip')
   assert.equal(now.textContent,'go?Prod24 Dec 26Question')
   assert.deepEqual(chips.map(c=>[c.textContent,c.dataset.tone]),[['Prod','red'],['24 Dec 26','red']])
-  assert.ok(chips.every(c=>c.title))
+  assert.deepEqual(chips.map(c=>c.title),['Waits for your yes to go to prod, by the open question','Waits for this day, by the next step'])
   const open=p.rows()[0].querySelector('.open')
   assert.equal(open.textContent,'34/67')
   assert.match(open.title,/30 of 60 steps.*4 of 7 findings/)

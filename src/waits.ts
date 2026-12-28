@@ -1,5 +1,6 @@
-// What a text of a plan waits for, read from its words alone: a yes of the person to prod.
-import { DOC_READ, DOC_RUN, LIVE } from './legacy.mjs'
+// What a text of a plan waits for, read from its words alone: a yes of the person to prod, or a day.
+import { DAY_WORD, DOC_READ, DOC_RUN, LIVE, LIVE_NOW, MONTHS } from './legacy.mjs'
+import { saneDay } from './plans.ts'
 
 // a step that names prod waits for the person: word-bounded, so "product" passes
 export const RUN_PROD = new RegExp(`\\bprod(?:uction)?\\b|\\b${LIVE}|\\bdeploy`, 'i')
@@ -30,4 +31,42 @@ export const namesProd = (step: string, file: string | null): boolean => {
   if (!RUN_PROD.test(rest)) return false
   if (GOES_LIVE.test(rest.replace(DOC, ' '))) return true
   return RUN_PROD.test(rest.replace(DOC, (doc: string, at: number) => (onlyRead(rest.slice(0, at), rest.slice(at + doc.length)) ? ' ' : doc)))
+}
+// prod as the first part of a longer name, "tools/prod-pending/x.mjs" or "--by prod-ops": what a thing is called, not where the step acts
+export const IN_NAME = /(?<![\w-])prod(?:uction)?(?=[-_][a-z])/gi
+const STATE = new RegExp(LIVE_NOW, 'gi')
+// what the board marks as a wait for a yes to prod. Narrower than namesProd, by which Auto stands still in doubt: a tool or a plan
+// named after prod, and a word that says what is live, would mark half of the plans
+export const asksProd = (text: string, file: string | null): boolean => namesProd(text.replace(IN_NAME, ' ').replace(STATE, ' '), file)
+
+// A day as plans write it: 2026-12-30, also with a time behind it, 30.12.2026, 30 Dec 2026. A day with no year is not read. One
+// inside a file name, a path or an address names a thing, not a day to wait for
+const EN = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+const DAY = new RegExp(`(?<![\\w./\\\\-])(?:(\\d{4}-\\d\\d-\\d\\d)(?=T\\d\\d:\\d\\d|(?![\\w/\\\\-]|\\.\\w))|(\\d{1,2})(?:\\.(\\d{1,2})\\.| (${EN.join('|')}|${MONTHS.join('|')})[a-z]{0,6} )(\\d{4})(?![\\w/\\\\-]|\\.\\w))`, 'giu')
+// right before a day these say that it is waited for, as does a day that opens the text
+const WAITS = new RegExp(`(?:^|~|(?<![\\p{L}\\p{N}])(?:after|from|by|until|till|before|due|look|${DAY_WORD}):?)\\s*$`, 'iu')
+// days {0..8} of a text, its first {600} characters
+const MAX_DAYS = 8
+const MAX_CHARS = 600
+export type WaitDay = { day: string; sure?: true }
+// sure = the text waits for that day; the others are only named, and may be what was: "put off on 2026-12-24"
+export function daysIn(text: string): WaitDay[] {
+  const said = text.slice(0, MAX_CHARS).replace(/`[^`]*`/g, ' _ ')
+  const out: WaitDay[] = []
+  for (const m of said.matchAll(DAY)) {
+    const name = m[4]?.toLowerCase()
+    const month = name === undefined ? Number(m[3]) : (EN.indexOf(name) + 1 || MONTHS.indexOf(name) + 1)
+    const day = m[1] ?? `${m[5]}-${String(month).padStart(2, '0')}-${(m[2] as string).padStart(2, '0')}`
+    if (!saneDay(day)) continue
+    out.push({ day, ...(WAITS.test(said.slice(0, m.index)) ? { sure: true as const } : {}) })
+    if (out.length === MAX_DAYS) break
+  }
+  return out
+}
+// the day that counts on the reader's own day today: the first one the text waits for, come or not, else the first one named that
+// has not passed
+export function dayOf(days: readonly WaitDay[], today: string): string | null {
+  const sure = days.filter(d => d.sure)
+  const list = (sure.length > 0 ? sure : days.filter(d => d.day >= today)).map(d => d.day)
+  return list.sort()[0] ?? null
 }

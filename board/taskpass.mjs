@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {byDate,needsMe,putAway,saysNow,start,tableCSV} from './personal.mjs'
+import {byDate,chipsOf,needsMe,openOf,putAway,saysNow,start,tableCSV} from './personal.mjs'
 const logo='data:image/svg+xml;base64,'+readFileSync(new URL('../brand/taskpass-logo.svg',import.meta.url)).toString('base64')
 import {statuses,validateBackup,openState} from './state.mjs'
 import {placeNames,planMap,mapCss} from './map-view.mjs'
@@ -98,7 +98,7 @@ circle[data-name]{cursor:pointer;fill:var(--c-spot);stroke:var(--c-bg);stroke-wi
 circle[data-name]:hover,circle.chosen,circle[data-name]:focus{fill:var(--c-text);r:6px;stroke:var(--c-focus);stroke-width:3px}
 #caption{min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .table{border:1px solid var(--edge);border-radius:12px;background:var(--c-card);overflow:auto}
-.row{display:grid;grid-template-columns:34px 92px minmax(95px,.62fr) minmax(180px,1.5fr) minmax(220px,2.3fr) 167px minmax(150px,1fr) 180px;align-items:center;gap:7px;padding:0 12px;min-width:1194px;height:46px;border-bottom:1px solid var(--c-edge)}
+.row{display:grid;grid-template-columns:34px 92px minmax(86px,.62fr) minmax(180px,1.5fr) 50px minmax(220px,2.3fr) 167px minmax(120px,1fr) 170px;align-items:center;gap:7px;padding:0 12px;min-width:1199px;height:46px;border-bottom:1px solid var(--c-edge)}
 .row:last-child{border:none}
 .row>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.h{background:var(--c-head);font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--c-dim);height:35px}
@@ -124,6 +124,8 @@ select[data-tone],option[data-tone]{color:var(--ink);background-color:var(--bg);
 .row .who>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:1px 5px 1px 0;line-height:19px}
 .row .who .file{font-size:12px;line-height:17px}
 .now{font-size:13px}.now.none{color:var(--dim)}
+.open{font-size:13px;font-variant-numeric:tabular-nums}
+.chip{color:var(--ink);background:var(--bg);border:1px solid var(--border);font-size:11px;font-weight:650;padding:1px 6px;margin-right:5px;border-radius:4px}
 .file{color:var(--c-dim);font-family:Consolas,monospace}
 .row .actions{gap:4px;justify-content:flex-end}
 .row.h span:last-child{text-align:right;padding-right:5px}
@@ -151,10 +153,10 @@ p{margin:5px 0 12px}
 pre{white-space:pre-wrap;background:var(--c-term);color:var(--c-termtext);font:13px/1.55 Consolas,monospace;padding:14px;border-radius:8px}
 #toast:not(:empty){position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--c-toast);color:var(--c-toasttext);border-radius:9px;padding:10px 16px}
 @media(max-width:1060px){.filters{flex-wrap:wrap}.filters select{max-width:44%}.filters input{flex-basis:100%}aside{width:164px}header{gap:10px}}
-@media(max-width:670px){header{display:block}.top h1{font-size:21px}aside{display:none}.filters select{flex:1}.row{min-width:1194px}nav{gap:0}}
+@media(max-width:670px){header{display:block}.top h1{font-size:21px}aside{display:none}.filters select{flex:1}.row{min-width:1199px}nav{gap:0}}
 `
 export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},now){
-  const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,saysNow].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
+  const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,saysNow,chipsOf,openOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
   const policy="default-src 'none'; img-src data:; style-src "+hash(css+mapCss+homeCss)+"; script-src "+hash(early)+" "+hash(script)+"; base-uri 'none'; form-action 'none'; connect-src "+(access?.origin || "'none'")
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><link rel="icon" href="${logo}"><title>Taskpass · Work queue</title><style>${css}${mapCss}${homeCss}</style><script>${early}</script></head>
 <body><div id="syncAlert" hidden><span id="syncMessage" role="alert"></span><button id="saveCopy">Export JSON</button><button id="retry">Retry</button></div>
@@ -165,7 +167,7 @@ export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},
 <header id="workHead"><div class="head"><div class="filters"><input type="search" id="find" aria-label="Search" maxlength="120" placeholder="Search projects, sessions, plans and notes"><select id="project" aria-label="Project"></select><select id="filter" aria-label="Status"></select><button id="clear">Reset</button></div><div id="projectBar"><button id="pinProject">Pin project</button><button id="treeOpen">Plan map</button><div id="shortcuts" aria-label="Pinned projects"></div></div><nav id="tabs"></nav></div>
 <aside><svg id="radar" viewBox="0 0 208 208" aria-label="Last project activity. The outer ring includes 30 days and older.">
 <circle cx="104" cy="104" r="91" class="disc"/><g class="rings"><circle cx="104" cy="104" r="38"/><circle cx="104" cy="104" r="63"/><circle cx="104" cy="104" r="91"/><path d="M104 13V195M13 104H195" stroke-dasharray="3 4"/></g><text x="104" y="108">Now</text><text x="104" y="70">7d</text><text x="104" y="45">15d</text><text x="104" y="17">30d+</text></svg><div id="caption"></div></aside></header>
-<main id="workList">${warnings.map(w=>'<p class="warning">'+esc(w)+'</p>').join('')}<div class="table"><div class="row h"><span>Pin</span><button id="byDate">Date</button><span>Project</span><span>Session / plan</span><span>Question / next step</span><span>Status</span><span>Private note</span><span>Actions</span></div><div id="list"></div></div>
+<main id="workList">${warnings.map(w=>'<p class="warning">'+esc(w)+'</p>').join('')}<div class="table"><div class="row h"><span>Pin</span><button id="byDate">Date</button><span>Project</span><span>Session / plan</span><span title="Open steps and findings of all">Open</span><span>Question / next step</span><span>Status</span><span>Private note</span><span>Actions</span></div><div id="list"></div></div>
 <footer><span id="range"></span><span>Reload the page to refresh</span><button id="prev">Previous</button><button id="next">Next</button></footer></main>
 <dialog id="chooser" aria-labelledby="chooserTitle"><button class="close" aria-label="Close">×</button><h2 id="chooserTitle">Pin project</h2><div id="choices"></div></dialog>
 <dialog id="tree" aria-labelledby="treeTitle"><button class="close" aria-label="Close">×</button><div class="mapbar"><h2 id="treeTitle">Plan map</h2><select id="mapProject" aria-label="Project"></select>

@@ -253,13 +253,28 @@ function walk({ lines, boxes, found }: Pick<ReturnType<typeof scanPlan>, 'lines'
   return { first, holds, subOpen, stuck }
 }
 
-// the open boxes that wait, of steps and findings: held itself, or every open sub-box is. readSteps counts held findings only when no
-// step is free, as Auto needs it; here all count
-export function heldCount(text: string): number {
+// what is open in a plan: the outermost steps and findings, open and all, and those that wait: held itself, or every open sub-box is.
+// readSteps counts held findings only when no step is free, as Auto needs it; here all count
+export type HeldBox = { text: string; hold: string; finding?: true }
+export function openWork(text: string): { steps: [number, number]; findings: [number, number]; held: HeldBox[] } {
   const { lines, boxes, found } = scanPlan(text)
-  const held = (b: PlanBox) => (holdOf(b.text) ?? holdOf(wholeOf(lines, b))) !== null
-  return walk({ lines, boxes, found: [] }).holds.length + outermost(found).filter(b => b.open && held(b)).length
+  const { stuck } = walk({ lines, boxes, found: [] })
+  const steps = outermost(boxes)
+  const fouter = outermost(found)
+  const held = (b: PlanBox, finding: boolean): HeldBox[] => {
+    if (!b.open) return []
+    const all = wholeOf(lines, b)
+    const own = holdOf(b.text)
+    const said = own ?? holdOf(all)
+    const hold = said ?? stuck.get(b)
+    if (hold === undefined) return []
+    const bare = own !== null ? withoutHold(b.text) + all.slice(b.text.length) : said !== null ? withoutHold(all) : all
+    return [{ text: cutWords(plain(bare), MAX_STEP_CHARS), hold, ...(finding ? { finding: true as const } : {}) }]
+  }
+  const count = (bs: PlanBox[]): [number, number] => [bs.filter(b => b.open).length, bs.length]
+  return { steps: count(steps), findings: count(fouter), held: [...steps.flatMap(b => held(b, false)), ...fouter.flatMap(b => held(b, true))] }
 }
+export const heldCount = (text: string): number => openWork(text).held.length
 
 // The plain Stop block uses the same order, sub-boxes and Findings as Auto.
 export function nextBoxLine(text: string): string | null {

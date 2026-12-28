@@ -6,6 +6,8 @@ import { isPlanFile, planRow } from '../src/plans.ts'
 import { anyPlan, GOALS_FILE, readGoals } from '../src/tree.ts'
 import { saidCode, SANE_CODE } from '../src/names.mjs'
 import { openAsk } from '../src/block.ts'
+import { openWork } from '../src/plan.ts'
+import { daysIn, asksProd } from '../src/waits.ts'
 import { HEAD, WHERE, NEXT } from '../src/legacy.mjs'
 import { readWindows } from './windows.mjs'
 import { folderOf } from './chats.mjs'
@@ -21,6 +23,23 @@ export function handoff(text) {
     return s && s!=='-' ? s : null
   }
   return { left:get(WHERE), next:get(NEXT), question:openAsk(text)?.slice(0,600) ?? null }
+}
+// one higher when a plan is read in another way, so that no older reading is used
+const VERSION = 6
+const MAX_HELD = 200
+// what a text waits for: live = a yes to prod, days = the days it names
+const waitOf = (text,file) => ({...(asksProd(text,file) ? {live:true} : {}),days:daysIn(text)})
+// What a plan waits for by its own words: its question and its next step, and the steps on hold when nothing else can go on.
+// A held step that ships waits for a yes to prod unless its hold names a day or another step
+function waitsOf(name,text,said,next) {
+  const {steps,findings,held}=openWork(text)
+  const list=held.slice(0,MAX_HELD).map(h=>{
+    const own=waitOf(h.hold,name)
+    return {...h,...own,...(!own.live && !own.days.length && !/^after /i.test(h.hold) && asksProd(h.text,name) ? {live:true} : {})}
+  })
+  const step=said.next ?? next
+  return {boxes:{open:steps[0]+findings[0],total:steps[1]+findings[1],steps,findings},held:list,
+    waits:[...(said.question ? [{from:'the open question',...waitOf(said.question,name)}] : []),...(step ? [{from:'the next step',...waitOf(step,name)}] : []),...(held.length===steps[0]+findings[0] ? list.map(({text,live,days})=>({from:'a step on hold: '+text.slice(0,80),live,days,held:true})) : [])]}
 }
 export const nextAt = text => handoff(text).next ?? null
 function entries(dir) {
@@ -95,13 +114,14 @@ export function scan(config,root,old) {
         const st=planStat(p)
         if(!st) throw Error()
         const prev=old?.files?.[p]
-        if(prev && prev.s===st.size && prev.m===st.mtimeMs && old.boardVersion===5) {files[p]=prev;continue}
+        if(prev && prev.s===st.size && prev.m===st.mtimeMs && old.boardVersion===VERSION) {files[p]=prev;continue}
         const text=fs.readFileSync(p,'utf8')
         const row=planRow(name,text,st.mtimeMs)?.row
         const note=/^Note:[ \t]+(.+)$/m.exec(text.split(/^## /m,1)[0])?.[1]?.slice(0,160)
-        const plan=row ? {title:text.match(/^# (.+)$/m)?.[1].slice(0,160) || name,next:row.next ?? row.hold,note} : null
+        const said=handoff(text)
+        const plan=row ? {title:text.match(/^# (.+)$/m)?.[1].slice(0,160) || name,next:row.next ?? row.hold,note,...waitsOf(name,text,said,row.next)} : null
         const code=saidCode(text)
-        files[p]={m:st.mtimeMs,s:st.size,plan,handoff:handoff(text),tree:anyPlan(name,text),...(code!==undefined && SANE_CODE.test(code) ? {code} : {})}
+        files[p]={m:st.mtimeMs,s:st.size,plan,handoff:said,tree:anyPlan(name,text),...(code!==undefined && SANE_CODE.test(code) ? {code} : {})}
       } catch {failed.push(name);unread[d.name]=(unread[d.name] ?? 0)+1}
     }
   }
@@ -120,6 +140,6 @@ export function scan(config,root,old) {
   }
   const talks=talksFor(config,found,old?.talks)
   const windows=readWindows(path.join(os.homedir(),'AppData','Roaming','Code'))
-  return {found,chats,bonds,windows,stats:{failed,unread,talks:Object.keys(talks).length},cache:{boardVersion:5,files,talks}}
+  return {found,chats,bonds,windows,stats:{failed,unread,talks:Object.keys(talks).length},cache:{boardVersion:VERSION,files,talks}}
 }
 
