@@ -99,9 +99,9 @@ test('the pages name the shipped version, and the picture texts show the default
 })
 
 test('README and site open with the question, then show it, then say how to get and try it, and that Auto is off at first', () => {
-  for (const [f, end] of [['README.md', '\n## '], ['docs/index.html', '<h2']]) {
+  for (const [f, end, shown] of [['README.md', '\n## ', ['https://github.com/user-attachments/assets/', 'Auto is off until you click it']], ['docs/index.html', '<h2', ['Auto is off until you click it', 'handoff-light.webp']]]) {
     const top = read(f).split(end)[0].replace(/\s+/g, ' ')
-    const marks = ['Where were we? What happened? What is next?', 'Auto is off until you click it', 'handoff-light.webp', '/plugin marketplace add AlimKose/taskpass /plugin install taskpass@taskpass', 'https://github.com/AlimKose/taskpass-example']
+    const marks = ['Where were we? What happened? What is next?', ...shown, '/plugin marketplace add AlimKose/taskpass /plugin install taskpass@taskpass', 'https://github.com/AlimKose/taskpass-example']
     const places = marks.map(m => top.indexOf(m))
     assert.ok(!places.includes(-1), `${f}: no "${marks[places.indexOf(-1)]}" before the first section`)
     assert.deepEqual(places, [...places].sort((a, b) => a - b), `${f}: order`)
@@ -123,6 +123,14 @@ test('the film starts only on a click, is small, and stands on the page in words
   // the first screen leads to it, on the site and in the README
   assert.ok(index.split('<h2')[0].includes('href="#film"'))
   assert.ok(read('README.md').split('\n## ')[0].includes('https://alimkose.github.io/taskpass/#film'))
+})
+
+test('the README opens with a film in the player of GitHub, and says in words what it shows', () => {
+  // GitHub draws a player only for an uploaded file whose address stands alone in its paragraph
+  const [, film, words] = /\n\n(https:\/\/github\.com\/user-attachments\/assets\/[^\s]+)\n\n([^]+?)\n\n/.exec(read('README.md').split('\n## ')[0]) ?? []
+  assert.match(film ?? '', /\/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/)
+  // a silent film needs its content in words (WCAG 2.2, 1.2.1)
+  assert.match(words, /^\*30 seconds, no sound\.[^]{100,}\*$/)
 })
 
 test('every picture has a text, a size and a dark twin', () => {
