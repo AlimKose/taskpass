@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto'
 import { personalPage } from './taskpass.mjs'
 
 const html=personalPage({rows:[],warnings:[]},0)
-const css=/<style>(.*?)<\/style>/s.exec(html)[1].replace(/url\([^)]*\)/g,'')
+const css=/<style>(.*?)<\/style>/s.exec(html)[1].replace(/url\([^)]*\)|\/\*.*?\*\//gs,'')
 const palette=/:root\{color-scheme:light dark;(.*?)\n\}/s.exec(css)?.[1]??''
 const colours=new Map([...palette.matchAll(/--([\w-]+):light-dark\((#[0-9a-f]{6}),(#[0-9a-f]{6})\)/g)].map(([,name,light,dark])=>[name,[light,dark]]))
 

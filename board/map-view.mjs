@@ -352,19 +352,19 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
   }
 }
 export const mapCss=`
-#tree{--bg:var(--c-ground);--side:var(--c-side);--line:var(--c-edge);--text:var(--c-text);--accent:var(--c-accent);background:var(--bg);width:97vw;height:95vh;max-width:none;max-height:none;padding:0;overflow:hidden;border-color:var(--line)}
+#tree{--bg:var(--c-ground);--pane:color-mix(in srgb,var(--c-side) 72%,transparent);--line:light-dark(var(--c-edge),color-mix(in srgb,var(--c-n-star) 12%,transparent));--text:var(--c-text);--accent:var(--c-accent);background:none;backdrop-filter:none;width:100%;height:100%;max-width:none;max-height:none;padding:0;overflow:hidden;border:0;border-radius:0}
 #tree[open]{display:grid;grid-template:auto minmax(0,1fr)/300px minmax(0,1fr) 330px}
 #tree [data-tone=open]{--c:var(--c-open)}#tree [data-tone=ask]{--c:var(--c-ask)}#tree [data-tone=hold]{--c:var(--c-hold)}#tree [data-tone=done]{--c:var(--c-done)}
 #tree button:hover,#tree a:hover{color:var(--text);background:var(--c-hover)}
 #tree :focus-visible{outline-color:var(--accent)}
-#tree .mapbar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:9px 60px 9px 18px;background:var(--side);border-bottom:1px solid var(--line)}
+#tree .mapbar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:9px 60px 9px 18px;background:var(--pane);border-bottom:1px solid var(--line)}
 #tree .close{position:absolute;top:8px;right:14px;z-index:1}
 #treeTitle{margin:0;font-size:16px;font-weight:600}
 .mapbar label{display:flex;gap:6px;align-items:center;cursor:pointer}
 #tree .mapbar select{width:auto;max-width:220px;padding:5px 8px}
 #tree #mapDone{accent-color:var(--accent)}
 #mapFind{width:200px;padding:5px 10px}
-#mapFit{height:32px;padding:0 12px;border:1px solid var(--c-rim);background:var(--c-field)}
+#mapFit{height:32px;padding:0 12px;border:1px solid light-dark(var(--c-rim),color-mix(in srgb,var(--c-n-star) 17%,transparent));background:var(--thin)}
 .key{display:flex;gap:14px;margin-left:auto;font-size:13px;color:var(--dim)}
 .key span:before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--c)}
 #mapMain{position:relative;min-height:0;overflow:hidden}
@@ -378,14 +378,14 @@ export const mapCss=`
 #mapSvg .dim .dot,#mapSvg .dim .ring circle{opacity:.16}
 #mapSvg .hit{fill:transparent}
 #mapSvg .dot{fill:var(--c-hub)}
-#mapSvg .root .dot{fill:var(--c-root)}#mapSvg .sub .dot{fill:var(--c-sub)}#mapSvg .plan .dot{fill:var(--c)}
+#mapSvg :is(.root,.branch) .dot{filter:drop-shadow(0 0 7px color-mix(in srgb,var(--c-accent) 80%,transparent))}#mapSvg .root .dot{fill:var(--c-root)}#mapSvg .sub .dot{fill:var(--c-sub)}#mapSvg .plan .dot{fill:var(--c)}
 #mapSvg .node:hover .dot,#mapSvg .node:focus-visible .dot,#mapSvg .chosen .dot{fill:var(--accent)}
 #mapSvg .chosen .dot{stroke:var(--text);stroke-width:1.5;vector-effect:non-scaling-stroke}
 #mapSvg .ring circle{fill:none;stroke:var(--c-guide);stroke-width:1.3}
 #mapSvg .ring .arc{stroke:var(--c)}
 #mapSvg text{fill:var(--text);stroke:var(--bg);stroke-linejoin:round;stroke-width:4;paint-order:stroke;pointer-events:none;transition:opacity .15s}
 #mapSvg .root text,#mapSvg .branch text{font-weight:600}
-#mapTree{min-height:0;overflow:auto;padding:10px 8px 40px;background:var(--side);border-right:1px solid var(--line);font-size:13px;scrollbar-color:var(--c-rim) transparent}
+#mapTree{min-height:0;overflow:auto;padding:10px 8px 40px;background:var(--pane);border-right:1px solid var(--line);font-size:13px;scrollbar-color:var(--c-rim) transparent}
 .tools{display:flex;gap:2px;align-items:center;margin:0 4px 6px}
 .tools h3{font-size:13px;margin:0 auto 0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tools button{color:var(--dim);font-size:12px}
@@ -407,12 +407,12 @@ export const mapCss=`
 #mapTree .group>summary b{font-weight:600;color:var(--text)}
 #mapTree .code{flex:none;color:var(--accent);font:12px Consolas,monospace}
 #mapTree .fold .line{color:var(--dim)}
-#mapSide{background:var(--side);border-left:1px solid var(--line);padding:16px 18px;overflow:auto;min-height:0;scrollbar-color:var(--c-rim) transparent}
+#mapSide{background:var(--pane);border-left:1px solid var(--line);padding:16px 18px;overflow:auto;min-height:0;scrollbar-color:var(--c-rim) transparent}
 #mapSide h2{margin:0 0 8px;font-weight:600}
 #mapSide .tag{display:inline-block;padding:2px 9px;border-radius:5px;color:var(--c-ontag);background:var(--c);font-size:13px}
 #tree #mapSide .actions>*{border-color:var(--c-rim)}
 #tree #mapSide .primary{background:var(--c-accentfill);border-color:var(--c-accentfill);color:var(--c-onfill)}
-#tree #mapSide .primary:hover{filter:brightness(1.12)}
+#tree #mapSide .primary:hover{background:var(--c-n-go)}
 #mapSide dt{font-size:12px;color:var(--dim)}
 #mapSide dd{margin:0 0 12px}
 #mapSide .note{font-size:13px;color:var(--dim);border-top:1px solid var(--line);padding-top:10px}

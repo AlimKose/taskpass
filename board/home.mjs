@@ -156,28 +156,28 @@ export function homePage({$,node,btn,hours,now,placesAround,open}){
 }
 const HEAT=[0,1,2,3,4,5]
 export const homeCss=`
-.homebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:10px 0 14px}
-.homebar h2{margin:0 auto 0 0;font-size:20px;font-weight:600}
-.choice{display:flex;gap:2px;padding:3px;border-radius:9px;background:var(--c-head)}
-.choice button{padding:5px 12px;border-radius:7px;font-size:13px;color:var(--dim)}
-.choice [aria-pressed=true]{background:var(--c-fill);color:var(--c-onfill)}
+/* it stands on the head picture, so it has the colours of the night in both looks */
+.homebar{position:relative;color-scheme:dark;color:var(--c-text);display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:6px 0 24px}
+.homebar h2{margin:0 auto 0 0;font:550 27px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.7px}
+.choice{display:flex;gap:2px;padding:3px;border-radius:11px;background:color-mix(in srgb,var(--c-n-glass) 88%,transparent);border:1px solid color-mix(in srgb,var(--c-n-star) 20%,transparent)}
+.choice button{padding:5px 13px;border-radius:8px;font-size:13px;color:var(--dim)}
+.choice button[aria-pressed=true]{color:var(--c-onfill)}
 .both{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px}
 .both section:last-child{container-type:inline-size}
 @container(max-width:800px){.heat .thin{color:transparent}}
-.both section{background:var(--c-card);border:1px solid var(--edge);border-radius:12px;padding:14px;min-width:0}
+.both section{border-radius:20px;padding:16px;min-width:0}
 #around{width:100%;height:min(64vh,600px);touch-action:none;user-select:none}
 #around text{fill:var(--c-dim);font-size:12px;text-anchor:middle;pointer-events:none}
 #around .name{fill:var(--c-text);font-size:13px;font-weight:600}
-#around .tie{stroke:var(--c-link)}
-#around .me circle{fill:var(--c-fill)}#around .me text{fill:var(--c-onfill);font-size:15px;font-weight:600}
+#around .tie{stroke:var(--c-link);stroke-opacity:.75}
+#around .me circle{fill:var(--c-fill);filter:drop-shadow(0 0 14px var(--c-n-edge))}#around .me text{fill:var(--c-onfill);font-size:15px;font-weight:600}
 #around .project{cursor:pointer;outline:none}#around .plain{cursor:grab}
-#around .project circle{stroke:var(--c-heatrim);stroke-width:1.5}
+#around .project circle{stroke:var(--c-heatrim);stroke-width:1.5;filter:drop-shadow(0 0 9px color-mix(in srgb,var(--c-heat3) 60%,transparent))}
 #around .lit circle,#around .project:focus-visible circle{stroke:var(--c-text);stroke-width:3}
 .heat .lit th,.heat .lit .sum{background:var(--c-hover)}
-.scroll{overflow:auto;max-height:min(60vh,560px)}
+.scroll{overflow-x:auto}
 .heat{border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed;font-size:12px}
 .heat th{font-weight:400;color:var(--dim);padding:0;height:22px;white-space:nowrap}
-.heat thead{position:sticky;top:0;background:var(--c-card)}
 .heat thead th{font-variant-numeric:tabular-nums}
 .heat th:first-child{width:150px;text-align:left;overflow:hidden;text-overflow:ellipsis}
 .heat th:last-child,.heat .sum{width:52px;text-align:right;font-variant-numeric:tabular-nums}

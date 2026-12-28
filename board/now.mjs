@@ -225,21 +225,33 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts}){
   })
   return ()=>draw(picked)
 }
-// The head is one kept picture, sky.webp, the same in both looks. Every rule stands under this page's own names, since the other
-// pages style the plain tags
+// The head of every page is one kept picture, sky.webp, the same in both looks. The rules of the first page stand under its own names,
+// since the other pages style the plain tags
 export const nowCss=sky=>`
-:root[data-page=now]{--sky:clamp(218px,14.5vw,242px);--pad:clamp(20px,1.85vw,32px);background:var(--c-n-page)}
-:root:not([data-page=now]) :is(#now,#masthead>:not(.top),.find){display:none}
+:root{--sky:clamp(218px,14.5vw,242px);--pad:clamp(20px,1.85vw,32px);--bar:clamp(72px,5vw,84px)}
+#top{position:relative;isolation:isolate}
+#masthead,#workHead{color-scheme:dark;color:var(--c-text)}
+/* by night the picture runs out into the ground, by day it ends */
+#top:before{mask:linear-gradient(var(--c-n-sky) 68%,light-dark(var(--c-n-sky),transparent));content:"";position:absolute;inset:0;z-index:-1;background:var(--c-n-sky) url(${sky}) center/100% 100% no-repeat}
+:root[data-page=hours] #top:before{bottom:-104px}
+/* the names in the bar stay readable where the sun stands behind them */
+:root:not([data-page=now]) #masthead{background:linear-gradient(color-mix(in srgb,var(--c-n-sky) 74%,transparent) 60%,transparent)}
+/* above the page only while its menu is open: the panels lie on the lower edge of the picture */
+#top:has(.menu[open]){z-index:4}
+#workHead{--thin:color-mix(in srgb,var(--c-n-glass) 74%,transparent)}
+#workList{position:relative;margin-top:-20px}
+#clear{background:var(--thin);border:1px solid color-mix(in srgb,var(--c-n-star) 17%,transparent);border-radius:9px;padding:8px 12px}
+:root:not([data-page=now]) :is(#now,#masthead #stats,#masthead #days,#masthead .find){display:none}
 :root:not([data-page=hours]) #home,:root:not([data-page=work]) :is(#workHead,#workList),:root[data-page=now] .top :is(.menu,#import){display:none}
-:root[data-page=now] #masthead{height:var(--sky);position:relative;isolation:isolate;color:var(--c-n-star);background:var(--c-n-sky) url(${sky}) center/100% 100% no-repeat;font-variant-numeric:tabular-nums;
+:root[data-page=now] #masthead{height:var(--sky)}
+#masthead{position:relative;isolation:isolate;color:var(--c-n-star);font-variant-numeric:tabular-nums;
   :focus-visible{outline:3px solid var(--c-n-star);outline-offset:2px}
-  .top{padding:0;margin-bottom:0;height:clamp(72px,5vw,84px);flex-wrap:nowrap;gap:12px}
-  .pages{margin-left:6px}
-  .top :is(a,small,#sync:not(.warning)),.theme{color:var(--c-n-haze)}
+  .top{height:var(--bar);gap:12px}
+  .top :is(a,small,#import,.menu summary,#sync:not(.warning)),.theme{color:var(--c-n-haze)}
   .top small{white-space:nowrap}
   #sync{white-space:nowrap}#sync.connected{color:var(--c-n-run)}#sync.saving{color:var(--c-n-due)}
-  .top a:hover{background:color-mix(in srgb,var(--c-n-star) 14%,transparent)}
-  .top a[aria-current]{color:var(--c-n-star);background:color-mix(in srgb,var(--c-n-star) 20%,transparent)}
+  .top :is(a,#import,.menu summary):hover{color:var(--c-n-star);background:color-mix(in srgb,var(--c-n-star) 14%,transparent)}
+  .top a[aria-current]{color:var(--c-n-star);background:color-mix(in srgb,var(--c-n-star) 20%,transparent);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--c-n-star) 34%,transparent)}
   :is(.find,.theme){background:color-mix(in srgb,var(--c-n-glass) 79%,transparent);border:1px solid color-mix(in srgb,var(--c-n-star) 26%,transparent);border-radius:10px;height:40px}
   :is(.find,.theme):hover{background:var(--c-n-glass)}
   .theme{padding:0 12px;font-size:13px}
@@ -248,7 +260,7 @@ export const nowCss=sky=>`
   .find input{flex:1;min-width:0;padding:0;border:0;background:none;outline:none;color:var(--c-n-star);font-size:14px}
   .find input::placeholder{color:var(--c-n-haze)}
   svg{width:18px;height:18px;flex:none;margin:0}
-  #stats{display:flex;align-items:center;margin:auto;max-width:1720px;width:95%;gap:clamp(14px,1.55vw,28px);height:calc(var(--sky) - clamp(72px,5vw,84px) - 30px)}
+  #stats{display:flex;align-items:center;margin:auto;max-width:1720px;width:95%;gap:clamp(14px,1.55vw,28px);height:calc(var(--sky) - var(--bar) - 30px)}
   .stat{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:0;min-width:clamp(102px,8.4vw,152px);background:none;color:var(--c-n-star)}
   .stat strong{font:550 clamp(37px,2.8vw,48px)/1.12 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-1.6px}
   .stat .flex{display:flex;align-items:center;gap:8px;font-size:15px}
@@ -265,11 +277,11 @@ export const nowCss=sky=>`
   #days button:is(:hover,:focus-visible) i{scale:1.35}
   #days small{color:var(--c-n-haze);font-size:12px;font-weight:500}
 }
-#peek{position:fixed;inset:auto;position-anchor:--day;top:anchor(bottom);right:max(12px,anchor(right));translate:0 6px;margin:0;width:max-content;max-width:400px;border:1px solid var(--c-n-line);border-radius:12px;padding:11px 15px;background:var(--c-n-panel);color:var(--c-n-ink);font-size:13.5px;line-height:1.7;
+#peek{position:fixed;inset:auto;position-anchor:--day;top:anchor(bottom);right:max(12px,anchor(right));translate:0 6px;margin:0;width:max-content;max-width:400px;border-radius:12px;padding:11px 15px;color:var(--c-n-ink);font-size:13.5px;line-height:1.7;
   p{margin:0;overflow-wrap:anywhere}
   small{margin-right:8px;font-size:12px;color:var(--c-n-dim)}
 }
-#now{--line:var(--c-n-line);display:grid;grid-template-columns:minmax(0,1.48fr) minmax(420px,1fr);gap:clamp(18px,1.5vw,26px);align-items:start;position:relative;margin-top:-22px;padding-bottom:16px;color:var(--c-n-ink);font:15px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;
+#now{--line:light-dark(var(--c-n-line),color-mix(in srgb,var(--c-n-star) 11%,transparent));display:grid;grid-template-columns:minmax(0,1.48fr) minmax(420px,1fr);gap:clamp(18px,1.5vw,26px);align-items:start;position:relative;margin-top:-22px;padding-bottom:16px;color:var(--c-n-ink);font:15px/1.45 "Segoe UI Variable Text","Segoe UI",sans-serif;font-variant-numeric:tabular-nums;
   :focus-visible{outline:3px solid var(--c-n-edge);outline-offset:2px}
   :is(h2,p){margin:0}
   h2{font-size:18px;font-weight:600;letter-spacing:-.35px}
@@ -277,7 +289,7 @@ export const nowCss=sky=>`
   small{color:var(--c-n-dim);font-size:13px}
   .flex{display:flex;align-items:center;gap:8px}
   .end{margin-left:auto}
-  .panel{border-radius:18px;background:var(--c-n-panel);border:1px solid var(--line);box-shadow:0 12px 36px color-mix(in srgb,var(--c-n-sky) 4%,transparent)}
+  .panel{border-radius:20px}
   .queue,.side{container-type:inline-size;min-width:0}
   #views{display:flex;align-items:center;gap:clamp(16px,1.7vw,32px);min-height:62px;padding:0 var(--pad);border-bottom:1px solid var(--line)}
   #views>button{display:flex;align-items:center;gap:7px;height:62px;padding:0;font-size:14px;font-weight:600;color:var(--c-n-dim);background:none;position:relative}
@@ -292,14 +304,14 @@ export const nowCss=sky=>`
   #groups{padding:0 10px 12px}
   .head{min-height:52px;gap:9px;padding:8px calc(var(--pad) - 10px) 5px}
   section+section{border-top:1px solid var(--line);margin-top:8px}
-  .count{background:var(--c-n-sub);color:var(--c-n-dim);padding:1px 7px;font-size:13px;font-weight:600;border-radius:6px}
+  .count{background:color-mix(in srgb,var(--c-n-edge) 14%,transparent);color:var(--c-n-dim);padding:1px 7px;font-size:13px;font-weight:600;border-radius:6px}
   .link{display:flex;align-items:center;gap:5px;color:var(--c-n-accent);font-size:13px;font-weight:600;padding:6px 0;background:none}
   .link:hover{text-decoration:underline}
   .link svg{width:15px;height:15px}
   .note{padding:0 calc(var(--pad) - 10px) 10px;color:var(--c-n-dim);font-size:13px}
   .step{width:100%;display:grid;grid-template-columns:36px minmax(0,1fr) 82px 78px;align-items:center;gap:13px;min-height:64px;padding:8px calc(var(--pad) - 10px);text-align:left;white-space:normal;font-weight:400;color:var(--c-n-ink);background:none;border-radius:10px;position:relative}
-  .step:hover{background:var(--c-n-hover);color:var(--c-n-ink)}
-  .step[aria-selected=true]{background:var(--c-n-active)}
+  .step:hover{background:color-mix(in srgb,var(--c-n-edge) 9%,transparent);color:var(--c-n-ink)}
+  .step[aria-selected=true]{background:linear-gradient(100deg,color-mix(in srgb,var(--c-n-edge) 27%,transparent),color-mix(in srgb,var(--c-n-edge) 10%,transparent));box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c-n-edge) 26%,transparent)}
   .step[aria-selected=true]:before{content:"";width:3px;position:absolute;inset:11px auto 11px 0;border-radius:5px;background:var(--c-n-edge)}
   .step:focus-visible{outline-offset:-2px;outline-width:2px}
   .tile{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:11px;font-size:12.5px;font-weight:650;color:var(--tile);background:var(--tint)}
@@ -328,15 +340,15 @@ export const nowCss=sky=>`
   .facts{display:grid;gap:16px;margin:21px 0 0}
   .fact{display:grid;grid-template-columns:24px minmax(0,1fr);gap:0 10px;position:relative}
   .fact:not(:last-child):before{content:"";position:absolute;left:11px;top:26px;bottom:-14px;width:1px;background:var(--line)}
-  .dot{display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;background:var(--c-n-sub);border-radius:50%}
+  .dot{display:flex;align-items:center;justify-content:center;width:24px;height:24px;margin:0;background:color-mix(in srgb,var(--c-n-edge) 14%,transparent);border-radius:50%}
   .dot svg{width:16px;height:16px}
   .fact strong{font-size:14px;font-weight:600;align-self:center}
   .fact p{grid-column:2;font-size:14px;line-height:1.48;color:var(--c-n-dim);margin-top:2px;overflow-wrap:anywhere}
   .open{margin-top:18px;font-size:13px;color:var(--c-n-green)}
   .actions{gap:10px;flex-wrap:wrap;margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
-  .actions>*{display:flex;align-items:center;justify-content:center;height:43px;padding:0 17px;border:1px solid var(--line);border-radius:10px;font-weight:600;color:var(--c-n-ink);background:var(--c-n-panel)}
-  .actions>:hover{background:var(--c-n-sub);color:var(--c-n-ink)}
-  .actions>.primary{flex:1;color:var(--c-n-star);background:linear-gradient(110deg,var(--c-n-go),var(--c-n-go2));border-color:var(--c-n-go)}
+  .actions>*{display:flex;align-items:center;justify-content:center;height:43px;padding:0 17px;border:1px solid var(--line);border-radius:10px;font-weight:600;color:var(--c-n-ink);background:var(--thin)}
+  .actions>:hover{background:color-mix(in srgb,var(--c-n-edge) 16%,transparent);color:var(--c-n-ink)}
+  .actions>.primary{flex:1;color:var(--c-n-star);background:linear-gradient(110deg,var(--c-n-go),var(--c-n-go2));border-color:transparent;box-shadow:inset 0 1px 0 color-mix(in srgb,var(--c-n-star) 34%,transparent),0 8px 26px -8px var(--c-n-go)}
   .actions>.primary:hover{color:var(--c-n-star);background:var(--c-n-go)}
   #running{padding:17px var(--pad);margin-top:16px}
   #running h2{font-size:16px}
@@ -350,7 +362,7 @@ export const nowCss=sky=>`
 }
 kbd{font-family:inherit;font-size:12px;line-height:18px;border:1px solid color-mix(in srgb,currentColor 35%,transparent);padding:0 5px;min-width:20px;text-align:center;border-radius:5px}
 @media(max-width:1040px){
-  :root[data-page=now] #masthead :is(#days,small,#sync:not(.warning)){display:none}
+  #masthead :is(#days,small),:root[data-page=now] #masthead #sync:not(.warning){display:none}
   #now{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
 }
 @media(max-width:800px){
@@ -359,7 +371,7 @@ kbd{font-family:inherit;font-size:12px;line-height:18px;border:1px solid color-m
   #now #views{flex-wrap:wrap;padding-block:7px}#now #views>button{height:32px}
 }
 @media(max-height:950px){
-  :root[data-page=now]{--sky:204px;--pad:22px}
+  :root{--sky:204px;--pad:22px}
   #now{
     #views,#views>button{height:56px;min-height:56px}
     .head{min-height:46px;padding-block:6px 4px}
