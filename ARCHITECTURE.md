@@ -24,7 +24,7 @@ taskpass has two halves that share files, not memory:
 
 | Group | Files | Job |
 | --- | --- | --- |
-| Pure text | `legacy.mjs`, `names.mjs`, `plan-order.mjs`, `text.ts`, `plan.ts`, `gone.ts`, `block.ts`, `title.ts`, `plans.ts`, `tree.ts`, `tree-check.ts`, `sweep.ts` | Read plans, blocks, questions and titles; order the open plans; draw and check the plan tree; pick the closed plans that may go. No engine calls |
+| Pure text | `legacy.mjs`, `names.mjs`, `plan-order.mjs`, `text.ts`, `plan.ts`, `gone.ts`, `block.ts`, `title.ts`, `plans.ts`, `waits.ts`, `tree.ts`, `tree-check.ts`, `sweep.ts` | Read plans, blocks, questions and titles; order the open plans; tell what a text waits for; draw and check the plan tree; pick the closed plans that may go. No engine calls |
 | Records | `store.ts`, `place.ts`, `bind.ts`, `number.ts`, `handoff.ts` | Stored keys and their bounds, the project's folder, bond and lease, a new plan's number, saving a block |
 | Actions | `platform.ts`, `sound.ts`, `settings.ts`, `running.ts`, `own.ts`, `log.ts`, `check.ts`, `send.ts`, `auto.ts` | Windows and VS Code parts, running jobs, this chat's own files, the plan check, Auto |
 | Screen | `context.ts`, `icons.ts`, `plans-pane.tsx`, `ui.tsx`, `corner.tsx`, `command.ts` | The row, the panes, the corner of a terminal's status row and the words of `/taskpass` |

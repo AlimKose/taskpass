@@ -15,11 +15,12 @@ import { canLook, DETACHED_MS, leftAlive } from './left.ts'
 import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
 import { loadSound, playTone, volOf } from './sound.ts'
-import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, checkToast, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT, stepOut } from './send.ts'
+import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, checkToast, continueText, endText, goalArgs, heldText, LAST_SEED, PLAN_TEXT, stepOut } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
 import { AUTO_DEFAULTS, autoKey, autoLogKey, DEFAULTS, detachedMark, applySettings, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, ownerOf, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, slots, handoverKey, takeSlot, thrice, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
 import { age, NL, rootOf, SAFE_FILE, samePath, utcDay } from './text.ts'
+import { namesProd } from './waits.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
 const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
