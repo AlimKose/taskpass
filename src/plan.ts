@@ -23,7 +23,7 @@ export function paneList(text: string): { steps: TaskItem[]; findings: TaskItem[
     const said = own ?? (b.open ? holdOf(all) : null)
     const hold = said ?? stuck.get(b) ?? null
     // the marker leaves the shown text: off the first line when it ends there, else off the end of the whole box
-    const bare = own !== null ? b.text.replace(ON_HOLD, '') + all.slice(b.text.length) : said !== null ? all.replace(ON_HOLD, '') : all
+    const bare = own !== null ? withoutHold(b.text) + all.slice(b.text.length) : said !== null ? withoutHold(all) : all
     const shown = cutWords(plain(bare), b.open ? MAX_STEP_CHARS : MAX_TASK_CHARS)
     return { done: !b.open, text: shown, ...(hold !== null ? { hold } : {}), ...(depth === 1 ? { depth: 1 as const } : {}), ...(b === first ? { now: true as const } : {}) }
   }
@@ -89,14 +89,31 @@ export const FENCE = /^[ \t]*(`{3,}|~{3,})/
 const BLOCK_HEAD = new RegExp(`^## (?:${HEAD}) \\d{4}-\\d{2}-\\d{2}`)
 const LIST_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]/
 export const MAX_STEP_CHARS = 300
-// a box line ending in (on hold: <reason>), reason {1..80} characters with no parentheses, inline code left out first so a step
-// that only quotes the marker is not held
-export const ON_HOLD = /\(on hold:([^()\r\n]*)\)[ \t]*$/i
+// a box line ending in (on hold: <reason>), inline code left out first so a step that only quotes the marker is not held. The
+// form asks for a reason of {1..80} characters with no parentheses; one that breaks it holds all the same, or Auto would send a
+// step the person put off, and is shown cut
 const MAX_HOLD_CHARS = 80
-export function holdOf(line: string): string | null {
-  const reason = ON_HOLD.exec(line.replace(/`[^`]*`/g, ''))?.[1]?.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim() ?? ''
-  return reason.length >= 1 && reason.length <= MAX_HOLD_CHARS ? reason : null
+// where the marker that ends the text starts, and its reason: one whose bracket closes at the end, or never. A bracket that closes
+// earlier makes it a part of the sentence. One pass, so the time is linear
+function holdAt(text: string): { at: number; reason: string } | null {
+  const all = text.trimEnd()
+  if (!all.endsWith(')')) return null
+  const marker = /\(on hold:/gi
+  for (let m = marker.exec(all); m !== null; m = marker.exec(all)) {
+    let depth = 1
+    let i = marker.lastIndex
+    for (; i < all.length && depth > 0; i++) depth += all[i] === '(' ? 1 : all[i] === ')' ? -1 : 0
+    if (i === all.length) return { at: m.index, reason: all.slice(marker.lastIndex, -1) }
+    marker.lastIndex = i
+  }
+  return null
 }
+export function holdOf(line: string): string | null {
+  const reason = holdAt(line.replace(/`[^`]*`/g, ''))?.reason.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()
+  return reason === undefined ? null : reason === '' ? 'no reason given' : cutWords(reason, MAX_HOLD_CHARS)
+}
+// the text without the marker that ends it
+export const withoutHold = (text: string): string => text.slice(0, holdAt(text)?.at)
 // findings are the boxes under a heading named Findings, Bulgular or Kusurlar (levels 1..4, any case, an optional colon or
 // closing hashes) up to the next heading of the same or a higher level
 const FINDINGS_HEAD = new RegExp(`^(#{1,4})[ \\t]+(?:${FINDINGS})[ \\t]*:?(?:[ \\t]+#+)?[ \\t]*$`, 'i')

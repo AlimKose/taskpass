@@ -7,6 +7,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- A step stays on hold also when its reason breaks the form: over 80 characters, with brackets in it, or empty. Until now such a marker was read
+  as no hold, and Auto sent a step you had put off. A long reason is shown cut.
 - A chat that waits because its plan opened as many new chats today as its number allows goes on a few seconds after you raise the number,
   with **+**, in the corner of a terminal or with `/taskpass limit`. Until now it stood still until the UTC day changed. Raised in another
   window, it goes on within about 30 minutes.
