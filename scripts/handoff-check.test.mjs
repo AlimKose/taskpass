@@ -121,6 +121,14 @@ ok('with only held steps the next free finding is the plain block Next', () => {
   assert.equal(field(plan(), 'Next'), 'F17. fix label');
 });
 
+ok('a step marked [ask] is not the plain block Next', () => {
+  setStore(bond);
+  fs.writeFileSync(planPath, PLAN.replace('- [ ] 3.', '- [ ] 3. [ask]'));
+  codeCommit('fix: go past it');
+  run();
+  assert.match(field(plan(), 'Next'), /^4\./);
+});
+
 ok('a second stop after the plain block is silent and writes nothing', () => {
   setStore(bond);
   codeCommit('fix: second');

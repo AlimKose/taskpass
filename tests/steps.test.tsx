@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { paneList, readSteps } from '../src/plan.ts'
+import { openWork, paneList, readSteps } from '../src/plan.ts'
 import { orderDrift } from '../src/plan-order.mjs'
 
 test('counts the open and done steps and gives the first open step with its wrapped lines', async () => {
@@ -125,6 +125,29 @@ test('a marker with a long, empty or bracketed reason, or a bracket left open, s
   }
   const [row] = paneList('- [ ] 2. b (see c) (on hold: a (b))').steps
   expect([row?.text, row?.hold]).toEqual(['2. b (see c)', 'a (b)'])
+})
+
+// the three modes of a step: only [ask] keeps Auto from it
+const ASKS = 'your yes, it is marked [ask]'
+test('a step marked [ask] is not next, wherever the mark stands in the box; [do], [tell] and no mark are', async () => {
+  for (const line of ['2. b [ask]', '2. [ASK] b', '**2. b** [ask]. Check: c', '2. b [do] [ask]', '2. b\n  wrapped [ask]', '2. b [ask] [from=2027-01-05]'])
+    expect([line, readSteps('p.md', `- [ ] ${line}\n- [ ] 3. c`)]).toEqual([line, { open: 2, done: 0, next: '3. c', held: 1, hold: ASKS }])
+  for (const line of ['2. b [do]', '2. b [tell]', '2. write `[ask]` on the line', '2. see [ask](a.md)', '2. b [asks]', '2. b [ ask ]'])
+    expect([line, readSteps('p.md', `- [ ] ${line}`)?.next]).toEqual([line, line])
+})
+test('[ask] counts for all that is in the step, for one sub-step and for a finding; a hold says its own reason', async () => {
+  const next = (...lines: string[]) => [readSteps('p.md', lines.join('\n'))].map(s => [s?.next, s?.hold])[0]
+  expect(next('- [ ] 2. b [ask]', '  - [ ] 2a. x [do]', '- [ ] 3. c')).toEqual(['3. c', ASKS])
+  expect(next('- [ ] 2. b', '  - [ ] 2a. x [ask]', '  - [ ] 2b. y')).toEqual(['2b. y', undefined])
+  expect(next('- [ ] 2. b', '  - [ ] 2a. x [ask]')).toEqual([null, ASKS])
+  expect(next('- [x] 1. a', '## Findings', '- [ ] F1. x [ask]', '- [ ] F2. y')).toEqual(['F2. y', ASKS])
+  expect(next('- [ ] 2. b [ask] (on hold: a date)')).toEqual([null, 'a date'])
+})
+test('the counts of the modes: each open step or finding once, no mark is do, and what is on hold apart', async () => {
+  const text = ['- [x] 1. a [ask]', '- [ ] 2. b', '- [ ] 3. c [do]', '- [ ] 4. d [tell]', '- [ ] 5. e [ask]', '- [ ] 6. f [tell] (on hold: x)', '- [ ] 7. g [ask] (on hold: x)', '- [ ] 8. h', '  - [ ] 8a. i [ask]', '## Findings', '- [ ] F1. j'].join('\n')
+  const { modes, held } = openWork(text)
+  expect(modes).toEqual({ do: 3, tell: 1, ask: 3, hold: 1 })
+  expect(held.map(h => [h.text, h.mode, h.hold])).toEqual([['5. e', 'ask', ASKS], ['6. f', 'tell', 'x'], ['7. g', 'ask', 'x'], ['8. h', 'ask', ASKS]])
 })
 
 // the first open box is the run order, so a prose line that disagrees with the boxes is a file error

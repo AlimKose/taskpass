@@ -19,6 +19,7 @@ const KEPT: [string, string][] = [
   ['ticked', swap(STEP3, '- [x] 3. Write the error page')],
   ['ticked with a report on the line', swap(STEP3, '- [x] 3. Write the error page. Done 2026-10-30: 12 tests, 0 fail')],
   ['on hold', swap(STEP3, `${STEP3} (on hold: after the review)`)],
+  ['marked with a mode', swap(STEP3, `${STEP3} [ask]`)],
   ['reworded under its number', swap(STEP3, '- [ ] 3. Build a screen for failures')],
   ['reworded with a new number', swap(STEP3, '- [ ] 7. Write the error page with a retry link')],
   ['moved to the top and renumbered', without(STEP3).replace('- [x] 1.', '- [ ] 1. Write the error page' + nl + '- [x] 2.').replace('- [ ] 2. Write the login', '- [ ] 3. Write the login')],

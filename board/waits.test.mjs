@@ -25,7 +25,7 @@ const row=(t,text,now=NOON)=>tracker(root(t,{'a.md':text})(),{},now).rows.find(r
 
 test('the count is open of all, outermost steps and findings together, and each apart',t=>{
   const r=row(t,'# a\n\n## Steps\n- [x] 1. a\n- [ ] 2. b\n  - [ ] sub\n- [ ] 3. c (on hold: a key)\n\n## Findings\n- [ ] F1. d\n- [x] F2. e\n\n```\n- [ ] in a fence\n```\n'+block('go'))
-  assert.deepEqual(r.boxes,{open:3,total:5,steps:[2,3],findings:[1,2]})
+  assert.deepEqual(r.boxes,{open:3,total:5,steps:[2,3],findings:[1,2],modes:{do:2,tell:0,ask:0,hold:1}})
 })
 test('a day a text waits for is read in each form it is written in',()=>{
   const day=text=>waits.dayOf(waits.daysIn(text),'2026-12-28')

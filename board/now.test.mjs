@@ -41,6 +41,10 @@ test('what the next step and a held step both say stands once',t=>{
   assert.deepEqual(of('from 2027-01-05 measure','from 2027-01-05'),[['next','2','2027-01-05']])
   assert.deepEqual(of('deploy it','a yes to prod'),[['word','2',undefined]])
 })
+test('a step marked [ask] is a decision with no hold too, unless it waits for another step; a day goes first, and the mark leaves its name',t=>{
+  const list=items(t,'# a\n- [ ] 1. a [ask]\n- [ ] 2. b [ask] (on hold: the word of the person)\n- [ ] 3. c [ask] (on hold: after s4 F-1)\n- [ ] 4. d [tell] (on hold: from 2027-01-05)\n- [ ] 5. e [ask] (on hold: from 2026-12-26)\n- [ ] 6. f\n- [ ] 7. g\n  - [ ] 7a. h [ask]\n')
+  assert.deepEqual(list.map(i=>[i.g,i.id,i.title,i.mode]),[['word','1','a','ask'],['word','2','b','ask'],['hold','3','c','ask'],['next','4','d','tell'],['due','5','e','ask'],['word','7','g','ask']])
+})
 test('a closed plan lists nothing',t=>assert.deepEqual(items(t,'# a\n- [x] 1. a\n'+block('go','which colour?')),[]))
 test('a step is said by its first sentence, without its number and marks; its check stands apart',()=>{
   assert.deepEqual(wordsOf('16b. **Read** the `log` of the run. It ran at noon. Check: each item has its result.'),
@@ -120,6 +124,20 @@ test('a plan the person put away asks nothing on the first page either',async()=
   state.value='Snoozed';state.onchange()
   p.location.hash='';p.turn()
   assert.ok(!names(p).includes('which colour?'))
+})
+test('a step shows its mode, a yes to prod before it, and the card says what the mode means',async()=>{
+  const p=await open([plan('m',{items:[item('word','pick one',{mode:'ask',hold:'your yes'}),item('word','ship it',{mode:'ask',live:true,hold:'a yes'}),item('hold','count',{mode:'tell',hold:'a key'}),item('hold','wait',{hold:'a key'})]})])
+  press(p,'views','All steps')
+  assert.deepEqual(p.$('groups').querySelectorAll('.mode').map(m=>m.textContent),['Ask','Prod','Tell',''])
+  assert.match(p.$('step').textContent,/Ask.*until you say yes/)
+})
+test('Focus and All say how many open steps have each mode, of the project chosen and without the plans put away',async()=>{
+  const count=(d,t,a,h)=>({open:d+t+a+h,total:99,steps:[0,0],findings:[0,0],modes:{do:d,tell:t,ask:a,hold:h}})
+  const p=await open([plan('a',{boxes:count(5,1,2,3)}),plan('b',{project:'other',boxes:count(10,0,1,0)}),plan('c',{pending:false,boxes:count(7,7,7,7)})])
+  const said=()=>p.$('groups').querySelectorAll('.modes')[0]?.kids.map(x=>x.textContent)
+  assert.deepEqual(said(),['15 Do','1 Tell','3 Ask','3 On hold'])
+  p.type('nowProject','other','onchange');assert.deepEqual(said(),['10 Do','0 Tell','1 Ask','0 On hold'])
+  press(p,'views','On hold');assert.equal(said(),undefined)
 })
 test('with nothing to show the page says so',async()=>{
   const p=await open([])

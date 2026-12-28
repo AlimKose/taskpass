@@ -27,6 +27,16 @@ for (const surface of ['terminal', 'vscode'] as const)
     expect((slot(w, 'handover') as any)?.text).toContain('No approval was given.')
   })
 
+test('a question about a step marked [ask] does not stop the next independent box either', async ($, on) => {
+  const w = planWorld({ file: file(later).replace('(on hold: contact)', '[ask]'), surfaces: ['terminal'] })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: reply(later) })
+  await drain()
+  expect(clears(w)).toBe(1)
+  expect((slot(w, 'handover') as any)?.text).toContain('continue from .task/w.md: P12. check local data')
+})
+
 test('numbered held steps do not stop the next independent box', async ($, on) => {
   const q = '14. access and 11. sign-off pending'
   const w = planWorld({ file: file(q).replace('P9d.', '11.').replace('P11a.', '14.').replaceAll('P12.', '6.') })

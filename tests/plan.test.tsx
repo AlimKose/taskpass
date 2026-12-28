@@ -24,6 +24,10 @@ test('the section tells how a plan is made, its order, both signs, the suggestio
     '`❓ [person]',
     '`➡️ Next step: <job> — <first command or file>`',
     '(on hold: <reason>)',
+    '`[do]`',
+    '`[tell]`',
+    '`[ask]`',
+    'Only the person loosens a mark',
     '`## Findings`',
     // the three rules that keep plans short and work between two of them from getting lost
     'the fewest steps that meet the goal',
@@ -125,6 +129,30 @@ for (const next of ['step 3, c', 'P1.4 d'])
     await settle()
     expect(sent(w)).toEqual(['continue from .task/w.md: 2. b'])
   })
+
+// what the answer names is no way around the mark
+for (const next of ['3. c [ask]', 'write the page [ask]'])
+  test(`Auto goes past an [ask] step, also when the answer names it: "${next}"`, async ($, on) => {
+    const w = runWorld({ file: ['# w', '', '- [x] 1. a', '- [ ] 3. c [ask]', '- [ ] 2. b [tell]', ''].join(nl) })
+    engine(on, w)
+    await start($, w)
+    await $.turn.complete({ ...turn, answer: goOn(said('w.md', next)) })
+    await settle()
+    expect(sent(w)).toEqual(['continue from .task/w.md: 2. b [tell]'])
+  })
+
+test('with only an [ask] step left Auto sends no step, stays on and says why', async ($, on) => {
+  const w = runWorld({ file: ['# w', '', '- [ ] 1. a [ask]', ''].join(nl) })
+  engine(on, w)
+  await start($, w)
+  for (let i = 0; i < 2; i++) {
+    await $.turn.complete({ ...turn, answer: goOn(said('w.md', '1. a')) })
+    await settle()
+  }
+  expect(sent(w)).toEqual([])
+  expect((w.store[AUTO] as { on: boolean }).on).toBe(true)
+  expect(w.toasts).toEqual(['taskpass: Auto on hold: your yes, it is marked [ask]'])
+})
 
 test('a renewal keeps the order too', async ($, on) => {
   const w = autoWorld()
