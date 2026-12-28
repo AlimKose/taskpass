@@ -64,7 +64,7 @@ taskpass is an unofficial community plugin. It is not made by, affiliated with o
 ## Requirements
 
 - Claude Code. The automated tests run on 2.1.353; it was tried by hand on 2.1.357 and 2.1.358. Older versions were not tested.
-- `node` and `git` on your PATH, and a project that is a git repository. The Open plans window needs Node.js 22.18 or newer, the board Node.js 24.
+- `node` and `git` on your PATH, and a project that is a git repository. In a folder with no git only the handoffs are known to be saved. The Open plans window needs Node.js 22.18 or newer, the board Node.js 24.
 - Windows with the VS Code extension for everything. See [Tested platforms](#tested-platforms) for the rest.
 
 ## Install

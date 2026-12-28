@@ -5,6 +5,17 @@
 export const NAME_CHARS = 'A-Za-z0-9._\u00b7-'
 export const SAFE_FILE = new RegExp(`^[${NAME_CHARS}]{1,77}\\.md$`)
 
+// letters Unicode does not take apart into a base letter and a mark
+/** @type {Record<string, string>} */
+const LETTERS = { ı: 'i', ß: 'ss', ø: 'o', Ø: 'O', æ: 'ae', Æ: 'AE', œ: 'oe', Œ: 'OE', ł: 'l', Ł: 'L', đ: 'd', Đ: 'D' }
+/**
+ * @param {string} file
+ * @returns {string} the name with its accents off, farkı as farki; a sign of another script stays, and SAFE_FILE refuses it
+ */
+export function plainName(file) {
+  return file.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\0-\x7f]/g, c => LETTERS[c] ?? c)
+}
+
 // git prints the middle dot as its two bytes in octal, \302\267, unless core.quotepath is off
 // (https://git-scm.com/docs/git-config, core.quotePath)
 /**

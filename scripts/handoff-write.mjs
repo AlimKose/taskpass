@@ -81,7 +81,13 @@ if (!/^Where:/m.test(body) || !/^Next:/m.test(body)) die('body needs "Where:" an
 if (/^#{1,2} /m.test(body)) die('body must not contain # or ## headings');
 
 const dir = path.dirname(abs);
-const root = git(dir, ['rev-parse', '--show-toplevel']);
+// a block needs no repo, only --commit does: a folder with no git keeps its handoffs too
+let root = path.dirname(dir);
+try {
+  root = git(dir, ['rev-parse', '--show-toplevel']);
+} catch (e) {
+  if (message !== null) die(`--commit needs a git repo: ${String(e.stderr || e.message).trim().split('\n')[0]}`);
+}
 const real = (p) => { try { return fs.realpathSync.native(p); } catch { return p; } };
 for (const p of paths) {
   // the folder is resolved, not the path itself: a link or a deleted file is committed as what it is

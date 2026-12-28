@@ -5,6 +5,13 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- In a folder with no git repository the handoff is saved, under the title `no-commit`. Until now each turn ended with "handoff not saved" and the
+  first lines of a Node.js error. Only `--commit` needs a repository, and says so in one line.
+- A new plan whose name has letters such as `ı`, `ş` or `é` gets its number like any other: `se_·farkı.md` is made as `se2·farki.md`, and the chat
+  hears the name. Until now it kept its `_`, with no word, and no part of taskpass read the file. Files that are there keep their names.
+
 ## [0.4.2] - 2026-12-28
 
 ### Added

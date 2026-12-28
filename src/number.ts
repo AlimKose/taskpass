@@ -5,7 +5,7 @@ import { findTaskDir, homeDir } from './place.ts'
 import { planLinks } from './plans.ts'
 import { saneCount, thrice } from './store.ts'
 import { GOALS_FILE } from './tree.ts'
-import { asksNumber, isUint, MAX_NO, nameId, normPath, numberedName, planName, projectLetter, SAFE_FILE, samePath, utcDay } from './text.ts'
+import { asksNumber, isUint, MAX_NO, nameId, normPath, numberedName, plainName, planName, projectLetter, SAFE_FILE, samePath, utcDay } from './text.ts'
 
 // a program of its own with two git calls of 5 s at most
 const NUMBERS_TIMEOUT_MS = 12_000
@@ -83,26 +83,30 @@ async function mainNote($: any, dir: string, file: string, text: unknown, disk: 
 
 const uncheckedNote = (file: string, id: string) => `taskpass: it could not check whether another plan has the front ${id} of .task/${file}. Go on with that name and tell the person.`
 // a number or a branch letter the chat wrote itself: free = the name as it is and no note. One another plan has: the next number for a
-// numbered plan; a second plan of a branch or a second main plan keeps its name, as only the person knows which one stays
-async function checked($: any, dir: string, file: string, id: string): Promise<{ file: string; note: string | null; disk: Disk | null }> {
-  const unread = { file, note: uncheckedNote(file, id), disk: null }
+// numbered plan; a second plan of a branch or a second main plan keeps its name, as only the person knows which one stays.
+// kept = the name to write when no other is given: the one said, where a plan with its plain form is there and would be written over
+async function checked($: any, dir: string, file: string, id: string, kept: string): Promise<{ file: string; note: string | null; disk: Disk | null }> {
+  const unread = { file: kept, note: uncheckedNote(kept, id), disk: null }
   const disk = await onDisk($, dir, file).catch(() => null)
   if (disk === null) return unread
-  if (disk.twin === null) return { file, note: null, disk }
+  const twin = disk.twin ?? (kept === file ? null : file)
+  if (twin === null) return { file, note: null, disk }
   const no = numberedName(file)
   if (no === null || no.n === 0)
-    return { file, note: `taskpass: .task/${file} is written, but ${disk.twin} has the front ${id} too, so \`Parent: ${id}\` names two plans. Tell the person, who says which one stays.`, disk }
+    return { file: kept, note: `taskpass: .task/${kept} is written, but ${twin} has the front ${id} too, so \`Parent: ${id}\` names two plans. Tell the person, who says which one stays.`, disk }
   const got = await takeNumber($, disk, no.branch).catch(() => null)
   if (got === null) return unread
   const name = planName(got.name, file.slice(id.length))
-  return { file: name, disk, note: `taskpass: ${disk.twin} already has the number of .task/${file}, so this plan got the number ${got.n} and the file just written is .task/${name}. Use that name from now on.` }
+  return { file: name, disk, note: `taskpass: ${twin} already has the number of .task/${file}, so this plan got the number ${got.n} and the file just written is .task/${name}. Use that name from now on.` }
 }
 
 // a Write that makes a plan with a _ for its number: the call with the number in the path, and the note that tells the chat the name.
-// Only a new file of this project's .task, which the first plan may still have to make. With no number the file keeps its _
+// Only a new file of this project's .task, which the first plan may still have to make. With no number the file keeps its _. A name with
+// accents is taken in plain letters: no part of taskpass reads the other, so the plan would have no number, no bond and no handoff
 export async function numbered($: any, e: any): Promise<{ e: any; note: string | null }> {
   const m = typeof e.file_path === 'string' ? TASK_PATH.exec(e.file_path) : null
-  const file = m?.[2] ?? ''
+  const said = m?.[2] ?? ''
+  const file = plainName(said)
   const id = nameId(file)
   if (!m || (asksNumber(file) === null && id === null) || !SAFE_FILE.test(file)) return { e, note: null }
   // one note, headed once
@@ -110,22 +114,27 @@ export async function numbered($: any, e: any): Promise<{ e: any; note: string |
     const more = disk === null ? null : await mainNote($, dir, name, e.content, disk).catch(() => null)
     return more === null ? note : note === null ? `taskpass: ${more}` : `${note} ${more}`
   }
+  const as = (name: string) => (name === said ? e : { ...e, file_path: `${e.file_path.slice(0, -said.length)}${name}` })
+  let kept = said
   try {
     const dir = (await findTaskDir($)) ?? `${await homeDir($)}/.task`
-    if (!samePath(dir, m[1] ?? '') || (await $.fs.stat(`${dir}/${file}`).catch(() => null)) !== null) return { e, note: null }
+    const there = async (name: string) => (await $.fs.stat(`${dir}/${name}`).catch(() => null)) !== null
+    if (!samePath(dir, m[1] ?? '') || (await there(said))) return { e, note: null }
+    if (file !== said && !(await there(file))) kept = file
     if (id !== null) {
-      const now = await checked($, dir, file, id)
-      return { e: now.file === file ? e : { ...e, file_path: `${e.file_path.slice(0, -file.length)}${now.file}` }, note: await also(dir, now.file, now.disk, now.note) }
+      const now = await checked($, dir, file, id, kept)
+      const plain = now.note === null && now.file !== said ? `taskpass: a plan's name has plain letters only, so the file just written is .task/${now.file}, not .task/${said}. Use that name from now on.` : now.note
+      return { e: as(now.file), note: await also(dir, now.file, now.disk, plain) }
     }
     const got = await withNumber($, dir, file)
     if (got !== null) {
       const name = got.file
       return {
-        e: { ...e, file_path: `${e.file_path.slice(0, -file.length)}${name}` },
-        note: await also(dir, name, got.disk, `taskpass: this plan got the number ${got.n}, so the file just written is .task/${name}, not .task/${file}. Use that name from now on.`),
+        e: as(name),
+        note: await also(dir, name, got.disk, `taskpass: this plan got the number ${got.n}, so the file just written is .task/${name}, not .task/${said}. Use that name from now on.`),
       }
     }
   } catch {}
-  if (id !== null) return { e, note: uncheckedNote(file, id) }
-  return { e, note: `taskpass: no number is known for this plan now, so the file is .task/${file} as written. Go on with that name and tell the person that it has no number.` }
+  if (id !== null) return { e: as(kept), note: uncheckedNote(kept, id) }
+  return { e: as(kept), note: `taskpass: no number is known for this plan now, so the file is .task/${kept}${kept === said ? ' as written' : ''}. Go on with that name and tell the person that it has no number.` }
 }

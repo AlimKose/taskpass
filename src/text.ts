@@ -1,7 +1,7 @@
 // Shared by every module: the checks on names, paths and numbers, and short display text. Pure.
 import { ARCHIVE } from './legacy.mjs'
 import { normPath } from './names.mjs'
-export { asksNumber, isNewName, MAX_NO, MAX_TITLE_CHARS, NAME_CHARS, nameId, namesPlan, normPath, numberedName, planName, projectLetter, SAFE_FILE, SANE_TITLE, TASK_REF, taskRefs, unescapeDots } from './names.mjs'
+export { asksNumber, isNewName, MAX_NO, MAX_TITLE_CHARS, NAME_CHARS, nameId, namesPlan, normPath, numberedName, plainName, planName, projectLetter, SAFE_FILE, SANE_TITLE, TASK_REF, taskRefs, unescapeDots } from './names.mjs'
 
 export const NL = '\n'
 export const ARCHIVE_NAME = new RegExp(ARCHIVE, 'i')
