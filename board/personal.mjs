@@ -80,7 +80,7 @@ export async function start(){
   const system=matchMedia('(prefers-color-scheme: dark)')
   const dark=()=>document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':system.matches
   function look(){
-    for(const b of document.querySelectorAll('.theme')){b.textContent=dark()?'☀ Light':'☾ Dark';b.title='Change to the '+(dark()?'light':'dark')+' look'}
+    for(const b of document.querySelectorAll('.theme')){b.textContent=b.id==='edTheme'?dark()?'☀':'☾':dark()?'☀ Light':'☾ Dark';b.title='Change to the '+(dark()?'light':'dark')+' look';b.setAttribute('aria-label',b.title)}
   }
   for(const b of document.querySelectorAll('.theme'))b.onclick=()=>{
     const next=dark()?'light':'dark',root=document.documentElement
@@ -107,6 +107,7 @@ export async function start(){
   const db=await openState(access,(text,issue)=>{
     const alert=alerts[issue]
     if($('sync').textContent!==text)$('sync').textContent=text
+    $('edSync').textContent=text
     $('sync').className=alert?'warning':issue==='saving'?'saving':'connected'
     $('syncAlert').hidden=!alert
     document.title=alert?'⚠ '+alert[0]+' · Taskpass':issue==='saving'?'Saving… · Taskpass':normalTitle
@@ -501,7 +502,7 @@ export async function start(){
       keyed(openPlan(r,'Open plan',chat?'primary':''),'o'),keyed(copy('Copy line','continue from .task/'+r.file),'c')]
   }
   const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away,setMode,acts})
-  const plans=editorPage({$,node,btn,rows,maps,now,away,acts,setMode,details:r=>detail(r)})
+  const plans=editorPage({$,node,btn,rows,maps,now,pinned:r=>meta(r).pin,away,acts,setMode,openMap,text:r=>db.call({action:'text',project:r.project,file:r.file}),details:detail})
   const home=homePage({$,node,btn,hours,now,placesAround,open(project){
     $('project').value=project;$('find').value='';$('filter').value='';tab='All';reset()
     location.hash='work'

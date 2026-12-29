@@ -341,11 +341,14 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
     },()=>{if(!moved&&chosen){chosen=null;light();panel()}})
   }
   addEventListener('resize',()=>{if($('tree').open&&aim)run(true)})
-  $('tree').onclose=()=>history.replaceState(null,'','#work')
+  // the page the map was opened from, which its address hides while it is open
+  let back='#work'
+  $('tree').onclose=()=>history.replaceState(null,'',back)
   // the project the list is filtered to, else the one whose plans changed last
   const newest=m=>Math.max(0,...m.nodes.map(n=>n.at||0))
   return project=>{
     const known=maps.some(m=>m.project===project)
+    back=location.hash.startsWith('#map=')?'#work':location.hash||'#'
     $('tree').showModal()
     if(!map||known&&project!==map.project)load(known?project:[...maps].sort((a,b)=>newest(b)-newest(a))[0].project)
     else{history.replaceState(null,'','#map='+encodeURIComponent(map.project));run()}

@@ -17,9 +17,9 @@ const some=()=>[
   plan('old',{at:NOON-31*DAY}),
   plan('other',{project:'farm',at:NOON-3*DAY})
 ]
-const TEXT='# About s1\n\n- [x] 1. a\n- [ ] 2. paint it\n  and once more\n- [ ] 3. sell it\n- [ ] 4. ship it\n\n## Findings\n- [ ] F1 a gap <b>\n'
+const TEXT='# About s1\n- [x] 1. a\n  of old\n- [ ] 2. paint it\n  and once more\n- [ ] 3. sell it\n- [ ] 4. ship it\n\n## Findings\n- [ ] F1 a gap <b>\n'
 const OPEN=[{line:4,end:5,key:2},{line:6,end:6,key:3},{line:7,end:7,key:4},{line:10,end:10,key:5}]
-const texts=msg=>msg.file==='s1.md'?{text:TEXT,open:OPEN}:{text:'# '+msg.file+'\r\n\r\n- [ ] go on',open:[]}
+const texts=msg=>msg.file==='s1.md'?{text:TEXT,open:OPEN}:{text:'# '+msg.file+'\r\n\r\n- [ ] go on',open:[{line:3,end:3,key:1}]}
 const open=(rows=some(),more={})=>page(rows,{now:NOON,hash:'#plans',maps,...more})
 // with a helper that gives the texts
 const live=(rows,more={})=>open(rows,{call:texts,...more})
@@ -129,7 +129,7 @@ test('the plan stands as its own text, each line with its number, a done step di
   const p=await live();await s1(p)
   assert.deepEqual(lines(p).map(l=>l.textContent),TEXT.split('\n'))
   assert.deepEqual(lines(p).map(l=>l.dataset.n),TEXT.split('\n').map((_,i)=>String(i+1)))
-  assert.deepEqual(lines(p).filter(l=>/\bdone\b/.test(l.className)).map(l=>l.dataset.n),['3'])
+  assert.deepEqual(lines(p).filter(l=>/\bdone\b/.test(l.className)).map(l=>l.dataset.n),['2','3'])
   press(p,'loose');await until(()=>lines(p)[0]?.textContent==='# loose.md','the other text');assert.equal(lines(p).length,3)
 })
 test('a press on a line picks its step, its wrapped line too, and a step picks its lines',async()=>{
@@ -152,7 +152,7 @@ test('a step that is not in the text any more: the page says the plan changed',a
   const p=await live(some(),{call:msg=>({...texts(msg),open:OPEN.slice(1)})});await s1(p)
   assert.match(p.$('edNote').textContent,/changed.*Reload/);assert.equal(p.$('edNote').hidden,false)
   pressLine(p,6);assert.equal(title(p),'sell it')
-  assert.equal((await live()).$('edNote').hidden,true)
+  const q=await live();await s1(q);assert.equal(q.$('edNote').hidden,true)
 })
 test('with no helper the open steps stand as a list, with the reason, and Retry asks again',async()=>{
   let down=true
