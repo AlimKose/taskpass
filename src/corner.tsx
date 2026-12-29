@@ -53,10 +53,11 @@ let working = false
 let floats = false
 
 // the whole line, else as much of it as the room holds: the CPU goes first, then what runs, then the numbers, the limit, the count
-function fitted(count: Span, auto: Span[], rest: Span[][], room: number): Span[] {
+function fitted(count: Span, auto: Span[], context: Span[], cpuPart: Span[][], busyPart: Span[][], room: number): Span[] {
+  const rest = [context, ...busyPart]
   const join = (parts: Span[][]) => parts.flatMap((p, i) => (i === 0 ? p : [GAP, ...p]))
   const all = [[count], auto, ...rest]
-  const tries = [...rest.map((_, i) => all.slice(0, all.length - i)), [[count], auto], [[count], auto.slice(0, 1)], [auto.slice(0, 1)]]
+  const tries = [[[count], auto, context, ...cpuPart, ...busyPart], ...rest.map((_, i) => all.slice(0, all.length - i)), [[count], auto], [[count], auto.slice(0, 1)], [auto.slice(0, 1)]]
   return tries.map(join).find(line => widthOf(line) <= room) ?? []
 }
 
@@ -101,11 +102,9 @@ async function lineOf($: any, r: Reading, room: number): Promise<Span[]> {
   return fitted(
     { t: bound ? stepCount(r.tasks, r.steps) : 'no plan', id: 'plans', ...(bad ? { color: 'error' as const } : {}) },
     auto,
-    [
-      [{ t: `${r.msg !== null ? k(r.msg) : '-'}/${k(s.threshold)}`, id: 'step', ...heat }],
-      ...(busy > 0 ? [[{ t: sign(busy), id: 'busy' as const, color: 'error' as const, bold: true as const }]] : []),
-      ...(load !== null ? [[{ t: cpuText(load), ...(hue !== undefined ? { color: hue } : {}) }]] : []),
-    ],
+    [{ t: `${r.msg !== null ? k(r.msg) : '-'}/${k(s.threshold)}`, id: 'step', ...heat }],
+    load !== null ? [[{ t: cpuText(load), ...(hue !== undefined ? { color: hue } : {}) }]] : [],
+    busy > 0 ? [[{ t: sign(busy), id: 'busy' as const, color: 'error' as const, bold: true as const }]] : [],
     room,
   )
 }

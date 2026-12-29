@@ -69,8 +69,8 @@ const HELP = [
   { id: 'logo', name: 'Logo', text: 'taskpass: works through a plan step by step, across as many chats as it takes. Start: turn the mode On, ask for the work, read the plan Claude writes, then press Auto.' },
   { id: 'ctx', name: 'c', text: 'Tokens the model reads on every turn: the whole context. Click to see what fills it, item by item, and what could be cut; the list is read when you click and is not sent to Claude.' },
   { id: 'msg', name: 'm', text: 'Conversation tokens. A new chat drops these; the colour warns at the threshold.' },
-  { id: 'age', name: 'h', text: 'Age of the newest handoff block of this chat\'s .task file. Claude saves one at the end of an answer; past the threshold, with none newer than the last commit, Save handoff stands here.' },
   { id: 'cpu', name: 'cpu', text: 'CPU this chat and all it started took of the whole machine between the last two looks, about 30 seconds apart. One look serves every open chat. Yellow: 25% or more in three looks in a row; red: 50%. A dash: not known yet. A command that starts and ends between two looks is not counted. /taskpass cpu on and /taskpass cpu off switch it for every chat; off until you do. Windows only.' },
+  { id: 'age', name: 'h', text: 'Age of the newest handoff block of this chat\'s .task file. Claude saves one at the end of an answer; past the threshold, with none newer than the last commit, Save handoff stands here.' },
   { id: 'handoff', name: 'Save handoff', text: 'Click to ask this chat to write its handoff block now. Shows in place of h past the threshold, while the newest block is older than the last commit or there is none.' },
   { id: 'mode', name: 'On / Off', text: "This chat's mode; a click changes no other chat. Off, the default after an install: taskpass says and starts nothing, no plan rule, no notes, no buttons, no Auto; it still keeps the chat's record, its plan file, title and saved handoff. On, the first thing to press: Claude writes work of more than one step as a plan file, and the buttons are here." },
   { id: 'step', name: '300k', text: "This chat's threshold in conversation tokens. Click to change it, 50k to 400k. A new chat in this folder starts from the last value clicked here; a chat Auto or a button hands over to keeps this one." },
@@ -290,14 +290,14 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
               {msgText}
             </Text>,
           )}
+          {load !== null ? <Text dimColor> · </Text> : null}
+          {load !== null ? tip('cpu', <Text color={cpuColor(load)} dimColor={cpuColor(load) === undefined}>{cpuText(load)}</Text>) : null}
           {off ? null : <Text dimColor> · </Text>}
           {off ? null : saveDue ? (
             save()
           ) : (
             tip('age', <Text dimColor>{handoffAge}</Text>)
           )}
-          {load !== null ? <Text dimColor> · </Text> : null}
-          {load !== null ? tip('cpu', <Text color={cpuColor(load)} dimColor={cpuColor(load) === undefined}>{cpuText(load)}</Text>) : null}
         </Box>
         <Box key="row-mode" {...framed}>
           {tip(
