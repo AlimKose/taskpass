@@ -226,7 +226,7 @@ test('a plan that waits for another plan has no next step on the board, whatever
   assert.equal(row(t,text.replace('s4','the first plan')).wait,'its Blocked-by line cannot be read')
 })
 test('the card says what a plan with no free step waits for, never as its next step, and not twice',async()=>{
-  const facts=async(more,it)=>{const p=await open([plan('w',{items:[item('due','count',{day:'2026-12-26',...it})],...more})]);return p.$('step').querySelectorAll('.fact').map(f=>f.querySelectorAll('strong')[0].textContent+': '+f.querySelectorAll('p')[0].textContent)}
+  const facts=async(more,it)=>{const p=await open([plan('w',{items:[item('due','count',{day:'2026-12-26',...it})],...more})]);return p.$('step').querySelectorAll('dt').map((name,i)=>name.textContent+': '+p.$('step').querySelectorAll('dd')[i].textContent)}
   assert.deepEqual(await facts({wait:'a key'},{hold:'from 2026-12-26'}),['Waiting for: from 2026-12-26','The plan waits for: a key'])
   assert.deepEqual(await facts({wait:'from 2026-12-26'},{hold:'from 2026-12-26'}),['Waiting for: from 2026-12-26'])
   assert.deepEqual(await facts({wait:'a key',next:'go'},{hold:'from 2026-12-26'}),['Waiting for: from 2026-12-26','Next step of the plan: go'])

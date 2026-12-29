@@ -12,16 +12,19 @@ All notable changes to this project are listed here. The format follows
   Windows only.
 - A mark in a plan's box says how you want that step done. `[ask]`: Auto never sends it and goes on with the next free step. `[tell]`: Auto sends it
   and Claude is told to say what it did. `[do]`, or no mark, is as before. The board's first page lists the `[ask]` steps under Decisions.
-- The board's first page has four buttons, Do, Tell, Ask and On hold, that count all open steps by their mode and list them. In the card of a
+- The board's first page has four rows, Do, Tell, Ask and On hold, that count all open steps by their mode and list them. In the card of a
   step you set its mode with a press, and the board writes the mark into the plan. A step that changed meanwhile is left alone.
-- The board has a second look, the page **Plans**: all open plans as a tree of projects, branches and plans, and beside it the chosen plan with its
-  open steps, which open in place.
+- The board has a page **Plans**: what is due and what waits for you over a tree of all open plans, the chosen plan as its own text, and beside it the
+  chosen step.
 
 ### Changed
 
+- The whole board looks and works like a code editor, light or dark. One menu bar at the top of every page leads to Now, Plans, Hours, Work and the
+  plan map, with Export, Import and the look beside them, and a status bar below says what is due, what waits for you and whether your edits are
+  saved. The pictures behind the pages and the radar of the Work page are gone; the project list there filters the same rows.
 - One meaning has one colour on every page of the board: violet waits for you, green goes on without you, amber is on hold, red is late, blocked or
   ships. On the plan map a dot that waits for you has a question mark too, one on hold is hollow, and a dot you select keeps its colour. The status
-  on the Work page is a coloured word, no longer a filled box, and the hours go through one violet.
+  on the Work page is a coloured word, no longer a filled box, and the hours go through one blue.
 - Buttons, lists, tabs and search fields have the same sizes on every page. **Continue in terminal** is the main button in the details and on the
   map, as on the first page. The details show the open question and the next step first.
 - On the Work page the head of the table stays in sight while you scroll, and a long next step has two lines.

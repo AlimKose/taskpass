@@ -1,8 +1,6 @@
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
 import {byDate,chipsOf,needsMe,nextOf,openOf,pageOf,putAway,saysNow,start,tableCSV} from './personal.mjs'
-const sky='data:image/webp;base64,'+readFileSync(new URL('./sky.webp',import.meta.url)).toString('base64')
-const space='data:image/webp;base64,'+readFileSync(new URL('./space.webp',import.meta.url)).toString('base64')
 const logo='data:image/svg+xml;base64,'+readFileSync(new URL('../brand/taskpass-logo.svg',import.meta.url)).toString('base64')
 import {statuses,validateBackup,openState} from './state.mjs'
 import {placeNames,planMap,mapCss} from './map-view.mjs'
@@ -13,32 +11,20 @@ import {editorPage,editorCss,editorHtml} from './editor.mjs'
 
 const hash=s=>"'sha256-"+createHash('sha256').update(s).digest('base64')+"'"
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
-// One meaning, one colour, on every page, [light, dark]: what waits for the person, what goes on without them, what is told, what is on hold,
-// what is late, blocked or ships to prod
-const ASK=['#6b2fb0','#d0b0ff'],GO=['#006c56','#68e2be'],TELL=['#195eb5','#86c4ff'],HOLD=['#8a4b00','#f5bc74'],BAD=['#a8222b','#ff9a96']
-// The two looks of the board. A colour stands nowhere else
+// The two looks of the board, [light, dark], plain as a code editor. A colour stands nowhere else, and one meaning has one colour on
+// every page: what waits for the person, what goes on without them, what is told, what is on hold, what is late, blocked or ships to prod
 const LOOK={
-  text:['#141d36','#eef1ff'],dim:['#475470','#b2bed6'],bg:['#f1efff','#0b0f1e'],card:['#ffffff','#151b2f'],field:['#ffffff','#1b2239'],
-  b:['#4939c8','#b9b2ff'],onfill:['#ffffff','#ffffff'],hover:['#e9e8ff','#262e52'],pinned:['#f3f2ff','#1d2444'],
-  edge:['#dfe4f0','#2c3553'],rim:['#ccd3e6','#3d4870'],focus:['#6454ec','#9f94ff'],
-  ok:['#11673d','#7ad69b'],busy:['#865407','#e9b35f'],warn:['#843b04','#f2b56b'],warnbg:['#fff0d4','#3d2e14'],bad:BAD,badbg:['#fff1f2','#3d1f22'],badrim:['#e3a1ad','#7a3a40'],
-  radar:['#e9ebff','#141a36'],ring:['#aab3e6','#4b5798'],spot:['#6454ec','#a89eff'],term:['#141a38','#070a17'],termtext:['#e6e9ff','#d5dcf5'],toast:['#2c2670','#3a3480'],toasttext:['#ffffff','#ffffff'],
-  'neutral-ink':['#46546f','#c5cee4'],'gray-ink':['#4a5670','#b7c1da'],'green-ink':GO,'red-ink':BAD,'orange-ink':HOLD,'blue-ink':TELL,'violet-ink':ASK,
-  // hours, from none to most, all of one violet
-  heat0:['#e9ecf6','#1d2440'],heat1:['#d9d1fb','#3a2f7c'],heat2:['#b6a5f6','#5946b4'],heat3:['#8c72ea','#7c67e0'],heat4:['#6443cc','#a896ff'],heat5:['#3d2496','#ddd5ff'],heatrim:['#7d66d9','#8f7de0'],
-  // the map
-  ground:['#f7f8fd','#0b0f1e'],accent:['#5a43cf','#b3acff'],arrow:['#8793b8','#8793b8'],chosen:['#e3dffd','#322b5e'],guide:['#d3d9ea','#36406a'],
-  link:['#6d7699','#6b78b8'],hub:['#4f5988','#8995d0'],sub:['#7480a8','#6673ad'],
-  ask:ASK,open:GO,hold:HOLD,done:['#5c667f','#98a4c8'],
-  // the first page, and the head of all pages, which is a night sky in both looks
-  'n-page':['#eff2f8','#0c101c'],'n-panel':['#ffffff','#151b2b'],'n-sub':['#f5f6fb','#1c2336'],'n-ink':['#141d36','#f4f6ff'],'n-dim':['#475470','#b2bed6'],'n-line':['#e2e6f0','#2b344a'],'n-hover':['#f6f8fc','#1d253b'],'n-active':['#eef0ff','#272f52'],
-  'n-accent':['#4939c8','#b3acff'],'n-edge':['#6454ec','#9f94ff'],'n-ask':ASK,'n-hold':HOLD,'n-bad':BAD,'n-green':GO,'n-blue':TELL,'n-go':['#5543df','#5543df'],'n-go2':['#6040d5','#6040d5'],
-  'n-hue0':['#1f59b8','#88c2ff'],'n-tint0':['#e2edff','#203b62'],'n-hue1':['#863aac','#d7a3ff'],'n-tint1':['#f3e8ff','#40285b'],'n-hue2':['#026b59','#6eeacc'],'n-tint2':['#dbf6ee','#163f3f'],'n-hue3':['#a34307','#ffb78d'],'n-tint3':['#ffebdc','#4e3025'],'n-hue4':['#9a2c5c','#ff9fc6'],'n-tint4':['#fde5ef','#4b2338'],
-  'n-sky':['#0b112c','#0b112c'],'n-star':['#ffffff','#ffffff'],'n-haze':['#d9dff5','#d9dff5'],'n-glass':['#101936','#101936'],'n-mark':['#7ba2ff','#7ba2ff'],'n-late':['#ff8d5c','#ff8d5c'],'n-due':['#ffb28b','#ffb28b'],'n-word':[ASK[1],ASK[1]],'n-run':[GO[1],GO[1]],'n-shade':['#2b3566','#03050d'],
-  // the Plans page, plain as a code editor
-  'e-bg':['#ffffff','#1f1f1f'],'e-side':['#f6f6f6','#181818'],'e-ink':['#262626','#e6e6e6'],'e-dim':['#5f5f5f','#a6a6a6'],'e-line':['#e2e2e2','#333333'],'e-fill':['#e6e9ed','#333538'],'e-acc':['#005fb8','#2f7fd1'],'e-btn':['#005fb8','#1a6bb8'],
-  'e-ask':['#6f42b5','#cda6f5'],'e-late':['#a92222','#ff9088'],'e-go':['#1c6b3b','#7fd6a0'],'e-tell':['#0a5aa8','#7cc0ff'],'e-hold':['#805000','#e8bd74']
+  bg:['#ffffff','#1f1f1f'],side:['#f6f6f6','#181818'],fill:['#e6e9ed','#333538'],edge:['#e2e2e2','#333333'],rim:['#c6c6c6','#4d4d4d'],
+  text:['#262626','#e6e6e6'],dim:['#5f5f5f','#a6a6a6'],b:['#005fb8','#79b8f3'],acc:['#005fb8','#2f7fd1'],btn:['#005fb8','#1a6bb8'],onfill:['#ffffff','#ffffff'],
+  ask:['#6f42b5','#cda6f5'],go:['#1c6b3b','#7fd6a0'],tell:['#0a5aa8','#7cc0ff'],hold:['#805000','#e8bd74'],bad:['#a92222','#ff9088'],badbg:['#fdeeee','#3c2222'],
+  // hours, from none to most, all of one blue
+  heat0:['#ededed','#292929'],heat1:['#c5dcf0','#1f3a56'],heat2:['#8fbbe0','#28587f'],heat3:['#699fcf','#316c9a'],heat4:['#4a8cc4','#3a80b4'],heat5:['#17578f','#7cbdec'],heatrim:['#3f77a8','#6aa3d0'],
+  // the map, and the arrow of the lists
+  link:['#8a8a8a','#757575'],hub:['#6a6a6a','#9a9a9a'],sub:['#8a8a8a','#7d7d7d'],guide:['#d6d6d6','#404040'],done:['#666666','#969696'],arrow:['#858585','#858585'],
+  toast:['#262626','#e6e6e6'],toasttext:['#ffffff','#1f1f1f'],shade:['#000000','#000000']
 }
+// the words a status and a dot of the map have for a meaning
+const TONES={green:'go',open:'go',red:'bad',orange:'hold',hold:'hold',blue:'tell',violet:'ask',ask:'ask',gray:'dim',neutral:'dim',done:'done'}
 const palette=':root{color-scheme:light dark;'+Object.entries(LOOK).map(([name,[light,dark]])=>'--c-'+name+':light-dark('+light+','+dark+')').join(';')+'\n}\n:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}'
 // the arrow of every list to choose from. A picture takes no variable, so it has one grey that can be seen in both looks
 const arrow='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'+LOOK.arrow[0]+'" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>')
@@ -46,156 +32,188 @@ const arrow='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.
 const early='document.documentElement.dataset.page=('+pageOf.toString()+")(location.hash);try{const t=localStorage.getItem('taskpass.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch{}"
 const css=palette+`
 *{box-sizing:border-box}
-:root{font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--c-text);background:var(--c-bg);--b:var(--c-b);--edge:var(--c-edge);--dim:var(--c-dim);
-  --space:url(${space});--veil:light-dark(color-mix(in srgb,var(--c-bg) 91%,transparent),color-mix(in srgb,var(--c-bg) 8%,transparent));
-  --sheen:light-dark(var(--c-n-star),color-mix(in srgb,var(--c-n-star) 17%,transparent));--glass:light-dark(color-mix(in srgb,var(--c-card) 86%,transparent),color-mix(in srgb,var(--c-card) 60%,transparent));--thin:light-dark(color-mix(in srgb,var(--c-field) 70%,transparent),color-mix(in srgb,var(--c-n-star) 7%,transparent))}
-body{margin:0;min-height:100vh}
-/* one picture behind every page. A pale veil makes the day of it */
-body:before,#tree:before{content:"";position:fixed;inset:0;z-index:-1;background:linear-gradient(var(--veil),var(--veil)),var(--space) center/cover}
-/* one glass for every panel: it lets the ground through, blurred, and has the light on its upper edge */
-.panel,.table,.both section,dialog,.menu>div,#peek{background:linear-gradient(155deg,color-mix(in srgb,var(--c-n-edge) 13%,transparent),transparent 42%),var(--glass);border:1px solid light-dark(color-mix(in srgb,var(--c-rim) 75%,transparent),color-mix(in srgb,var(--c-n-star) 13%,transparent));box-shadow:inset 0 1px 0 var(--sheen),0 18px 48px -12px light-dark(color-mix(in srgb,var(--c-n-shade) 18%,transparent),color-mix(in srgb,var(--c-n-shade) 75%,transparent));backdrop-filter:blur(22px) saturate(1.5)}
-dialog,.menu>div,#peek{--glass:color-mix(in srgb,var(--c-card) 84%,transparent)}
-@media(prefers-reduced-transparency:reduce){:root{--glass:var(--c-card);--thin:var(--c-field)}dialog,.menu>div,#peek{--glass:var(--c-card)}.panel,.table,.both section,dialog,.menu>div,#peek{backdrop-filter:none}}
+:root{font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;color:var(--c-text);background:var(--c-bg);font-variant-numeric:tabular-nums}
+body{margin:0;display:flex;flex-direction:column;height:100vh;overflow:hidden}
+[hidden]{display:none!important}
 a,button,select,input,textarea{color:inherit;font:inherit}
 button,a,select{cursor:pointer}
-button,a{border:0;background:transparent;text-decoration:none;font-weight:500;padding:5px 7px;border-radius:6px;white-space:nowrap}
+button,a{border:0;background:transparent;text-decoration:none;padding:4px 8px;border-radius:3px;white-space:nowrap}
 button:disabled{opacity:.45;cursor:default}
-a:hover,button:hover:not(:disabled){color:var(--c-b);background:var(--c-hover)}
-:focus-visible{outline:3px solid var(--c-focus);outline-offset:2px}
-.row :focus-visible,nav :focus-visible{outline-width:2px;outline-offset:-2px}
-input,select,textarea{border:1px solid light-dark(var(--c-rim),color-mix(in srgb,var(--c-n-star) 17%,transparent));background:var(--thin);padding:8px 10px;border-radius:10px;min-width:0}
-select{appearance:none;background-image:url(${arrow});background-repeat:no-repeat;background-position:right 9px center;background-size:15px;padding-right:29px;text-overflow:ellipsis}
-.filters>*,#masthead .theme{height:40px;border-radius:10px}#clear{padding:0 16px}
-option{background:var(--c-field);color:var(--c-text)}
+:is(button,a):hover:not(:disabled){background:var(--c-fill)}
+:focus-visible{outline:2px solid var(--c-acc);outline-offset:-2px}
+input,select,textarea{border:1px solid var(--c-edge);background:var(--c-bg);padding:0 9px;height:28px;border-radius:3px;min-width:0}
+:is(input,select,textarea):hover{border-color:var(--c-rim)}
+select{appearance:none;background-image:url(${arrow});background-repeat:no-repeat;background-position:right 7px center;background-size:14px;padding-right:25px;text-overflow:ellipsis}
+option{background:var(--c-bg);color:var(--c-text)}
 ::placeholder{color:var(--c-dim);opacity:1}
-main,header,.top,#home{margin:auto;max-width:1720px;width:95%}
-header{display:flex;gap:28px;align-items:center;padding:4px 0 40px}
-[hidden]{display:none!important}
-.head{flex:1;min-width:0}
-.top,.filters,nav,footer,.actions{display:flex;align-items:center;gap:8px}
-h1{font-size:24px;letter-spacing:-1px;margin:0;display:flex;align-items:center;gap:10px}
-.logo{display:block;width:48px;height:48px;flex:none;background:center/contain no-repeat url(${logo})}
-.top a,.top button,.top span:not(.logo),small,footer,#caption{font-size:12px;color:var(--dim)}
-#sync{font-weight:600}#sync.connected,.connected{color:var(--c-ok)}
-#sync:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:currentColor;margin-right:6px}
-#sync.warning{background:var(--c-badbg);color:var(--c-bad)!important}
-#sync.saving,.saving{color:var(--c-busy)}
-#syncAlert:not([hidden]){display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;position:sticky;top:0;z-index:5;padding:7px 2.5%;font-size:13px;background:var(--c-badbg);color:var(--c-bad);border-bottom:1px solid var(--c-badrim)}
-#syncMessage{font-weight:600}
-#syncAlert button{border:1px solid var(--c-badrim);background:var(--c-field);padding:4px 10px}
-#syncAlert button:hover{background:var(--c-badbg);color:var(--c-bad)}
-#projectBar,#shortcuts,.shortcut{display:flex;align-items:center;gap:7px}
-#projectBar{margin-top:10px}#shortcuts{overflow:auto;padding:2px;min-width:0}
-#pinProject,#treeOpen,.shortcut{color:var(--b);border:1px solid light-dark(var(--c-rim),color-mix(in srgb,var(--c-n-star) 17%,transparent));background:var(--thin);border-radius:10px;font-size:13px;flex:none;height:36px}
-#pinProject,#treeOpen{padding:0 13px}#pinProject:before{content:"☆";margin-right:5px}
-.shortcut{gap:0;overflow:hidden}.shortcut button{padding:5px 8px}
-.shortcut button:first-child{max-width:210px;overflow:hidden;text-overflow:ellipsis}
-#choices{display:grid;gap:5px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
-#choices button{overflow:hidden;text-overflow:ellipsis;text-align:left;padding:0 13px;min-height:46px;border:1px solid light-dark(var(--c-rim),color-mix(in srgb,var(--c-n-star) 17%,transparent));border-radius:12px;background:var(--thin)}
-#choices button:hover{background:var(--c-hover)}
-#chooser{max-height:75vh}
-.pages{display:flex;gap:4px;margin:0 auto 0 8px}
-.top .pages a{font-size:14px;padding:6px 16px;border-radius:9px}
+h1,h2,h3,p{margin:0}
+h2{font-size:16px;font-weight:600}
+h3{font-size:12px;font-weight:600;color:var(--c-dim);margin:16px 0 4px}
+small{font-size:12px;color:var(--c-dim)}
+svg{display:block;flex:none;width:16px;height:16px}
+kbd{font:11px/16px inherit;font-family:inherit;border:1px solid var(--c-edge);padding:0 5px;min-width:18px;text-align:center;border-radius:3px;color:var(--c-dim)}
+${Object.entries(TONES).map(([t,c])=>`[data-tone=${t}]{--ink:var(--c-${c})}`).join('')}
+.primary,.primary:hover:not(:disabled){background:var(--c-btn);color:var(--c-onfill)}
+.primary:hover:not(:disabled){text-decoration:underline}
+/* the menu bar at the top and the status bar below are the same on every page, one page stands between them */
+#menubar{flex:none;display:flex;align-items:center;gap:2px;height:36px;padding:0 10px;background:var(--c-side);border-bottom:1px solid var(--c-edge)}
+.logo{width:22px;height:22px;flex:none;margin-right:8px;background:center/contain no-repeat url(${logo})}
+.pages{display:flex;height:100%}
+#menubar .pages a{display:grid;place-items:center;padding:0 12px;border-radius:0;color:var(--c-dim)}
+#menubar .pages a:hover{color:var(--c-text)}
+#menubar .pages [aria-current]{color:var(--c-text);box-shadow:inset 0 -2px var(--c-acc)}
+#treeOpen{margin-right:auto}
+:is(#treeOpen,#import,.menu summary,#menubar .theme){color:var(--c-dim)}
+:is(#treeOpen,#import,.menu summary,#menubar .theme):hover{color:var(--c-text)}
 .menu{position:relative}
-.menu summary{list-style:none;cursor:pointer;font-size:12px;font-weight:500;color:var(--dim);padding:5px 7px;border-radius:6px}
+.menu summary{list-style:none;cursor:pointer;padding:4px 8px;border-radius:3px}
 .menu summary::-webkit-details-marker{display:none}
-.menu summary:after{content:"";display:inline-block;width:5px;height:5px;margin:0 2px 3px 7px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
-.menu summary:hover{color:var(--b);background:var(--c-hover)}
-.menu>div{position:absolute;right:0;top:100%;z-index:6;display:grid;min-width:110px;padding:5px;margin-top:4px;border-radius:12px}
-.top .menu button{font-size:13px;text-align:left;padding:7px 10px}
-.filters input{flex:1}
-.filters select{max-width:23%}
-nav{margin-top:8px;overflow:auto;width:fit-content;max-width:100%;gap:2px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--c-n-glass) 88%,transparent);border:1px solid color-mix(in srgb,var(--c-n-star) 20%,transparent)}
-nav button{border-radius:9px;padding:0 13px;height:32px;color:var(--dim)}
-nav span{margin-left:7px;font-size:12px}
-.primary{background:linear-gradient(110deg,var(--c-n-go),var(--c-n-go2));color:var(--c-onfill);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--c-n-star) 30%,transparent),0 4px 16px -4px var(--c-n-go)}
-.primary:hover:not(:disabled){background:var(--c-n-go);color:var(--c-onfill)}
-/* what is chosen is a tint with an edge, as the modes of the first page have it. The bright fill is for the one main button */
-:is(nav,.shortcut,.choice) [aria-pressed=true],:is(nav,.shortcut,.choice) [aria-pressed=true]:hover{color:var(--c-text);background:color-mix(in srgb,var(--c-n-edge) 30%,transparent);box-shadow:inset 0 0 0 1px var(--c-n-edge)}
-aside{text-align:center;width:204px}
-svg{width:164px;height:164px;display:block;margin:auto}
-.rings{fill:none;stroke:var(--c-ring);stroke-width:1}
-.disc{fill:color-mix(in srgb,var(--c-radar) 82%,transparent)}
-#radar text{font-size:12px;text-anchor:middle;fill:var(--c-text);paint-order:stroke;stroke:var(--c-radar);stroke-width:4}
-circle[data-name]{cursor:pointer;fill:var(--c-spot);stroke:var(--c-bg);stroke-width:1.2}
-circle[data-name]:hover,circle.chosen,circle[data-name]:focus{fill:var(--c-text);r:6px;stroke:var(--c-focus);stroke-width:3px}
-#caption{min-height:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.table{border-radius:20px;overflow:auto}
-/* where the table fits, its head stays in sight */
-@media(min-width:1300px){.table{overflow:clip}.row.h{position:sticky;top:0;z-index:2;backdrop-filter:blur(22px)}}
-.row{display:grid;grid-template-columns:31px 92px minmax(86px,.62fr) minmax(180px,1.5fr) 50px minmax(220px,2.3fr) 178px minmax(120px,1fr) 170px;align-items:center;gap:6px;padding:0 12px;min-width:1199px;height:46px;border-bottom:1px solid color-mix(in srgb,var(--c-edge) 75%,transparent)}
-.row:last-child{border:none}
+.menu summary:hover,.menu[open] summary{background:var(--c-fill)}
+.menu>div{position:absolute;right:0;top:100%;z-index:6;display:grid;min-width:120px;padding:4px;margin-top:4px}
+.menu button{text-align:left}
+.menu>div,#peek,dialog{background:var(--c-bg);color:var(--c-text);border:1px solid var(--c-rim);border-radius:4px;box-shadow:0 6px 20px color-mix(in srgb,var(--c-shade) 22%,transparent)}
+#edBar{flex:none;height:24px;display:flex;align-items:center;gap:20px;padding:0 14px;font-size:12px;white-space:nowrap;color:var(--c-onfill);background:var(--c-btn)}
+#edCounts{display:flex;align-items:center;gap:20px;margin-right:auto}
+#edBar button{height:24px;padding:0}
+#edBar button:hover{background:none;text-decoration:underline}
+#edBar :focus-visible{outline-color:var(--c-onfill)}
+#sync.warning{padding:0 8px;line-height:24px;font-weight:600;background:var(--c-badbg);color:var(--c-bad)}
+#syncAlert:not([hidden]){flex:none;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:6px 14px;background:var(--c-badbg);color:var(--c-bad);border-bottom:1px solid var(--c-bad)}
+#syncMessage{font-weight:600}
+#syncAlert button{border:1px solid var(--c-bad)}
+:is(#now,#plans,#home,#workPage){flex:1;min-height:0;min-width:0;scrollbar-width:thin;scrollbar-color:var(--c-rim) transparent}
+:root:not([data-page=now]) #now,:root:not([data-page=plans]) #plans,:root:not([data-page=hours]) #home,:root:not([data-page=work]) #workPage{display:none}
+/* the parts Now and Plans share: a side bar, and a desk with tabs over the middle, the details at the right and what runs below */
+:is(#now,#plans){display:grid;grid-template:minmax(0,1fr)/268px minmax(0,1fr);
+  *{min-width:0;min-height:0;scrollbar-width:thin;scrollbar-color:var(--c-rim) transparent}
+  :is(p,dl,dd){margin:0}
+  :is(button,a){border-radius:0;padding:0}
+  .left{display:flex;flex-direction:column;background:var(--c-side);border-right:1px solid var(--c-edge)}
+  .desk{display:grid;grid-template:36px minmax(0,1fr) auto/minmax(0,1fr) 330px}
+  .strip{grid-column:1/-1;display:flex;overflow:auto hidden;scrollbar-width:none;background:var(--c-side);border-bottom:1px solid var(--c-edge)}
+  .strip button{height:36px;padding:0 16px;border-right:1px solid var(--c-edge);color:var(--c-dim);overflow:hidden;text-overflow:ellipsis}
+  .strip [aria-pressed=true]{flex:none;color:var(--c-text);background:var(--c-bg);box-shadow:inset 0 2px var(--c-acc)}
+  .ask,.word{color:var(--c-ask)}.hold{color:var(--c-hold)}.do,.go{color:var(--c-go)}.tell{color:var(--c-tell)}:is(.bad,.late,.prod){color:var(--c-bad)}
+  .dim,.count{color:var(--c-dim)}
+  .none{padding:10px 14px;color:var(--c-dim)}
+  .side{overflow:auto;padding:16px 18px;border-left:1px solid var(--c-edge);overflow-wrap:anywhere}
+  .side h2{font-size:17px;line-height:1.28;margin:4px 0 10px;text-wrap:pretty}
+  .way{color:var(--c-dim)}
+  dt{margin-top:12px;color:var(--c-dim)}
+  .set{display:flex;gap:4px;margin:16px 0 8px}
+  .set button{flex:1;color:var(--c-text);display:flex;gap:6px;align-items:center;justify-content:center;height:28px;border:1px solid var(--c-edge);border-radius:3px}
+  .set [aria-pressed=true]{border-color:var(--c-acc);background:var(--c-fill);font-weight:600}
+  .actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:16px}
+  .actions>*{display:grid;place-items:center;height:30px;border-radius:3px;background:var(--c-fill)}
+  .actions>.primary,.actions>.primary:hover:not(:disabled){grid-column:1/-1;background:var(--c-btn)}
+  .below{grid-column:1/-1;border-top:1px solid var(--c-edge);overflow:auto}
+  .below h2{font-size:12px}
+}
+/* Work */
+:root[data-page=work] #workPage{display:flex;flex-direction:column}
+#workHead{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 14px;border-bottom:1px solid var(--c-edge)}
+#workHead button{height:28px}
+#tabs{display:flex;gap:2px}
+#tabs button{color:var(--c-dim);padding:0 10px}
+#tabs span{margin-left:6px}
+:is(#tabs,.shortcut,.choice) [aria-pressed=true]{color:var(--c-text);background:var(--c-fill)}
+.filters{display:flex;flex:1 1 440px;justify-content:flex-end;gap:6px}
+.filters input{flex:0 1 300px}
+.filters select{flex:0 1 150px}
+#projectBar{flex:1 0 100%;display:flex;align-items:center;gap:6px;min-width:0}
+#shortcuts{display:flex;gap:6px;overflow:auto;scrollbar-width:thin}
+#pinProject,.shortcut{flex:none;border:1px solid var(--c-edge);border-radius:3px}
+#pinProject:before{content:"☆";margin-right:5px}
+.shortcut{display:flex}
+#workHead .shortcut button{height:26px;color:var(--c-dim)}
+#workHead .shortcut [aria-pressed=true]{color:var(--c-text)}
+.shortcut button:first-child{max-width:210px;overflow:hidden;text-overflow:ellipsis}
+#workList{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
+.row{display:grid;grid-template-columns:28px 92px minmax(86px,.62fr) minmax(170px,1.5fr) 52px minmax(210px,2.3fr) 166px minmax(110px,1fr) 152px;align-items:center;gap:8px;padding:0 14px;min-width:1180px;height:46px;border-bottom:1px solid var(--c-edge)}
 .row>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row.h{background:color-mix(in srgb,var(--c-n-edge) 9%,color-mix(in srgb,var(--c-card) 86%,transparent));font-size:11px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--c-dim);height:35px}
-.row.pinned{background:color-mix(in srgb,var(--c-n-edge) 7%,transparent)}
-.row:not(.h):hover{background:color-mix(in srgb,var(--c-n-edge) 17%,transparent)}
-.row select{padding:0 21px 0 10px;background-position:right 5px center;height:32px;border-radius:9px;font-size:13px}
-.row button,.row a{font-size:13px;padding:5px}
-select[data-tone],option[data-tone]{color:var(--ink);font-weight:550}
-.row select[data-tone]:not([data-tone=neutral]){border-color:color-mix(in srgb,var(--ink) 42%,transparent);box-shadow:inset 3px 0 var(--ink)}
-${['neutral','green','red','orange','blue','violet','gray'].map(t=>`[data-tone=${t}]{--ink:var(--c-${t}-ink)}`).join('')}
-.row .star{font-size:21px;color:var(--c-dim)}
-.row .star[aria-pressed=true],.row .actions a,.row .actions button{color:var(--b)}
+.row.h{position:sticky;top:0;z-index:2;height:32px;color:var(--c-dim);background:var(--c-bg)}
+.row:not(.h):hover{background:var(--c-side)}
+.row.h button{text-align:left;padding:4px 0;color:var(--c-text)}
+.row :is(select,.inline-note){background-color:transparent;border-color:transparent}
+.row:hover :is(select,.inline-note),.row :is(select,.inline-note):focus{border-color:var(--c-edge)}
+select[data-tone],option[data-tone]{color:var(--ink)}
+.row .star{padding:4px 0;font-size:17px;line-height:1;color:var(--c-dim)}
+.row .star[aria-pressed=true]{color:var(--c-hold)}
 .pick{text-align:left;font-weight:600}
-.project,.date{font-size:13px}
-.date{color:var(--dim)}
-.row.h button{font:inherit;letter-spacing:inherit;text-transform:inherit;text-align:left;color:var(--b);padding:4px 0}
+.date{color:var(--c-dim)}
 .who{display:grid;justify-items:start}
-.row .who>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:1px 5px 1px 0;line-height:19px}
+.row .who>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:0;line-height:18px}
+.row .who>:hover{background:none;text-decoration:underline}
 .row .who .file{font-size:12px;line-height:17px}
-.now{font-size:13px;line-height:1.35}.row .now{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal}.now.none{color:var(--dim)}
-.open{font-size:13px;font-variant-numeric:tabular-nums}
-.chip,.flag{display:inline-block;color:var(--ink);background:color-mix(in srgb,var(--ink) 11%,transparent);border:1px solid color-mix(in srgb,var(--ink) 42%,transparent);font-size:11px;line-height:15px;font-weight:650;padding:0 6px;margin-right:5px;border-radius:5px}
-.flag{--ink:var(--c-violet-ink)}.flag.check{--ink:var(--c-orange-ink)}
-.file{color:var(--c-dim);font-family:Consolas,monospace}
-.row .actions{gap:4px;justify-content:flex-end}
-.row.h span:last-child{text-align:right;padding-right:5px}
-.row .inline-note{width:100%;min-height:0;height:32px;padding:5px 9px;font-size:13px;line-height:20px;resize:none;white-space:pre;border-radius:9px}
-.inline-note:hover,.inline-note:focus{border-color:var(--c-focus)}
-.dot{display:inline-block;background:var(--c-spot);width:7px;height:7px;border-radius:50%;margin-right:7px}
-footer{padding:14px 2px}
+.file{color:var(--c-dim);font-family:"Cascadia Mono",Consolas,monospace}
+.now{line-height:1.35}.row .now{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal}.now.none{color:var(--c-dim)}
+.chip,.flag{color:var(--ink);font-weight:600;margin-right:7px}
+.flag{--ink:var(--c-ask)}.flag.check{--ink:var(--c-hold)}
+.row .actions{display:flex;justify-content:flex-end}
+.row .actions>*{padding:4px 6px;color:var(--c-dim)}
+.row .actions>:hover{color:var(--c-text)}
+.row.h span:last-child{text-align:right;padding-right:6px}
+.row .inline-note{width:100%;min-height:0;height:28px;padding:4px 7px;line-height:18px;resize:none;white-space:pre}
+.dot{display:inline-block;background:var(--c-go);width:7px;height:7px;border-radius:50%;margin-right:7px}
+footer{flex:none;display:flex;align-items:center;gap:8px;padding:5px 14px;color:var(--c-dim);border-top:1px solid var(--c-edge)}
 #range{margin-right:auto}
-.warning{color:var(--c-warn)!important;background:var(--c-warnbg);border-radius:6px;padding:5px 8px}
-dialog{width:min(540px,98vw);padding:24px;border-radius:20px;color:inherit;max-height:94vh;overflow-wrap:anywhere}
-dialog::backdrop{background:color-mix(in srgb,var(--c-n-shade) 55%,transparent);backdrop-filter:blur(5px)}
-#panel{margin:auto 0 auto auto;max-height:100vh;height:100vh;border-radius:20px 0 0 20px}
+.warning{color:var(--c-hold)}
+#workList>.warning{padding:7px 14px;border-bottom:1px solid var(--c-edge)}
+.empty{padding:18px 14px}.empty button{margin-left:8px}
+/* the windows */
+dialog{width:min(540px,98vw);padding:18px 20px;max-height:94vh;overflow-wrap:anywhere}
+dialog::backdrop{background:color-mix(in srgb,var(--c-shade) 45%,transparent)}
+dialog h2{margin:2px 0 10px}
+dialog p{margin:4px 0 10px}
+#panel{margin:0 0 0 auto;max-height:100vh;height:100vh;border-width:0 0 0 1px;border-radius:0;scrollbar-width:thin}
 #detail{min-height:90vh}
-.close{float:right;font-size:18px}
-h2{font-size:19px;margin:5px 0 12px}
-h3{font-size:14px;margin:19px 0 6px}
-dialog select,textarea{width:100%}
-dialog .actions{flex-wrap:wrap;margin:10px 0}
-dialog .actions>*{display:flex;align-items:center;height:38px;padding:0 14px;border:1px solid light-dark(var(--c-rim),color-mix(in srgb,var(--c-n-star) 17%,transparent));border-radius:10px;background-color:var(--thin);font-size:13px;font-weight:600}
-dialog .actions>.primary{border-color:transparent}
-textarea{resize:vertical;min-height:80px}
-p{margin:5px 0 12px}
-.empty{padding:18px}
-pre{white-space:pre-wrap;background:var(--c-term);color:var(--c-termtext);font:13px/1.55 Consolas,monospace;padding:14px;border-radius:8px}
-#toast:not(:empty){position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:var(--c-toast);color:var(--c-toasttext);border-radius:9px;padding:10px 16px}
-@media(max-width:1060px){.filters{flex-wrap:wrap}.filters select{max-width:44%}.filters input{flex-basis:100%}aside{width:164px}header{gap:10px}}
-@media(max-width:670px){header{display:block}.top h1{font-size:21px}aside{display:none}.filters select{flex:1}.row{min-width:1199px}nav{gap:0}}
+.close{float:right;font-size:18px;line-height:1}
+#chooser{max-height:75vh}
+#choices{display:grid;gap:4px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+#choices button{overflow:hidden;text-overflow:ellipsis;text-align:left;height:30px;border:1px solid var(--c-edge)}
+dialog>#detail select,textarea{width:100%}
+dialog .actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+dialog .actions>:is(a,button){display:flex;align-items:center;height:30px;padding:0 12px;background-color:var(--c-fill)}
+dialog .actions>.primary{background:var(--c-btn)}
+textarea{height:auto;padding:8px 9px;resize:vertical;min-height:80px}
+pre{white-space:pre-wrap;background:var(--c-side);border:1px solid var(--c-edge);font:13px/1.55 "Cascadia Mono",Consolas,monospace;padding:12px;border-radius:3px}
+#toast:not(:empty){position:fixed;bottom:38px;left:50%;transform:translateX(-50%);z-index:9;background:var(--c-toast);color:var(--c-toasttext);border-radius:3px;padding:8px 14px}
+/* the other look opens as a circle from its button */
+:root[data-turn]::view-transition-old(root){animation:none}
+:root[data-turn]::view-transition-new(root){animation:turn .42s cubic-bezier(.3,.7,.2,1)}
+@keyframes turn{from{clip-path:circle(0 at var(--tx) var(--ty))}to{clip-path:circle(150vmax at var(--tx) var(--ty))}}
+@media(max-width:800px){
+  #menubar{overflow:auto hidden;scrollbar-width:none}#menubar .pages a{padding:0 9px}.menu>div{position:fixed;top:36px;right:10px}
+  #edRead{display:none}
+  :is(#now,#plans){grid-template:minmax(0,2fr) minmax(0,3fr)/minmax(0,1fr);
+    .left{border-right:0;border-bottom:1px solid var(--c-edge)}
+    .desk{grid-template:36px minmax(0,1fr) minmax(0,1fr)/minmax(0,1fr)}
+    .side{border-left:0;border-top:1px solid var(--c-edge)}
+    .below{display:none}
+  }
+  .filters{flex-wrap:wrap}.filters input{flex-basis:100%}.filters select{flex:1}#tabs{overflow:auto}
+}
 `
 export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},now){
   const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,nextOf,saysNow,chipsOf,openOf,pageOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+nowPage.toString()+'\n'+editorPage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
-  const look=css+homeCss+nowCss(sky)+mapCss+editorCss
+  const look=css+homeCss+nowCss+mapCss+editorCss
   const policy="default-src 'none'; img-src data:; style-src "+hash(look)+"; script-src "+hash(early)+" "+hash(script)+"; base-uri 'none'; form-action 'none'; connect-src "+(access?.origin || "'none'")
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><link rel="icon" href="${logo}"><title>Taskpass · Work queue</title><style>${look}</style><script>${early}</script></head>
 <body><div id="syncAlert" hidden><span id="syncMessage" role="alert"></span><button id="saveCopy">Export JSON</button><button id="retry">Retry</button></div>
-<div id="top"><div id="masthead"><div class="top"><h1><span class="logo" aria-hidden="true"></span>Taskpass</h1><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toNow">Now</a><a href="#hours" id="toHours">Hours</a><a href="#work" id="toWork">Work</a><a href="#plans" id="toPlans" title="The new look: every open plan as a tree, with its text">Plans</a></div><small title="When the plans and chats were read. Reload the page to read them again">${esc(new Date(now).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</small>
-<span id="sync" role="status" aria-live="polite">Connecting…</span>
-<label class="find"><span data-icon="search"></span><input type="search" id="nowFind" placeholder="Search all steps and plans" aria-label="Search all steps and plans" maxlength="120" autocomplete="off"><kbd>/</kbd></label>
+<div id="menubar"><span class="logo" aria-hidden="true"></span><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toNow">Now</a><a href="#plans" id="toPlans">Plans</a><a href="#hours" id="toHours">Hours</a><a href="#work" id="toWork">Work</a></div><button id="treeOpen">Plan map</button>
 <details class="menu" id="exports"><summary>Export</summary><div><button id="export" title="Back up all pins, statuses and notes">JSON</button><button id="csv">CSV</button></div></details><button id="import">Import</button><input type="file" id="backup" hidden accept=".json"><button class="theme"></button></div>
-<div id="stats" role="group" aria-label="All projects"></div><div id="days" role="group" aria-label="Steps with a day, late ones left of the sun, coming ones right of it"></div></div>
-<header id="workHead"><div class="head"><div class="filters"><input type="search" id="find" aria-label="Search" maxlength="120" placeholder="Search projects, sessions, plans and notes"><select id="project" aria-label="Project"></select><select id="filter" aria-label="Status"></select><button id="clear">Reset</button></div><div id="projectBar"><button id="pinProject">Pin project</button><button id="treeOpen">Plan map</button><div id="shortcuts" aria-label="Pinned projects"></div></div><nav id="tabs"></nav></div>
-<aside><svg id="radar" viewBox="0 0 208 208" aria-label="Last project activity. The outer ring includes 30 days and older.">
-<circle cx="104" cy="104" r="91" class="disc"/><g class="rings"><circle cx="104" cy="104" r="38"/><circle cx="104" cy="104" r="63"/><circle cx="104" cy="104" r="91"/><path d="M104 13V195M13 104H195" stroke-dasharray="3 4"/></g><text x="104" y="108">Now</text><text x="104" y="70">7d</text><text x="104" y="45">15d</text><text x="104" y="17">30d+</text></svg><div id="caption"></div></aside></header>
-</div><div id="peek" popover="manual"></div>
-<main id="now"><div class="queue panel"><div id="views" role="group" aria-label="Views of the steps"></div><label id="nowFilter"><span data-icon="filter"></span><select id="nowProject" aria-label="Filter by project"><option value="">All projects</option></select><span data-icon="down"></span></label><div id="modes" role="group" aria-label="Open steps by their mode"></div><div id="groups"></div></div>
-<div class="side"><div id="step" class="panel" role="region" aria-label="The chosen step"></div><div id="running" class="panel"></div><div class="hints"><span><kbd>J</kbd><kbd>K</kbd> Move</span><span><kbd>/</kbd> Search</span><span><kbd>O</kbd> Open plan</span><span><kbd>C</kbd> Copy line</span></div></div></main>
-<div id="home"></div>
+<main id="now"><div class="left"><label class="find"><input type="search" id="nowFind" placeholder="Search steps and plans" aria-label="Search all steps and plans" maxlength="120" autocomplete="off"><kbd>/</kbd></label>
+<select id="nowProject" aria-label="Filter by project"><option value="">All projects</option></select>
+<div id="views" class="lists" role="group" aria-label="Views of the steps"></div><div id="stats" class="lists" role="group" aria-label="Steps and chats of all projects"></div><h3>By mode</h3><div id="modes" class="lists" role="group" aria-label="Open steps by their mode"></div>
+<div class="hints"><span><kbd>J</kbd><kbd>K</kbd> Move</span><span><kbd>/</kbd> Search</span><span><kbd>O</kbd> Open plan</span><span><kbd>C</kbd> Copy line</span></div></div>
+<div class="desk"><div id="days" class="strip" role="group" aria-label="Steps with a day"></div><div id="groups"></div><div id="step" class="side" role="region" aria-label="The chosen step"></div><div id="running" class="below"></div></div></main>
 ${editorHtml}
-<main id="workList">${warnings.map(w=>'<p class="warning">'+esc(w)+'</p>').join('')}<div class="table"><div class="row h"><span>Pin</span><button id="byDate">Date</button><span>Project</span><span>Session / plan</span><span title="Open steps and findings of all">Open</span><span>Question / next step</span><span>Status</span><span>Private note</span><span>Actions</span></div><div id="list"></div></div>
-<footer><span id="range"></span><span>Reload the page to refresh</span><button id="prev">Previous</button><button id="next">Next</button></footer></main>
+<main id="home"></main>
+<main id="workPage"><div id="workHead"><div id="tabs" role="group" aria-label="Lists"></div><div class="filters"><input type="search" id="find" aria-label="Search" maxlength="120" placeholder="Search projects, sessions, plans and notes"><select id="project" aria-label="Project"></select><select id="filter" aria-label="Status"></select><button id="clear">Reset</button></div><div id="projectBar"><button id="pinProject">Pin project</button><div id="shortcuts" role="group" aria-label="Pinned projects"></div></div></div>
+<div id="workList">${warnings.map(w=>'<p class="warning">'+esc(w)+'</p>').join('')}<div class="row h"><span>Pin</span><button id="byDate">Date</button><span>Project</span><span>Session / plan</span><span title="Open steps and findings of all">Open</span><span>Question / next step</span><span>Status</span><span>Private note</span><span>Actions</span></div><div id="list"></div></div>
+<footer><span id="range"></span><button id="prev">Previous</button><button id="next">Next</button></footer></main>
+<div id="edBar"><div id="edCounts"></div><span id="sync" role="status" aria-live="polite">Connecting…</span><span title="When the plans and chats were read. Reload the page to read them again" id="edRead">Read ${esc(new Date(now).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</span></div>
+<div id="peek" popover="manual"></div>
 <dialog id="chooser" aria-labelledby="chooserTitle"><button class="close" aria-label="Close">×</button><h2 id="chooserTitle">Pin project</h2><div id="choices"></div></dialog>
 <dialog id="tree" aria-labelledby="treeTitle"><button class="close" aria-label="Close">×</button><div class="mapbar"><h2 id="treeTitle">Plan map</h2><select id="mapProject" aria-label="Project"></select>
 <label><input type="checkbox" id="mapDone"> <span id="mapDoneText"></span></label><input id="mapFind" type="search" maxlength="60" placeholder="Find a plan" aria-label="Find a plan"><button id="mapFit" title="Bring all of the map into view">Fit all</button>

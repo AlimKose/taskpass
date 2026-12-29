@@ -1,9 +1,9 @@
-// The Plans page, built as a code editor: a rail with the pages, a side bar with what is due, what waits for the person and what comes,
+// The Plans page, built as a code editor: a side bar with what is due, what waits for the person and what comes,
 // and under them every open plan as a tree, project, branch, plan. In the middle the chosen plan as its own text, at the right the
 // chosen step, below the chats that write now. It is put into the page as text, so it uses nothing from outside its own body but what
 // it is given, the same as nowPage in now.mjs: text(r) asks the helper for the text of a plan, details(r,chat) opens the window with the
-// chats and the note of a row, openMap(project) the plan map
-export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,text,details,openMap}){
+// chats and the note of a row
+export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,text,details}){
   const DAY=86400000,OLD=30,TABS=5,PART=100
   const PATHS={
     fold:'m9 6 6 6-6 6',back:'m15 6-6 6 6 6',
@@ -289,7 +289,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     for(const b of buttons)b.disabled=false
     if(key===undefined)return
     if(step===i)step=r.items?.find(x=>x.key===key)??mainOf(r)
-    collect();drawSide();drawBar()
+    collect();drawSide()
     if(chosen!==r)return
     drawStep();$('edStep').querySelectorAll('.set button')[Object.keys(MODES).indexOf(mode)]?.focus()
     await load(true)
@@ -301,20 +301,12 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     const line=({r,c})=>el('tr','',cell(r.project),cell(r.file?btn(r.file,()=>choose(r)):'no plan'),cell(btn(c.name,()=>details(r,c.id))),cell(new Date(c.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})))
     $('edRun').replaceChildren(node('h2',list.length?'Running chats':'Running chats: none'),...(list.length?[el('table','',el('thead','',el('tr','',...['Project','Plan','Chat','Last activity'].map(s=>node('th',s)))),el('tbody','',...list.map(line)))]:[]))
   }
-  function drawBar(){
-    const count=(g,words)=>{const b=btn(lists[g].length+' '+words,()=>show(g));b.title='View all';return b},n=lists.word.length
-    $('edCounts').replaceChildren(count('due','due'),count('word',n===1?'waits for you':'wait for you'),span('',running().length+' running'))
-  }
-
   $('edFind').oninput=()=>{shut.clear();drawSide()}
   $('edFind').onkeydown=e=>{
     if(e.key==='Escape'){$('edFind').value='';drawSide()}
     else if(e.key==='ArrowDown'){e.preventDefault();if(whole)$('edLists').querySelector('.task')?.focus();else focus()}
     else if(e.key==='Enter')first()
   }
-  $('edSearch').onclick=()=>{$('edFind').focus();$('edFind').select()}
-  $('edMap').hidden=!openMap
-  $('edMap').onclick=()=>openMap(chosen?.project)
   $('edLists').onkeydown=e=>{
     const by={ArrowDown:1,ArrowUp:-1}[e.key],all=[...$('edLists').querySelectorAll('button')],to=by&&all[all.indexOf(document.activeElement)+by]
     if(to){e.preventDefault();to.focus()}
@@ -335,7 +327,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
   }
   document.addEventListener('keydown',e=>{
     if(document.documentElement.dataset.page!=='plans'||e.key!=='/'||e.ctrlKey||e.altKey||e.metaKey||document.querySelector('dialog[open]')||e.target.closest?.('input,select,textarea'))return
-    e.preventDefault();$('edSearch').onclick()
+    e.preventDefault();$('edFind').focus();$('edFind').select()
   })
   build()
   let last
@@ -349,116 +341,60 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     step=mainOf(chosen)
   }
   for(const n of above(byPlan.get(chosen?.id)?.up))open.add(n.id)
-  $('edRead').textContent='Read '+new Date(now).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
-  return ()=>{build();collect();at=null;drawSide();drawTabs();drawStep();drawRun();drawBar();return load(doc!==null)}
+  const draw=()=>{build();collect();at=null;drawSide();drawTabs();drawStep();drawRun();return load(doc!==null)}
+  return Object.assign(draw,{show,project:()=>chosen?.project})
 }
 
+// what Now and Plans share stands in taskpass.mjs
 export const editorCss=`
-:root[data-page=plans]{background:var(--c-e-bg)}
-:root[data-page=plans] body{display:flex;flex-direction:column;height:100vh;overflow:hidden}
-:root[data-page=plans] body:before,:root[data-page=plans] :is(#top,#now,#home,#workList){display:none}
-:root:not([data-page=plans]) #plans{display:none}
-#plans{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr) 24px/48px 268px minmax(0,1fr);width:auto;max-width:none;margin:0;font-size:13px;color:var(--c-e-ink);background:var(--c-e-bg);font-variant-numeric:tabular-nums;scrollbar-width:thin;
-  *{min-width:0;min-height:0}
-  :focus-visible{outline:2px solid var(--c-e-ink);outline-offset:-2px}
-  :is(h2,p,dl,dd){margin:0;letter-spacing:0}
-  svg{width:16px;height:16px;margin:0;flex:none;display:block}
-  :is(button,a){border-radius:0;font-weight:400;padding:0}
-  :is(button,a):hover:not(:disabled){color:inherit;background:var(--c-e-fill)}
-  .ask{color:var(--c-e-ask)}.hold{color:var(--c-e-hold)}.go{color:var(--c-e-go)}.tell{color:var(--c-e-tell)}:is(.late,.prod){color:var(--c-e-late)}
-  .dim,.count{color:var(--c-e-dim)}
-  .none{padding:10px 14px;color:var(--c-e-dim)}
-  .rail{display:flex;flex-direction:column;background:var(--c-e-side);border-right:1px solid var(--c-e-line)}
-  .rail .logo{width:24px;height:24px;margin:12px 11px}
-  .rail :is(a,button){display:grid;place-items:center;height:48px;color:var(--c-e-dim)}
-  .rail svg{width:22px;height:22px}
-  .rail :is(a,button):hover{color:var(--c-e-ink)}
-  .rail [aria-current]{color:var(--c-e-ink);box-shadow:inset 2px 0 var(--c-e-acc)}
-  .rail .theme{margin-top:auto;font-size:19px}
-  .left{display:flex;flex-direction:column;background:var(--c-e-side);border-right:1px solid var(--c-e-line)}
-  #edFind{flex:none;height:28px;margin:10px 12px 4px;padding:0 9px;border-radius:3px;border-color:var(--c-e-line);background:var(--c-e-bg)}
-  #edFind::placeholder{color:var(--c-e-dim)}
-  #edLists{flex:none;max-height:50%;overflow:auto;padding-bottom:6px;border-bottom:1px solid var(--c-e-line)}
+#plans{
+  #edFind{flex:none;margin:10px 12px 4px}
+  #edLists{flex:none;max-height:50%;overflow:auto;padding-bottom:6px;border-bottom:1px solid var(--c-edge)}
   #edLists:has(+#edTree[hidden]){flex:1;max-height:none;border:0}
   .top{display:flex;align-items:center;justify-content:space-between;height:28px;margin-top:4px;padding-right:14px}
   :is(.fold,.back){display:flex;align-items:center;gap:4px;flex:1;height:26px;padding-left:10px;font-size:12px;font-weight:600;text-align:left}
   .back{padding-left:8px}
-  .all{display:flex;align-items:center;height:26px;padding-left:8px;color:var(--c-e-dim)}
+  .all{display:flex;align-items:center;height:26px;padding-left:8px;color:var(--c-dim)}
   .all svg{width:14px;height:14px;margin-right:-5px}
   .task{display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 14px;text-align:left}
   .name{flex:1;overflow:hidden;text-overflow:ellipsis}
-  .where{max-width:42%;overflow:hidden;text-overflow:ellipsis;color:var(--c-e-dim)}
-  .task[aria-pressed=true],.node[aria-selected=true]{background:var(--c-e-fill)}
+  .where{max-width:42%;overflow:hidden;text-overflow:ellipsis;color:var(--c-dim)}
+  .task[aria-pressed=true],.node[aria-selected=true]{background:var(--c-fill)}
   #edTree{flex:1;overflow:auto;padding:6px 0 20px}
   .node{display:flex;align-items:center;gap:5px;width:100%;height:26px;padding:0 14px 0 10px;text-align:left}
   .node.root{font-weight:600}
-  .arrow{display:flex;width:14px;height:26px;align-items:center;flex:none;color:var(--c-e-dim)}
+  .arrow{display:flex;width:14px;height:26px;align-items:center;flex:none;color:var(--c-dim)}
   .arrow svg{width:14px;height:14px}
   [aria-expanded=true]>.arrow svg{transform:rotate(90deg)}
-  .code{font:12px "Cascadia Mono",Consolas,monospace;color:var(--c-e-dim)}
+  .code{font:12px "Cascadia Mono",Consolas,monospace;color:var(--c-dim)}
   .node .count{min-width:20px;text-align:right;font-weight:400}
-  .live{width:7px;height:7px;border-radius:50%;background:var(--c-e-go);flex:none}
-  .desk{display:grid;grid-template:36px minmax(0,1fr) auto/minmax(0,1fr) 330px}
-  #edTabs{grid-column:1/-1;display:flex;background:var(--c-e-side);border-bottom:1px solid var(--c-e-line)}
-  #edTabs button{height:36px;padding:0 16px;border-right:1px solid var(--c-e-line);color:var(--c-e-dim);overflow:hidden;text-overflow:ellipsis;max-width:230px}
-  #edTabs [aria-pressed=true]{flex:none;color:var(--c-e-ink);background:var(--c-e-bg);box-shadow:inset 0 2px var(--c-e-acc)}
+  .live{width:7px;height:7px;border-radius:50%;background:var(--c-go);flex:none}
+  #edTabs button{max-width:230px}
   .doc{display:flex;flex-direction:column}
-  #edNote:not([hidden]){display:flex;align-items:center;gap:12px;padding:7px 16px;color:var(--c-e-hold);border-bottom:1px solid var(--c-e-line)}
-  #edNote button{flex:none;height:26px;padding:0 12px;border-radius:3px;color:var(--c-e-ink);background:var(--c-e-fill)}
-  #edText{flex:1;overflow:auto;padding:10px 0 40px;font:13px/22px "Cascadia Mono",Consolas,monospace;scrollbar-width:thin}
+  #edNote:not([hidden]){display:flex;align-items:center;gap:12px;padding:7px 16px;color:var(--c-hold);border-bottom:1px solid var(--c-edge)}
+  #edNote button{flex:none;height:26px;padding:0 12px;border-radius:3px;color:var(--c-text);background:var(--c-fill)}
+  #edText{flex:1;overflow:auto;padding:10px 0 40px;font:13px/22px "Cascadia Mono",Consolas,monospace}
   .part{content-visibility:auto}
   .ln{position:relative;min-height:22px;padding:0 18px 0 58px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
-  .ln:before{content:attr(data-n);position:absolute;left:0;width:38px;text-align:right;color:var(--c-e-dim)}
-  .ln.head{font-weight:600}.ln.done{color:var(--c-e-dim)}.ln.todo{cursor:pointer}
-  .ln.on{background:var(--c-e-fill)}
+  .ln:before{content:attr(data-n);position:absolute;left:0;width:38px;text-align:right;color:var(--c-dim)}
+  .ln.head{font-weight:600}.ln.done{color:var(--c-dim)}.ln.todo{cursor:pointer}
+  .ln.on{background:var(--c-fill)}
   .steps,#edText .none{font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
-  #edStep{overflow:auto;padding:16px 18px;border-left:1px solid var(--c-e-line);overflow-wrap:anywhere;line-height:1.45;scrollbar-width:thin}
-  .way{color:var(--c-e-dim)}
-  #edStep h2{font-size:17px;font-weight:600;line-height:1.28;margin:4px 0 10px;text-wrap:pretty}
   .stand{display:flex;align-items:center;gap:6px}
-  .nth{margin-left:auto;color:var(--c-e-dim)}
+  .nth{margin-left:auto;color:var(--c-dim)}
   .stand button{display:grid;place-items:center;width:26px;height:26px;border-radius:3px}
   .full{margin-top:12px}
-  dt{margin-top:12px;color:var(--c-e-dim)}
-  .set{display:flex;gap:4px;margin:16px 0 8px}
-  .set button{flex:1;color:var(--c-e-ink);display:flex;gap:6px;align-items:center;justify-content:center;height:28px;border:1px solid var(--c-e-line);border-radius:3px}
-  .set [aria-pressed=true]{border-color:var(--c-e-acc);background:var(--c-e-fill);font-weight:600}
-  .actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:16px}
-  .actions>*{display:grid;place-items:center;height:30px;border-radius:3px;background:var(--c-e-fill)}
-  .actions>.primary,.actions>.primary:hover:not(:disabled){grid-column:1/-1;color:var(--c-onfill);background:var(--c-e-btn);box-shadow:none}
   .actions>:last-child:nth-child(4){grid-column:1/-1}
-  #edRun{grid-column:1/-1;border-top:1px solid var(--c-e-line);overflow:auto;scrollbar-width:thin}
   #edRun:has(table){height:168px}
-  #edRun h2{padding:9px 16px 6px;font-size:12px;font-weight:600}
+  #edRun h2{padding:9px 16px 6px}
   table{width:100%;table-layout:fixed;border-collapse:collapse}
   :is(td,th){height:26px;padding:0 16px;text-align:left;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  th{color:var(--c-e-dim)}
-  tbody tr:hover{background:var(--c-e-fill)}
+  th{color:var(--c-dim)}
+  tbody tr:hover{background:var(--c-fill)}
   td button{display:block;width:100%;height:26px;text-align:left;overflow:hidden;text-overflow:ellipsis}
   td button:hover{text-decoration:underline}
-  #edBar{grid-column:1/-1;display:flex;align-items:center;gap:20px;padding:0 14px;font-size:12px;white-space:nowrap;color:var(--c-onfill);background:var(--c-e-btn)}
-  #edCounts{display:flex;align-items:center;gap:20px;margin-right:auto}
-  #edBar button{height:24px}
-  #edBar button:hover{background:none;text-decoration:underline}
-  #edBar :focus-visible{outline-color:var(--c-onfill)}
 }
-@media(max-width:800px){#plans{grid-template:48px minmax(0,2fr) minmax(0,3fr) 24px/minmax(0,1fr);
-  .rail{flex-direction:row;border-right:0;border-bottom:1px solid var(--c-e-line)}
-  .rail :is(a,button){width:44px}.rail .theme{margin:0 0 0 auto}
-  .rail [aria-current]{box-shadow:inset 0 -2px var(--c-e-acc)}
-  .left{border-right:0;border-bottom:1px solid var(--c-e-line)}
-  .desk{grid-template:36px minmax(0,1fr) minmax(0,1fr)/minmax(0,1fr)}
-  #edStep{border-left:0;border-top:1px solid var(--c-e-line)}
-  #edRun,#edSync{display:none}
-}}
 `
-const pic=d=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>'
-const PAGES=[['#','Now, the old look','M12 3v3M12 18v3M3 12h3M18 12h3M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0Z'],['#plans','Plans','M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6'],['#hours','Hours','M5 20V11M10 20V5M15 20v-7M20 20V8'],['#work','Work','M4 6h16M4 12h16M4 18h10']]
-export const editorHtml='<main id="plans"><div class="rail" role="navigation" aria-label="Pages"><span class="logo" aria-hidden="true"></span>'+
-  PAGES.map(([to,name,d])=>'<a href="'+to+'" aria-label="'+name+'" title="'+name+'"'+(to==='#plans'?' aria-current="page"':'')+'>'+pic(d)+'</a>').join('')+
-  '<button id="edMap" aria-label="Plan map" title="Plan map">'+pic('M8.5 12a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM20.5 6a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM20.5 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM8.3 11l7.4-4M8.3 13l7.4 4')+'</button>'+
-  '<button id="edSearch" aria-label="Search" title="Search, key /">'+pic('M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM16 16l4 4')+'</button><button class="theme" id="edTheme"></button></div>'+
-  '<div class="left"><input type="search" id="edFind" placeholder="Search plans and steps" aria-label="Search plans and steps" maxlength="120" autocomplete="off"><div id="edLists"></div><div id="edTree" role="tree" aria-label="Open plans"></div></div>'+
-  '<div class="desk"><div id="edTabs" role="group" aria-label="The last plans"></div><div class="doc"><div id="edNote" role="status" hidden></div><div id="edText" role="region" aria-label="The text of the plan" tabindex="0"></div></div>'+
-  '<div id="edStep" role="region" aria-label="The chosen step"></div><div id="edRun" role="region" aria-label="Running chats"></div></div>'+
-  '<div id="edBar"><div id="edCounts"></div><span id="edSync"></span><span id="edRead" title="When the plans and chats were read. Reload the page to read them again"></span></div></main>'
+export const editorHtml='<main id="plans"><div class="left"><input type="search" id="edFind" placeholder="Search plans and steps" aria-label="Search plans and steps" maxlength="120" autocomplete="off"><div id="edLists"></div><div id="edTree" role="tree" aria-label="Open plans"></div></div>'+
+  '<div class="desk"><div id="edTabs" class="strip" role="group" aria-label="The last plans"></div><div class="doc"><div id="edNote" role="status" hidden></div><div id="edText" role="region" aria-label="The text of the plan" tabindex="0"></div></div>'+
+  '<div id="edStep" class="side" role="region" aria-label="The chosen step"></div><div id="edRun" class="below" role="region" aria-label="Running chats"></div></div></main>'

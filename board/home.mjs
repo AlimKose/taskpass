@@ -33,7 +33,7 @@ export function placesAround(list){
   fits(far,gap)
   return all
 }
-// The Hours page: the person in the middle, the projects around, and a heat map of projects by day. It is put into the page as text,
+// The Hours page: whose hours and which days in the side bar, the person in the middle, the projects around, and a heat map of projects by day. It is put into the page as text,
 // so it uses nothing from outside its own body but what it is given.
 export function homePage({$,node,btn,hours,now,placesAround,open}){
   const NS='http://www.w3.org/2000/svg'
@@ -156,41 +156,44 @@ export function homePage({$,node,btn,hours,now,placesAround,open}){
 }
 const HEAT=[0,1,2,3,4,5]
 export const homeCss=`
-/* it stands on the head picture, so it has the colours of the night in both looks */
-.homebar{position:relative;color-scheme:dark;color:var(--c-text);display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:6px 0 24px}
-.homebar h2{margin:0 auto 0 0;font:550 27px/1.2 "Segoe UI Variable Display","Segoe UI",sans-serif;letter-spacing:-.7px}
-.choice{display:flex;gap:2px;padding:3px;border-radius:12px;background:color-mix(in srgb,var(--c-n-glass) 88%,transparent);border:1px solid color-mix(in srgb,var(--c-n-star) 20%,transparent)}
-.choice button{height:32px;padding:0 13px;border-radius:9px;font-size:13px;color:var(--dim)}
-.both{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
-.both section:last-child{container-type:inline-size}
+:root[data-page=hours] #home{display:grid;grid-template:auto minmax(0,1fr)/268px minmax(0,1fr)}
+.homebar{grid-area:1/1;display:grid;gap:12px;padding:14px}
+.homebar h2{line-height:1.3;margin-bottom:4px;text-wrap:pretty}
+.choice{display:flex;gap:4px}
+.choice button{flex:1;height:28px;border:1px solid var(--c-edge)}
+.choice [aria-pressed=true]{border-color:var(--c-acc);font-weight:600}
+#home .note{padding:14px;font-size:12px;color:var(--c-dim)}
+#home>.note{grid-area:2/1}
+#home:before{content:"";grid-area:1/1/3/2;background:var(--c-side);border-right:1px solid var(--c-edge)}
+.both{grid-area:1/2/3/3;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);overflow:auto;scrollbar-width:thin}
+.both section{min-width:0;padding:16px}
+.both section:last-child{container-type:inline-size;border-left:1px solid var(--c-edge)}
 @container(max-width:800px){.heat .thin{color:transparent}}
-.both section{border-radius:20px;padding:16px;min-width:0}
-#around{width:100%;height:min(64vh,600px);touch-action:none;user-select:none}
+#around{width:100%;height:min(calc(100vh - 110px),640px);touch-action:none;user-select:none}
 #around text{fill:var(--c-dim);font-size:12px;text-anchor:middle;pointer-events:none}
 #around .name{fill:var(--c-text);font-size:13px;font-weight:600}
-#around .tie{stroke:var(--c-link);stroke-opacity:.75}
-#around .me circle{fill:var(--c-n-go);stroke:var(--c-heatrim);stroke-width:1.5;filter:drop-shadow(0 0 14px var(--c-n-edge))}#around .me text{fill:var(--c-onfill);font-size:15px;font-weight:600}
+#around .tie{stroke:var(--c-guide)}
+#around .me circle{fill:var(--c-btn)}#around .me text{fill:var(--c-onfill);font-size:15px;font-weight:600}
 #around .project{cursor:pointer;outline:none}#around .plain{cursor:grab}
-#around .project circle{stroke:var(--c-heatrim);stroke-width:1.5;filter:drop-shadow(0 0 9px color-mix(in srgb,var(--c-heat3) 60%,transparent))}
+#around .project circle{stroke:var(--c-heatrim);stroke-width:1.5}
 #around .lit circle,#around .project:focus-visible circle{stroke:var(--c-text);stroke-width:3}
-.heat .lit th,.heat .lit .sum{background:var(--c-hover)}
+.heat .lit th,.heat .lit .sum{background:var(--c-fill)}
 .scroll{overflow-x:auto}
 .heat{border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed;font-size:12px}
-.heat th{font-weight:400;color:var(--dim);padding:0;height:22px;white-space:nowrap}
-.heat thead th{font-variant-numeric:tabular-nums}
+.heat th{font-weight:400;color:var(--c-dim);padding:0;height:22px;white-space:nowrap}
 .heat th:first-child{width:150px;text-align:left;overflow:hidden;text-overflow:ellipsis}
-.heat th:last-child,.heat .sum{width:52px;text-align:right;font-variant-numeric:tabular-nums}
-.heat .sum{color:var(--c-text);font-weight:600}
-.heat tbody th button{font-size:13px;padding:2px 5px 2px 0;max-width:100%;overflow:hidden;text-overflow:ellipsis;color:var(--c-text)}
-.heat tbody th span{font-size:13px}
-.heat tbody th button:hover{color:var(--b);background:none;text-decoration:underline}
-.heat td[data-heat]{height:22px;border-radius:4px;padding:0}
+.heat th:last-child,.heat .sum{width:52px;text-align:right}
+.heat .sum{font-weight:600}
+.heat tbody th :is(button,span){font-size:13px;padding:0;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.heat tbody th button{color:var(--c-text)}
+.heat tbody th button:hover{background:none;text-decoration:underline}
+.heat td[data-heat]{height:22px;border-radius:2px;padding:0}
 .heat td[data-heat]:hover{outline:2px solid var(--c-text);outline-offset:-1px}
-.days90 thead th{overflow:visible}.days90 td[data-heat]{border-radius:2px}.days90{border-spacing:1px 2px}
+.days90 thead th{overflow:visible}.days90{border-spacing:1px 2px}
 ${HEAT.map(i=>`td[data-heat="${i}"],i[data-heat="${i}"]{background:var(--c-heat${i})}#around [data-heat="${i}"]{fill:var(--c-heat${i})}`).join('\n')}
-.scale{display:flex;align-items:center;gap:4px;margin:12px 0 0;font-size:12px;color:var(--dim)}
-.scale i{width:14px;height:14px;border-radius:4px}
-#home .note{font-size:12px;color:var(--dim);margin:12px 0}
-@media(max-width:1400px){.both{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
-@media(max-width:1100px){.both{grid-template-columns:minmax(0,1fr)}}
+.scale{display:flex;align-items:center;gap:4px;margin-top:12px;font-size:12px;color:var(--c-dim)}
+.scale i{width:14px;height:14px;border-radius:2px}
+/* with less room the table stands first and the circle under it */
+@media(max-width:1500px){.both{grid-template:auto auto/minmax(0,1fr);align-content:start}.both section:last-child{order:-1;border-left:0;border-bottom:1px solid var(--c-edge)}#around{height:620px}}
+@media(max-width:800px){:root[data-page=hours] #home{display:block;overflow:auto}#home:before{display:none}}
 `

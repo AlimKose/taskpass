@@ -45,7 +45,7 @@ test('one menu bar stands at the top of every page and leads to each, the page t
     assert.deepEqual(links.filter(a=>a.at['aria-current']).map(a=>a.id),[id],hash)
     for(const button of ['treeOpen','export','csv','import'])assert.ok(bar.contains(p.$(button)),button)
     // the pages are named once
-    assert.equal(p.$('plans').querySelectorAll('a').length,0)
+    assert.equal(p.$('plans').querySelector('.left').querySelectorAll('a').length,0)
     for(const name of ['now','plans','home','workPage'])assert.ok(!p.$(name).contains(bar)&&!p.$(name).contains(p.$('edBar')),name)
   }
 })
@@ -230,6 +230,7 @@ test('the bar below is there on every page, and a press on a count shows that li
   p.$('edBar').querySelectorAll('button')[1].onclick();p.turn()
   assert.equal(p.root.dataset.page,'now')
   assert.deepEqual(p.$('groups').querySelectorAll('.name').map(n=>n.textContent),['which colour?','ship it'])
+  p.tab('All').onclick()
   const state=p.rows().find(r=>r.textContent.includes('.task/s1.md')).querySelectorAll('select')[0]
   state.value='Snoozed';state.onchange();assert.deepEqual(counts(),['1 due','0 wait for you'])
 })

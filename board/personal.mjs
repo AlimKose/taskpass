@@ -80,7 +80,7 @@ export async function start(){
   const system=matchMedia('(prefers-color-scheme: dark)')
   const dark=()=>document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':system.matches
   function look(){
-    for(const b of document.querySelectorAll('.theme')){b.textContent=b.id==='edTheme'?dark()?'☀':'☾':dark()?'☀ Light':'☾ Dark';b.title='Change to the '+(dark()?'light':'dark')+' look';b.setAttribute('aria-label',b.title)}
+    for(const b of document.querySelectorAll('.theme')){b.textContent=dark()?'☀ Light':'☾ Dark';b.title='Change to the '+(dark()?'light':'dark')+' look';b.setAttribute('aria-label',b.title)}
   }
   for(const b of document.querySelectorAll('.theme'))b.onclick=()=>{
     const next=dark()?'light':'dark',root=document.documentElement
@@ -107,7 +107,6 @@ export async function start(){
   const db=await openState(access,(text,issue)=>{
     const alert=alerts[issue]
     if($('sync').textContent!==text)$('sync').textContent=text
-    $('edSync').textContent=text
     $('sync').className=alert?'warning':issue==='saving'?'saving':'connected'
     $('syncAlert').hidden=!alert
     document.title=alert?'⚠ '+alert[0]+' · Taskpass':issue==='saving'?'Saving… · Taskpass':normalTitle
@@ -199,7 +198,7 @@ export async function start(){
   }
   $('treeOpen').hidden=!maps.length
   const openMap=maps.length?planMap({$,node,btn,maps,actions,graphForces,placeNames}):null
-  $('treeOpen').onclick=()=>openMap($('project').value)
+  $('treeOpen').onclick=()=>openMap(document.documentElement.dataset.page==='plans'?plans.project():$('project').value)
   function shortcuts(){
     const bar=$('shortcuts')
     bar.replaceChildren()
@@ -398,6 +397,7 @@ export async function start(){
   function draw(keepRows=false){
     const q=$('find').value.toLowerCase().trim(),p=$('project').value,s=$('filter').value
     $('filter').dataset.tone=tone[s]||'neutral'
+    bar()
     if(!keepRows)shortcuts()
     const base=rows.filter(r=>(!p || r.project===p) && (!s || status(r)===s) && (!q || r.search.includes(q) || meta(r).note.toLowerCase().includes(q)))
     $('tabs').replaceChildren()
@@ -465,34 +465,17 @@ export async function start(){
     }
     $('range').textContent=view.length?(page*60+1)+'–'+(page*60+view.length)+' of '+hits.length:'0 items'
     $('prev').disabled=!page;$('next').disabled=(page+1)*60>=hits.length
-    for(const dot of document.querySelectorAll('#radar circle[data-name]'))dot.classList.toggle('chosen',p===dot.dataset.name)
   }
-  const recent=new Map()
-  for(const r of rows)if(r.dir)recent.set(r.project,Math.max(recent.get(r.project)||0,r.at))
-  const projects=[...recent].sort((a,b)=>b[1]-a[1]).slice(0,500)
-  const idle=projects.length+' projects · last activity'
-  $('caption').textContent=idle
-  const points=[]
-  projects.forEach(([name,at],i)=>{
-    const days=Math.max(0,(now-at)/86400000)
-    const radius=days<7?14+days*24/7:days<15?38+(days-7)*25/8:63+Math.min(15,days-15)*28/15
-    let x,y
-    for(let j=0;j<60;j++){
-      const angle=2.4*(i+j)
-      x=104+radius*Math.cos(angle);y=104+radius*Math.sin(angle)
-      if(Math.abs(x-104)<12 && y<104)continue
-      if(points.every(([a,b])=>Math.hypot(x-a,y-b)>9))break
-    }
-    points.push([x,y])
-    const dot=document.createElementNS('http://www.w3.org/2000/svg','circle')
-    const label=name+' · '+(days<1?'today':Math.floor(days)+'d ago')
-    for(const [k,v] of Object.entries({cx:x,cy:y,r:4,tabindex:0,role:'button','aria-label':label,'data-name':name}))dot.setAttribute(k,v)
-    dot.onmouseenter=dot.onfocus=()=>$('caption').textContent=label
-    dot.onmouseleave=dot.onblur=()=>$('caption').textContent=idle
-    dot.onclick=()=>{ $('project').value=$('project').value===name?'':name;$('find').value='';$('filter').value='';tab='All';reset() }
-    dot.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();dot.onclick()}}
-    $('radar').append(dot)
-  })
+  // the status bar of every page. A press on a count shows its list, on Plans there and else on the first page
+  function bar(){
+    const live=rows.filter(r=>r.file&&r.pending&&!putAway(status(r))).flatMap(r=>r.items??[]),of=g=>live.filter(i=>i.g===g).length
+    const count=(g,words)=>{const b=btn(of(g)+' '+words,()=>{
+      if(document.documentElement.dataset.page==='plans')return plans.show(g)
+      if(location.hash)location.hash=''
+      first.show(g)
+    });b.title='View all';return b}
+    $('edCounts').replaceChildren(count('due','due'),count('word',of('word')===1?'waits for you':'wait for you'),node('span',rows.reduce((n,r)=>n+r.chats.filter(c=>c.busy).length,0)+' running'))
+  }
   draw()
   const away=r=>putAway(status(r))
   function acts(r){
@@ -502,7 +485,7 @@ export async function start(){
       keyed(openPlan(r,'Open plan',chat?'primary':''),'o'),keyed(copy('Copy line','continue from .task/'+r.file),'c')]
   }
   const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away,setMode,acts})
-  const plans=editorPage({$,node,btn,rows,maps,now,pinned:r=>meta(r).pin,away,acts,setMode,openMap,text:r=>db.call({action:'text',project:r.project,file:r.file}),details:detail})
+  const plans=editorPage({$,node,btn,rows,maps,now,pinned:r=>meta(r).pin,away,acts,setMode,text:r=>db.call({action:'text',project:r.project,file:r.file}),details:detail})
   const home=homePage({$,node,btn,hours,now,placesAround,open(project){
     $('project').value=project;$('find').value='';$('filter').value='';tab='All';reset()
     location.hash='work'
@@ -510,7 +493,7 @@ export async function start(){
   function turn(){
     const page=pageOf(location.hash)
     document.documentElement.dataset.page=page
-    for(const [id,name] of [['toNow','now'],['toHours','hours'],['toWork','work']])name===page?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
+    for(const [id,name] of [['toNow','now'],['toPlans','plans'],['toHours','hours'],['toWork','work']])name===page?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
     if(page==='hours')home()
     else if(page==='now')first()
     else if(page==='plans')plans()
