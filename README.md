@@ -182,6 +182,7 @@ nothing of it is sent to Claude.
 | `/taskpass limit 25` | The limit of the plan: 5, 10, 25, 50 or 100 |
 | `/taskpass threshold 50` | The threshold of this chat in thousands of tokens: 50, 100, 150, 200, 250, 300 or 400 |
 | `/taskpass accept on`, `accept off` | Accept for this plan |
+| `/taskpass findings on`, `findings off` | With no step left to send, Auto works the open findings, 3 in a row at most, then waits for a prompt of yours. `findings on` lets all findings of this plan go, for a plan that is a bug scan |
 | `/taskpass cpu on`, `cpu off` | The CPU of each chat on its row, for every open chat of this machine at once; the others follow at the end of their next turn. The looking itself took 0.4% of a machine with 12 cores. Off until you type it |
 | `/taskpass on`, `off` | The mode of this chat |
 | `/taskpass plan`, `sound`, `help` | Opens that window |

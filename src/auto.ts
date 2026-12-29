@@ -17,7 +17,7 @@ import { busyNow, idle } from './running.ts'
 import { loadSound, playTone, volOf } from './sound.ts'
 import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, checkToast, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT, stepOut } from './send.ts'
 import { autoOn, boundAuto, setAuto } from './settings.ts'
-import { AUTO_DEFAULTS, autoKey, autoLogKey, DEFAULTS, detachedMark, applySettings, dropHandover, HANDOVER, HANDOVER_TTL_MS, markKey, ownerOf, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, slots, handoverKey, takeSlot, thrice, touchedKey } from './store.ts'
+import { AUTO_DEFAULTS, autoKey, autoLogKey, DEFAULTS, detachedMark, applySettings, dropHandover, foundFull, HANDOVER, HANDOVER_TTL_MS, markKey, nextFound, ownerOf, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, slots, handoverKey, takeSlot, thrice, touchedKey } from './store.ts'
 import type { Slot } from './store.ts'
 import { age, NL, rootOf, SAFE_FILE, samePath, utcDay } from './text.ts'
 
@@ -291,7 +291,7 @@ async function handOver($: any, owner: string, r: Reading, s: BandSettings, line
 type Hand = { plan: boolean; boxOnly: boolean; accepting: boolean }
 const isPlan = (r: Reading): boolean => r.steps !== null && r.steps.open + r.steps.done + (r.steps.findings?.total ?? 0) > 0
 // what an answer and its block let a renewal hand over, or what holds it
-function handOf(r: Reading, file: string | null, lines: string[], seen: Seen | null, accept: boolean): Hand | Hold {
+function handOf(r: Reading, file: string | null, lines: string[], seen: Seen | null, accept: boolean, full: boolean): Hand | Hold {
   const steps = r.steps
   const plan = isPlan(r)
   // the step a renewal would hand over may be the wrong one: same hold as carryOn
@@ -302,6 +302,8 @@ function handOf(r: Reading, file: string | null, lines: string[], seen: Seen | n
   const kind = askKind(lines)
   const accepting = plan && kind === 'reversible' && accept
   if (kind !== null && !accepting) return kind === 'person' ? 'person' : 'question'
+  // the next chat would work the finding this one may not
+  if (full) return 'findings'
   if (!fresh(r)) return 'block'
   const boxOnly = !r.blockClear && !accepting
   if (boxOnly) {
@@ -366,7 +368,7 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
     if (!retried) waitRunning($, owner, since, r, lines, seen)
     return null
   }
-  const hand = handOf(r, file, lines, seen, a.accept === true)
+  const hand = handOf(r, file, lines, seen, a.accept === true, foundFull(steps, await runOf($, file), a))
   if (typeof hand === 'string') return held(hand)
   if (r.at - a.lastAt < OTO_COOLDOWN_MS) {
     if (!retried) armRetry($, owner, since, OTO_COOLDOWN_MS - (r.at - a.lastAt), r.headAt, lines, seen)
@@ -469,7 +471,7 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
       await undo()
       return null
     }
-    pendingClear = { settings: { ...s }, h: handover, turn, sig: r.sig, tail, recipient: null }
+    pendingClear = { settings: { ...s }, h: handover, turn, sig: r.sig, tail, finding: steps?.finding === true, recipient: null }
     watchTaken($, sid, handover)
     // a turn behind it may have changed what it hands over
     void $.command.run({ command: 'clear' }).catch(() => refused($, sid, pendingClear?.h.from === sid ? pendingClear.h : handover).catch(() => {}))
@@ -552,7 +554,7 @@ async function whyNoClear($: any, sid: string, plan: boolean, pastMark = false):
 const CLEAR_LIMIT = 30 * 60_000
 // behind = a turn ran between the clear and its place in the queue (freshenClear), hold = what that turn's answer waits for; tail = lines every
 // text of it ends on
-type PendingClear = { claimed?: boolean; settings: BandSettings; h: Handover; turn: number; sig: number | null; tail?: string[]; behind?: true; hold?: Hold; recipient: string | null }
+type PendingClear = { claimed?: boolean; settings: BandSettings; h: Handover; turn: number; sig: number | null; tail?: string[]; behind?: true; hold?: Hold; finding: boolean; recipient: string | null }
 let pendingClear: PendingClear | null = null
 function ownsClear(h: Handover): boolean {
   return !h.fill && pendingClear?.h === h && pendingClear.turn === sendCount() && pendingClear.sig !== null
@@ -575,7 +577,9 @@ export async function freshenClear($: any, answer: unknown): Promise<void> {
   const seen = seenOf(answer, file)
   const own = await ownDirtyWhy($)
   const word = autoWord(answer)
-  const may = handOf(r, file, lines, seen, a.accept === true)
+  // a count nobody could read is no leave for one more finding
+  const full = await runOf($, file).then(run => foundFull(r.steps, run, a), () => r.steps?.finding === true)
+  const may = handOf(r, file, lines, seen, a.accept === true, full)
   const hand: Hand | Hold =
     typeof may === 'string' ? may
     : word !== 'go' ? (word === 'wait' ? 'wait' : 'unsaid')
@@ -593,7 +597,7 @@ export async function freshenClear($: any, answer: unknown): Promise<void> {
   await setAuto($, x => ({ ...x, lastAt: h.at }))
   if (!mine()) return void (await dropHandover($, h))
   const { hold: _hold, ...kept } = p
-  pendingClear = { ...kept, h, sig: holds ? null : r.sig, behind: true, ...(holds ? { hold: hand } : {}) }
+  pendingClear = { ...kept, finding: r.steps?.finding === true, h, sig: holds ? null : r.sig, behind: true, ...(holds ? { hold: hand } : {}) }
   watchTaken($, sid, h)
 }
 
@@ -852,6 +856,22 @@ export async function stillQueued($: any): Promise<boolean> {
   return was && !blocked
 }
 
+// the run's counters. A store that does not answer is no count of 0: the error goes on and nothing is sent
+async function runOf($: any, file: string | null): Promise<Run> {
+  const dir = file === null ? null : await findTaskDir($)
+  return saneRun(dir === null || file === null ? null : await thrice(() => $.store.get(runKey(dir, file))))
+}
+// a hand-over's prompt goes out in the cleared chat: the findings in a row count on there
+async function countSent($: any, h: Handover, finding: boolean): Promise<boolean> {
+  const dir = h.dir ?? (await findTaskDir($))
+  if (dir === null || h.file === null) return false
+  const key = runKey(dir, h.file)
+  const run = saneRun(await thrice(() => $.store.get(key)))
+  const { found } = nextFound(run, finding)
+  if (found !== run.found) await thrice(() => $.store.set(key, { ...run, found }))
+  return true
+}
+
 // The runner: under the threshold, with Auto on for the bound plan, an answered turn gets the next open step. A renewal
 // runs only past the threshold, so a turn end does one or the other, never both (one send per turn boundary). The counters
 // stop a run that loops (sent) or stalls (same); only a person's prompt resets them. Framed, never asUser: taskpass speaks for
@@ -865,7 +885,7 @@ async function carryOn($: any, owner: string, r: Reading, s: BandSettings, lines
   if (dir === null) return null
   if (await sendCheck($, owner, r, s, file, lines, since)) return null
   const key = runKey(dir, file)
-  const run = saneRun(await $.store.get(key).catch(() => null))
+  const run = await runOf($, file)
   // a closed sub-box is progress: the stall counter watches every open box under an open step, not only the outer ones; a
   // closed finding too, once the run works through them
   const left = steps.open + (steps.subOpen ?? 0) + (steps.findings?.open ?? 0)
@@ -898,6 +918,9 @@ async function carryOn($: any, owner: string, r: Reading, s: BandSettings, lines
   if (!(await idle($, r))) return null
   // a /loop or a wake-up of this chat sends its own prompts: taskpass does not talk over them
   if ((await read($, crons)) > 0) return 'cron'
+  // before the look for a turn that did nothing: a job's report that ends one more turn here must not turn Auto off
+  if (foundFull(steps, run, a)) return 'findings'
+  const found = nextFound(run, steps.finding === true)
   // taskpass sent the last prompt (a person's resets sent to 0) and the turn left the plan, HEAD and this chat's files as they
   // were: it did nothing, and the next send would only pay the context again
   const touched = saneTouched(await $.store.get(touchedKey(await $.session.id())).catch(() => null)).at
@@ -923,7 +946,7 @@ async function carryOn($: any, owner: string, r: Reading, s: BandSettings, lines
   // the accept is this boundary's one send and counts as a continue
   if (accept) {
     if (!takeSend(since)) return null
-    const next: Run = { sent: run.sent + 1, same, open: left, why: null }
+    const next: Run = { sent: run.sent + 1, same, open: left, why: null, ...found }
     await thrice(() => $.store.set(key, next))
     await showRun($, next)
     await mark()
@@ -939,7 +962,7 @@ async function carryOn($: any, owner: string, r: Reading, s: BandSettings, lines
   const go = !namesProd(step, file)
   if (go && !takeSend(since)) return null
   // a count that cannot be written sends nothing: the limits of a run stand on it
-  const next: Run = { sent: go ? run.sent + 1 : run.sent, same, open: left, why: null }
+  const next: Run = { sent: go ? run.sent + 1 : run.sent, same, open: left, why: null, ...(go ? found : { found: run.found }) }
   await thrice(() => $.store.set(key, next))
   await showRun($, next)
   if (!go) return 'prod'
@@ -1211,7 +1234,7 @@ async function prepareAnswer($: any): Promise<void> {
     await dropHandover($, h)
     return
   }
-  pendingClear = { settings: values, h, turn, sig: null, recipient: null }
+  pendingClear = { settings: values, h, turn, sig: null, finding: false, recipient: null }
   watchTaken($, sid, h)
   void $.command.run({ command: 'clear' }).catch(() => refused($, sid, h).catch(() => {}))
 }
@@ -1263,6 +1286,16 @@ export async function toggleAuto($: any, idleNow: boolean, turnOn = false): Prom
   if (owes && r.msg !== null && !past(r, s) && (seen !== null || (await hasAnswered($)))) await owe()
   await turn()
   await actAuto($, id, r, s, seen !== null ? seen.asks : await read($, asks), since, seen)
+}
+
+// the person lifted the limit of findings: a chat that waits at it goes on now, a chat at work at the end of its turn
+export async function liftFindings($: any, idleNow: boolean): Promise<void> {
+  if (!idleNow || (await read($, holding)) !== 'findings') return
+  const since = sendCount()
+  const id: string = await $.session.id()
+  const r = await measure($)
+  const seen = await seenNow($, r.blockFile)
+  await actAuto($, id, r, await read($, settings), seen !== null ? seen.asks : await read($, asks), since, seen)
 }
 
 // a person's prompt starts the counters over for the file the chat is bound to, once the prompt has bound it
@@ -1399,7 +1432,8 @@ async function deliverClear($: any, p: PendingClear): Promise<boolean> {
     await logAuto($, p.recipient!, { route: 'none', error: 'untaken', msg: null, threshold: 0 })
   }
   const send = async () => {
-    if (!(await ready())) return false
+    // it counts where it goes out: a clear that failed took nothing. A count that cannot be written sends nothing
+    if (!h.fill && !(await countSent($, h, p.finding)) || !(await ready())) return false
     void $.prompt.submit({ text, asUser: true }).catch(fallback).catch(() => {})
     return true
   }

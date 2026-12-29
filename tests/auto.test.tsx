@@ -1479,7 +1479,7 @@ test('Auto sends an open finding once every step is closed, and a closed finding
   await $.turn.complete(turn)
   await settle()
   expect(sent(w)).toEqual(['continue from .task/w.md: X-S1 first'])
-  expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 2, why: null })
+  expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 2, why: null, found: 1 })
 })
 
 test('a renewal held by running work logs what ran: subagents, the waiting ones among them, and calls', async ($, on) => {

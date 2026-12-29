@@ -321,6 +321,7 @@ export function readSteps(file: string, text: string): Steps | null {
   const steps = boxes.filter(b => b.indent === top)
   const open = steps.filter(b => b.open).length
   const { first, holds, subOpen } = walk(scan)
+  const finding = first !== undefined && found.includes(first) ? { finding: true as const } : {}
   const held = holds.length > 0 ? { held: holds.length, hold: holds[0] as string } : {}
   const sub = subOpen > 0 ? { subOpen } : {}
   // box order = run order: an order line that names another order is a file error, Auto sends nothing until it is fixed
@@ -336,7 +337,7 @@ export function readSteps(file: string, text: string): Steps | null {
     parts.push(line)
   }
   const one = parts.map(p => p.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim()).join(' ').replace(/ {2,}/g, ' ')
-  return { open, done: steps.length - open, next: one.length > MAX_STEP_CHARS ? `${one.slice(0, MAX_STEP_CHARS - 1)}…` : one, ...held, ...sub, ...off, ...fnd }
+  return { open, done: steps.length - open, next: one.length > MAX_STEP_CHARS ? `${one.slice(0, MAX_STEP_CHARS - 1)}…` : one, ...finding, ...held, ...sub, ...off, ...fnd }
 }
 
 // FNV-1a 32-bit over the UTF-16 units: a change check, not a security hash

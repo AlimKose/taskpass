@@ -13,6 +13,12 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- With every step closed or on hold, Auto works at most 3 findings in a row, then waits: `HOLD: findings`. Your next prompt lets 3 more go,
+  `/taskpass findings on` lets all findings of that plan go. taskpass counts what it sends, also across a `/clear`; a step sent between starts the
+  count over. Until now one finding brought the next with no end: in one plan 15 of 19 closed in a day did not serve its goal. That 3 is the right
+  number was not measured.
+- Claude is told to put a finding that does not serve the plan's `Goal:` line on hold as `off goal`, and, when Auto asks for unwritten defects, to give
+  agreed work that has no box a step. How often Claude does so was not measured.
 - While Auto is on but waits, the row says **HOLD** and for what in a word or two, such as `HOLD: question` or `HOLD: draft`, where it said AUTO.
   In VS Code the button says the same. AUTO is back as soon as it goes on.
 

@@ -4,12 +4,12 @@ import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
 import type { Above, BandSettings, Check } from '../types'
-import { setLimit } from './auto.ts'
+import { liftFindings, setLimit } from './auto.ts'
 import { setCpu } from './cpu.ts'
 import { boundFile } from './place.ts'
 import { loadPlans } from './plans-pane.tsx'
 import { boundAuto, setSettings } from './settings.ts'
-import { DEFAULTS, MAX_PICKS, STEPS } from './store.ts'
+import { DEFAULTS, MAX_PICKS, RUN_MAX_FOUND, STEPS } from './store.ts'
 import { ABOVE_TITLE, flipAccept, flipMode, pressAuto, USAGE } from './ui.tsx'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -82,6 +82,10 @@ export async function runWords($: any, args: string, shown?: { isFullscreen: boo
   }
   if (words.length === 2 && word === 'auto' && on !== null) return void $.clock.after(AFTER_MS, () => void wantAuto($, on).catch(() => {}))
   if (words.length === 2 && word === 'accept' && on !== null) return setPlan($, a => ((a.accept === true) === on ? a : flipAccept(a)), file => `Accept is ${is} for .task/${file}`)
+  if (words.length === 2 && word === 'findings' && on !== null) {
+    await setPlan($, ({ findings: _was, ...a }) => (on ? { ...a, findings: true } : a), file => (on ? `Auto works all findings of .task/${file}` : `Auto waits after ${RUN_MAX_FOUND} findings in a row of .task/${file}`))
+    return void (on && $.clock.after(AFTER_MS, () => void liftFindings($, !inTurn).catch(() => {})))
+  }
   if (words.length === 2 && word === 'cpu' && on !== null) return void $.ui.toast(`taskpass: ${await setCpu($, on)}`)
   const max = words.length === 2 && word === 'limit' ? MAX_PICKS.find(n => String(n) === value) : undefined
   if (max !== undefined) return setPlan($, a => ({ ...a, max }), file => `limit ${max} for .task/${file}`)

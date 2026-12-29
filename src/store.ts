@@ -2,7 +2,7 @@
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoChat, BandSettings, Bond, FarPlan, Gone, Handover, Mark, Mode, Renew, Run } from '../types'
+import type { AutoChat, BandSettings, Bond, FarPlan, Gone, Handover, Mark, Mode, Renew, Run, Steps } from '../types'
 import { MAX_GONE_CHARS } from './gone.ts'
 import { ARCHIVE_NAME, count, isUint, MAX_TITLE_CHARS, normPath, rootOf, SAFE_FILE, samePath, SANE_TITLE } from './text.ts'
 
@@ -34,6 +34,9 @@ export const HANDOVER_TTL_MS = 5 * 60_000
 // plan's own number (AutoChat.max). Turn ends in a row with the open count unchanged: 3, fixed
 export const RUN_MAX_SENT = MAX_STEPS[MAX_STEPS.length - 1]!
 export const RUN_MAX_SAME = 3
+// findings Auto sends in a row with no word of the person and no step between: one finding brings the next, and 15 of 19 closed so on
+// 2026-12-29 did not serve the plan's goal. A start value, not measured to be the right one
+export const RUN_MAX_FOUND = 3
 export const detachedKey = (session: string) => `detached:${session}`
 // a command of this chat may have left a process running: at = when the last one ran, null on the bare true an older version
 // stored. Any other value still counts as a mark: a clear is the act that cannot be taken back
@@ -168,7 +171,7 @@ export function saneAuto(v: unknown): AutoChat | null {
   const max = snapMax(a?.max)
   if (!a || typeof a !== 'object' || typeof a.on !== 'boolean' || max === null) return null
   if (typeof a.day !== 'string' || !/^(?:\d{4}-\d{2}-\d{2})?$/.test(a.day) || !isUint(a.used, MAX_STEPS[MAX_STEPS.length - 1]!) || !isTime(a.lastAt)) return null
-  return { on: a.on, max, day: a.day, used: a.used as number, lastAt: a.lastAt as number, ...(a.accept === true ? { accept: true as const } : {}) }
+  return { on: a.on, max, day: a.day, used: a.used as number, lastAt: a.lastAt as number, ...(a.accept === true ? { accept: true as const } : {}), ...(a.findings === true ? { findings: true as const } : {}) }
 }
 
 // what stands beside Auto on both rows: one number over the limit, the larger of the two the limit counts, so it reads the limit when Auto
@@ -221,8 +224,13 @@ export function saneRun(v: unknown): Run {
   const open = r?.open === null ? null : count(r?.open, 100_000)
   const bad = r === null || sent === null || same === null || (open === null && r.open !== null)
   const why = r?.why === 'done' || r?.why === 'stuck' || r?.why === 'cap' || r?.why === 'idle' ? r.why : null
-  return bad ? { sent: 0, same: 0, open: null, why: null } : { sent, same, open, why }
+  return bad ? { sent: 0, same: 0, open: null, why: null } : { sent, same, open, why, ...foundOf(count(r?.found, RUN_MAX_FOUND) ?? 0) }
 }
+const foundOf = (n: number): Pick<Run, 'found'> => (n > 0 ? { found: n } : {})
+// the count after a send: a finding adds one, a step starts it over
+export const nextFound = (run: Run, finding: boolean): Pick<Run, 'found'> => foundOf(finding ? Math.min(RUN_MAX_FOUND, (run.found ?? 0) + 1) : 0)
+// the next box is a finding and as many went out in a row as may: Auto waits for the person, unless they lifted that for the plan
+export const foundFull = (steps: Steps | null, run: Run, a: AutoChat): boolean => steps?.finding === true && a.findings !== true && (run.found ?? 0) >= RUN_MAX_FOUND
 // boxes that left a plan, kept until a prompt tells them: items {1..MAX_GONE} of {1..MAX_GONE_CHARS} characters, more {0..100,000}
 export const MAX_GONE = 5
 export const goneKey = (dir: string, file: string) => `gone:${normPath(dir)}#${file}`

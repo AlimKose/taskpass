@@ -50,7 +50,7 @@ test('three findings go out in a row, the fourth waits: Auto stays on, says so o
   expect(auto(w).on).toBe(true)
   expect(w.toasts.filter(t => t.startsWith(TOAST)).length).toBe(1)
   const band = await mount($, 'vscode')
-  expect(JSON.stringify(await band.find({ type: 'Button', key: 'auto' } as any)).toLowerCase()).toContain('hold: findings')
+  expect(JSON.stringify(await band.find({ type: 'Button', key: 'oto' } as any)).toLowerCase()).toContain('hold: findings')
   await band.unmount()
 })
 
@@ -87,6 +87,7 @@ test('the person\'s prompt lets three more go, a step sent between starts the co
 
 test('/taskpass findings on lets a held chat go on at once and stays for the plan, off brings the limit back', async ($, on) => {
   const w = runWorld({ file: plan(0) })
+  w.store[AUTO] = { on: true, max: 25, day: '', used: 0, lastAt: 0 }
   await begin($, on, w)
   await work($, w, 0, 3)
   await type($, w, 'findings on')
@@ -116,6 +117,8 @@ test('at the limit a reversible question is not accepted', async ($, on) => {
   await begin($, on, w)
   await work($, w, 0, 3)
   const n = w.submitted.length
+  // the turn did something, so only the limit can hold it
+  w.file = plan(4)
   await answer($, '❗ [reversible] Rename it? Suggestion: yes, because shorter')
   expect(w.submitted.length).toBe(n)
 })
@@ -172,8 +175,9 @@ test('a turn behind a queued clear leaves only findings at the limit: the next c
   await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's1', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: goOn('done') } as any)
   await drain()
   await cleared($, w)
-  expect(w.submitted.filter(t => t.includes('label'))).toEqual([])
-  expect(w.submitted.length).toBe(0)
+  // the report is a prompt too
+  expect(w.submitted.filter(t => !t.startsWith('<task-notification>'))).toEqual([])
+  expect(w.fills[0]).toContain('continue from .task/w.md')
 })
 
 test('Claude is told to compare a finding with the goal, in the rules and in each ask that brings findings', () => {

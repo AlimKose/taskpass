@@ -5,7 +5,7 @@ import type { Atom } from 'claude-code'
 import type { AutoError, AutoLog, FullWhy, Hold, NoClear, Run, Steps } from '../types'
 import { MAX_TOUCHED, saneWhy } from './own.ts'
 import { saneBusy } from './running.ts'
-import { autoLogKey, RUN_MAX_SAME } from './store.ts'
+import { autoLogKey, RUN_MAX_FOUND, RUN_MAX_SAME } from './store.ts'
 import { age } from './text.ts'
 
 // the last Auto decision of this chat, for the hover row; the whole record is in autoLog:<sid>
@@ -36,6 +36,7 @@ const HOLD: Record<Hold, string> = {
   noplan: 'held: the plan file has no `- [ ]` step; ask Claude to write its steps as boxes',
   window: "held: VS Code could open the new tab in another window whose number starts with this one's; close and reopen this window",
   driver: 'held: another chat drives this plan; this chat sends nothing and saves no block',
+  findings: `held: ${RUN_MAX_FOUND} findings went out in a row and no step can go. See if they serve the plan's goal: your next prompt lets ${RUN_MAX_FOUND} more go, /taskpass findings on lets all of this plan go`,
   daylimit: 'held: this plan opened as many new chats today as the number on its Auto button. Raise that number to go on now; it goes on by itself when the UTC day changes',
 }
 // the same in a word or two, beside HOLD on the row: a terminal has no hint to point at
@@ -59,6 +60,7 @@ const HOLD_WORD: Record<Hold, string> = {
   noplan: 'no steps',
   window: 'window',
   driver: 'other chat',
+  findings: 'findings',
   daylimit: 'day limit',
 }
 const NO_CLEAR_WORD: Record<NoClear['why'], string> = { draft: 'draft', cron: 'loop', detached: 'a job', noplan: 'no steps' }
