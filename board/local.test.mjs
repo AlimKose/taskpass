@@ -8,6 +8,8 @@ import {runInNewContext} from 'node:vm'
 import {boardKey,buildPage,companion,launch,planFile,planText,storage} from './local.mjs'
 import {openBoxes} from '../src/plan.ts'
 import {MAX_PLAN_BYTES} from '../scripts/guard.mjs'
+import {readPlan} from './scan.mjs'
+import {itemsOf} from './steps.mjs'
 import {statuses,validateBackup} from './state.mjs'
 
 const item = {id:'plan:sample',note:'a',pin:true,status:'Release hold'}
@@ -258,6 +260,25 @@ test('the text of a plan comes as it is, with the lines of each open step and th
   }
   fs.writeFileSync(file,'')
   assert.deepEqual(planText(dir,'a-plan.md'),{text:'',open:[]})
+})
+test('the text of a plan comes with the line of its open question, of the newest handoff alone, and its title as the page lists it',t=>{
+  const dir=project(t),file=path.join(dir,'.task','a-plan.md')
+  const block=(day,ask)=>'\n## HANDOFF '+day+'T10:00Z · abc\nWhere: here\nNext: 1. a\nPitfall: -\nOpen question: '+ask+'\n'
+  const ask=text=>{fs.writeFileSync(file,text);return planText(dir,'a-plan.md').ask}
+  const head='# a\n- [ ] 1. a\nOpen question: not in a handoff?\n'
+  const long='**Which** [colour](x.md) for the door? Red fits.'
+  for(const end of ['\n','\r\n']){
+    const as=s=>s.replaceAll('\n',end)
+    // lines: 1 to 3 the head, 5 the block, 9 its question; the next block starts 6 lines further
+    assert.deepEqual(ask(as(head+block('2026-12-28',long))),{line:9,title:'Which colour for the door?'})
+    assert.deepEqual(ask(as(head+block('2026-12-28','new?')+block('2026-12-27','old?'))),{line:9,title:'new?'})
+    assert.deepEqual(ask(as(head+block('2026-12-27','old?')+block('2026-12-28','new?')+'\n## Notes\nOpen question: later?\n')),{line:15,title:'new?'})
+  }
+  for(const none of ['-','','none','none (all done)'])assert.equal(ask(head+block('2026-12-27','old?')+block('2026-12-28',none)),undefined,none)
+  assert.equal(ask(head),undefined)
+  // the same title as the row of the page
+  const text=head+block('2026-12-28',long);fs.writeFileSync(file,text)
+  assert.equal(planText(dir,'a-plan.md').ask.title,itemsOf(readPlan('a-plan.md',text,fs.statSync(file)),'2026-12-29').find(i=>i.ask).title)
 })
 test('no text of another file, of one behind a link or of one that is too large',t=>{
   const dir=project(t),far=project(t),task=path.join(dir,'.task')

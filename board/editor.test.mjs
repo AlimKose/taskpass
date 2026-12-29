@@ -17,9 +17,9 @@ const some=()=>[
   plan('old',{at:NOON-31*DAY}),
   plan('other',{project:'farm',at:NOON-3*DAY})
 ]
-const TEXT='# About s1\n- [x] 1. a\n  of old\n- [ ] 2. paint it\n  and once more\n- [ ] 3. sell it\n- [ ] 4. ship it\n\n## Findings\n- [ ] F1 a gap <b>\n'
+const TEXT='# About s1\n- [x] 1. a\n  of old\n- [ ] 2. paint it\n  and once more\n- [ ] 3. sell it\n- [ ] 4. ship it\n\n## Findings\n- [ ] F1 a gap <b>\n\n## HANDOFF 2026-12-28T09:00Z\nWhere: here\nNext: 2. paint it\nPitfall: -\nOpen question: which colour?\n'
 const OPEN=[{line:4,end:5,key:2},{line:6,end:6,key:3},{line:7,end:7,key:4},{line:10,end:10,key:5}]
-const texts=msg=>msg.file==='s1.md'?{text:TEXT,open:OPEN}:{text:'# '+msg.file+'\r\n\r\n- [ ] go on',open:[{line:3,end:3,key:1}]}
+const texts=msg=>msg.file==='s1.md'?{text:TEXT,open:OPEN,ask:{line:16,title:'which colour?'}}:{text:'# '+msg.file+'\r\n\r\n- [ ] go on',open:[{line:3,end:3,key:1}]}
 const open=(rows=some(),more={})=>page(rows,{now:NOON,hash:'#plans',maps,...more})
 // with a helper that gives the texts
 const live=(rows,more={})=>open(rows,{call:texts,...more})
@@ -34,7 +34,7 @@ const title=p=>p.$('edStep').querySelector('h2')?.textContent
 const lines=p=>p.$('edText').querySelectorAll('.ln')
 const on=p=>lines(p).filter(l=>l.className.split(' ').includes('on')).map(l=>l.dataset.n)
 const chosen=p=>nodes(p).filter(n=>n.at['aria-selected']==='true').map(nameOf)
-async function s1(p){press(p,'repricer');press(p,'s1');await until(()=>lines(p).length===11,'the text of s1')}
+async function s1(p){press(p,'repricer');press(p,'s1');await until(()=>lines(p).length===17,'the text of s1')}
 const pressLine=(p,n)=>p.$('edText').onclick({target:lines(p)[n-1]})
 
 test('one menu bar stands at the top of every page and leads to each, the page that shows is marked',async()=>{
@@ -137,7 +137,7 @@ test('the plan stands as its own text, each line with its number, a done step di
 })
 test('a press on a line picks its step, its wrapped line too, and a step picks its lines',async()=>{
   const p=await live();await s1(p)
-  assert.equal(title(p),'which colour?');assert.deepEqual(on(p),[])
+  assert.equal(title(p),'which colour?');assert.deepEqual(on(p),['16'])
   pressLine(p,5);assert.equal(title(p),'paint it');assert.deepEqual(on(p),['4','5'])
   pressLine(p,10);assert.equal(title(p),'a gap');assert.deepEqual(on(p),['10'])
   pressLine(p,1);assert.equal(title(p),'a gap')
@@ -157,6 +157,18 @@ test('a step that is not in the text any more: the page says the plan changed',a
   pressLine(p,6);assert.equal(title(p),'sell it')
   const q=await live();await s1(q);assert.equal(q.$('edNote').hidden,true)
 })
+test('the open question is marked in the text from a list and from its line, and a new one is not taken for the old',async()=>{
+  const p=await live();await s1(p);pressLine(p,4)
+  list(p,'word').querySelectorAll('.task')[0].onclick();assert.equal(title(p),'which colour?');assert.deepEqual(on(p),['16'])
+  pressLine(p,4);pressLine(p,16);assert.equal(title(p),'which colour?');assert.deepEqual(on(p),['16'])
+  assert.ok(lines(p)[15].className.split(' ').includes('todo'))
+  assert.equal(p.$('edStep').querySelectorAll('.set').length,0)
+  for(const ask of [{line:16,title:'which size?'},undefined]){
+    const q=await live(some(),{call:msg=>({...texts(msg),ask})});await s1(q)
+    assert.deepEqual(on(q),[]);assert.match(q.$('edNote').textContent,/changed.*Reload/)
+    pressLine(q,4);pressLine(q,16);assert.equal(title(q),'paint it')
+  }
+})
 test('with no helper the open steps stand as a list, with the reason, and Retry asks again',async()=>{
   let down=true
   const p=await live(some(),{call(msg){if(down)throw Error('503');return texts(msg)}})
@@ -165,12 +177,12 @@ test('with no helper the open steps stand as a list, with the reason, and Retry 
   const steps=p.$('edText').querySelectorAll('.task')
   assert.deepEqual(steps.map(b=>b.querySelector('.name').textContent),['which colour?','paint it','sell it','ship it','a gap'])
   steps[1].onclick();assert.equal(title(p),'paint it')
-  down=false;p.$('edNote').querySelector('button').onclick();await until(()=>lines(p).length===11,'the text')
+  down=false;p.$('edNote').querySelector('button').onclick();await until(()=>lines(p).length===17,'the text')
   assert.equal(p.$('edNote').hidden,true)
   const off=await open();await until(()=>/board\.cmd/.test(off.$('edNote').textContent),'not connected')
 })
 test('the step has its text, what it waits for, when it is done and the next step of its plan',async()=>{
-  const p=await live([plan('s1',{...some()[0],step:'2. paint it'})]);press(p,'s1');await until(()=>lines(p).length===11,'text')
+  const p=await live([plan('s1',{...some()[0],step:'2. paint it'})]);press(p,'s1');await until(()=>lines(p).length===17,'text')
   assert.match(p.$('edStep').textContent,/Waits for.*your answer.*Next step of the plan.*2\. paint it/)
   pressLine(p,4);assert.match(p.$('edStep').textContent,/Twice\..*Done when.*it is dry/);assert.doesNotMatch(p.$('edStep').textContent,/Next step of the plan/)
   assert.deepEqual(p.$('edStep').querySelectorAll('.set button').map(b=>[b.textContent,b.at['aria-pressed']]),[['Do','true'],['Tell','false'],['Ask','false']])
