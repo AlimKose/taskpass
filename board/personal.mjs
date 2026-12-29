@@ -61,7 +61,7 @@ export function openOf(r){
 }
 
 // which page an address names. That of the map can name its project too, #map=shop
-export function pageOf(hash){return /^#map(=|$)/.test(hash)?'map':hash==='#work'?'work':hash==='#hours'?'hours':hash==='#plans'?'plans':'now'}
+export function pageOf(hash){return /^#map(=|$)/.test(hash)?'map':hash==='#work'?'work':hash==='#hours'?'hours':'now'}
 
 export async function start(){
   const $=id=>document.getElementById(id)
@@ -126,7 +126,7 @@ export async function start(){
   const old={Active:'In progress',Passive:'On hold',Follow:'Follow up'}
   const status=r=>old[meta(r).status] || meta(r).status
   let tab='My work',page=0,oldest=false,active,session
-  const toast=text=>{ ($('panel').open?$('panel'):document.body).append($('toast')); $('toast').textContent=text;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3600) }
+  const toast=text=>{ ($('panel').open?$('panel'):$('plans').open?$('plans'):document.body).append($('toast')); $('toast').textContent=text;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3600) }
   function copy(s,value,cls){
     return btn(s,async()=>{
       try {await navigator.clipboard.writeText(value);toast('Copied')}
@@ -190,7 +190,7 @@ export async function start(){
     project:(project,main)=>[btn('Open terminal',()=>act({action:'terminal',project}),main?'primary':'')],
     plan(project,n){
       const r=rows.find(r=>r.id===n.row),chat=r?.chats.find(c=>c.open)
-      const out=[...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project,file:n.file}),'primary')]),openPlan({project,file:n.file,code:n.code},'Open plan',chat?'primary':''),copy('Copy line','continue from .task/'+n.file)]
+      const out=[...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project,file:n.file}),'primary')]),openPlan({project,file:n.file,code:n.code},chat?'primary':''),copy('Copy line','continue from .task/'+n.file)]
       if(r)out.push(btn('Details',()=>detail(r)))
       if(chat)out.push(node('p','Open now in the chat '+chat.name+'.','note'))
       return out
@@ -228,7 +228,7 @@ export async function start(){
     const id=field?.dataset.noteId
     recover();draw()
     if(document.documentElement.dataset.page==='now')first()
-    else if(document.documentElement.dataset.page==='plans')plans()
+    if($('plans').open)plans.refresh()
     if(id){
       const next=[...$('list').querySelectorAll('.inline-note')].find(el=>el.dataset.noteId===id)
       if(next && next.value===field.value){
@@ -302,11 +302,17 @@ export async function start(){
       toast({400:'This plan or project is gone. Reload the page.',409:'The step changed meanwhile, nothing was written. Reload the page.',429:'Wait a moment and try again.',503:'It could not be saved. Reload the page to see what the plan says.'}[e.message]??'Not connected. Run board.cmd again.')
     }
   }
-  function openPlan(r,label,cls){
-    const a=link(label,r.code,cls)
+  function openPlan(r,cls){
+    const a=link('Open in VS Code',r.code,cls)
     a.title='Open .task/'+r.file+' in VS Code'
     a.onclick=e=>{e.preventDefault();void act({action:'plan',project:r.project,file:r.file},r.code)}
     return a
+  }
+  function viewPlan(r,item,label,cls){
+    const b=btn(label,()=>plans.present(r,item),cls)
+    b.title='View '+r.project+' / '+r.file+' in Taskpass'
+    b.setAttribute('aria-haspopup','dialog')
+    return b
   }
   function compact(control,label,description=control.title||control.textContent){
     control.textContent=label
@@ -350,7 +356,7 @@ export async function start(){
     d.append(node('small',r.project),node('h2',r.title))
     const group=node('div',null,'actions')
     if(r.file){
-      group.append(...(r.open?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),openPlan(r,'Open plan',r.open?'primary':''),copy('Copy full prompt',r.prompt),copy('Copy URL',r.url))
+      group.append(...(r.open?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),openPlan(r,r.open?'primary':''),copy('Copy full prompt',r.prompt),copy('Copy URL',r.url))
     }
     if(r.dir)group.append(editor(r),terminal(r))
     d.append(group)
@@ -438,7 +444,7 @@ export async function start(){
       if(r.open)pick.prepend(node('i',null,'dot'))
       if(r.chats[0]?.warning)pick.prepend(node('span','Check','flag check'))
       const who=node('div',null,'who')
-      who.append(pick,r.file?openPlan(r,'.task/'+r.file,'file'):node('span','Unlinked','file'))
+      who.append(pick,r.file?viewPlan(r,null,'.task/'+r.file,'file'):node('span','Unlinked','file'))
       const say=saysNow(r),now=node('span',say.text||(r.file&&!r.pending?'No open steps':'–'),say.text?'now':'now none')
       now.title=say.text
       if(say.ask)now.prepend(node('span','Question','flag'))
@@ -465,11 +471,10 @@ export async function start(){
     $('range').textContent=view.length?(page*60+1)+'–'+(page*60+view.length)+' of '+hits.length:'0 items'
     $('prev').disabled=!page;$('next').disabled=(page+1)*60>=hits.length
   }
-  // the status bar of every page. A press on a count shows its list, on Plans there and else on the first page
+  // The status bar opens the corresponding list on Now.
   function bar(){
     const live=rows.filter(r=>r.file&&r.pending&&!putAway(status(r))).flatMap(r=>r.items??[]),of=g=>live.filter(i=>i.g===g).length
     const count=(g,words)=>{const b=btn(of(g)+' '+words,()=>{
-      if(document.documentElement.dataset.page==='plans')return plans.show(g)
       if(location.hash)location.hash=''
       first.show(g)
     });b.title='View all';return b}
@@ -477,13 +482,19 @@ export async function start(){
   }
   draw()
   const away=r=>putAway(status(r))
-  function acts(r){
+  function acts(r,selection){
     if(!r.file)return []
     const chat=r.chats.some(c=>c.open),keyed=(b,key)=>{b.dataset.key=key;return b}
+    const plan=selection?viewPlan(r,selection.item,'Open plan',chat?'viewPlan primary':'viewPlan'):openPlan(r,chat?'primary':'')
     return [...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),
-      keyed(openPlan(r,'Open plan',chat?'primary':''),'o'),keyed(copy('Copy line','continue from .task/'+r.file),'c')]
+      keyed(plan,'o'),keyed(copy('Copy line','continue from .task/'+r.file),'c')]
   }
-  const plans=editorPage({$,node,btn,rows,maps,now,pinned:r=>meta(r).pin,away,acts,setMode,text:r=>db.call({action:'text',project:r.project,file:r.file}),details:detail})
+  async function setFromPlan(r,key,mode){
+    const next=await setMode(r,key,mode)
+    if(next!==undefined)first.refresh(r,key,next)
+    return next
+  }
+  const plans=editorPage({$,node,btn,rows,maps,now,pinned:r=>meta(r).pin,away,acts,setMode:setFromPlan,text:r=>db.call({action:'text',project:r.project,file:r.file}),details:detail})
   const home=homePage({$,node,btn,hours,now,placesAround,open(project){
     $('project').value=project;$('find').value='';$('filter').value='';tab='All';reset()
     location.hash='work'
@@ -491,17 +502,19 @@ export async function start(){
   const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away,setMode,acts,circle:home.circle})
   function turn(){
     const from=document.documentElement.dataset.page,named=pageOf(location.hash),page=named==='map'&&!openMap?'work':named
+    const leaving=$('plans').open&&location.hash!=='#plans'
+    if(leaving)$('plans').close()
     document.documentElement.dataset.page=page
-    for(const [id,name] of [['toNow','now'],['toPlans','plans'],['toHours','hours'],['toWork','work'],['toMap','map']])name===page?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
+    for(const [id,name] of [['toNow','now'],['toWork','work'],['toMap','map'],['toHours','hours']])name===page?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
     if(page==='hours')home()
     else if(page==='now')first()
-    else if(page==='plans')plans()
     else if(page==='map'){
       // the project its address names, else the one chosen on the page one comes from
       let name=''
       try{name=decodeURIComponent(location.hash.slice(5))}catch{}
-      openMap(name||(from==='map'?'':from==='plans'?plans.project():$('project').value))
+      openMap(name||(leaving?plans.project():from==='map'?'':$('project').value))
     }
+    if(location.hash==='#plans')plans.present()
   }
   addEventListener('hashchange',turn)
   turn()

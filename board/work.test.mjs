@@ -5,6 +5,12 @@ import { page } from './testpage.mjs'
 const plan=(name,more={})=>({id:'plan:'+name,project:'shop',dir:'C:/shop',file:name+'.md',title:name,at:1,chats:[],pending:true,prompt:'long',...more})
 const some=()=>[plan('red',{question:'go?'}),plan('green',{recent:true}),plan('grey',{project:'other'})]
 
+test('the shared menu names Taskpass beside the decorative logo and keeps Work selected',async()=>{
+  const p=await page(some()),menu=p.$('menubar'),brand=menu.querySelector('h1')
+  assert.equal(brand?.textContent,'Taskpass')
+  assert.equal(brand.querySelector('.logo').getAttribute('aria-hidden'),'true')
+  assert.equal(menu.querySelector('[aria-current]'),p.$('toWork'))
+})
 test('the page has its filters, tabs and pinned projects in one tool bar, and no radar',async()=>{
   const p=await page(some()),head=p.$('workHead')
   for(const id of ['find','project','filter','clear','pinProject','shortcuts','tabs'])assert.ok(head.contains(p.$(id)),id)
@@ -46,7 +52,7 @@ test('the details show what waits before the note, and go on in a terminal by th
   const d=await of()
   assert.deepEqual(d.querySelectorAll('h3').map(h=>h.textContent),['Open question','Next step','Last handoff','Private note','PowerShell · read-only'])
   assert.deepEqual(d.querySelectorAll('.primary').map(b=>b.textContent),['Continue in terminal'])
-  assert.deepEqual((await of({open:true})).querySelectorAll('.primary').map(b=>b.textContent),['Open plan'])
+  assert.deepEqual((await of({open:true})).querySelectorAll('.primary').map(b=>b.textContent),['Open in VS Code'])
 })
 test('a note typed in the details reaches the row and does not build the table again',async()=>{
   const p=await page(some()),before=p.rows()

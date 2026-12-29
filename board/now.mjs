@@ -1,8 +1,7 @@
 // The first page: what is due, what waits for a decision, what comes and which chats write now. It starts nothing by itself: its
 // buttons are the ones the board has for a plan, and the mode of a step. It is put into the page as text, so it uses nothing from outside its own body but
 // what it is given: pinned and away say what the person set for a row, acts(r) gives the buttons a row can have,
-// setMode(r,key,mode) writes a mark into the plan and gives the step's new key, circle draws the person with the projects around,
-// which is what the page opens on, or is null when no hours are known
+// setMode(r,key,mode) writes a mark into the plan and gives the step's new key. Overview has a circle when hours are known.
 export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
   const DAY=86400000,SHOWN=200,TOP=3
   const PATHS={
@@ -47,7 +46,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
   let kept=null
   const at=s=>kept?.s===s?kept:s
   function collect(set){
-    steps=rows.flatMap(r=>[...(r.items??[]).map(i=>({...i,r})),...r.chats.filter(c=>c.busy).map(c=>({g:'run',title:c.name,chat:c,r}))])
+    steps=rows.flatMap(r=>[...(r.items??[]).map(item=>({...item,item,r})),...r.chats.filter(c=>c.busy).map(c=>({g:'run',title:c.name,chat:c,r}))])
     const s=set&&steps.find(x=>x.r===set.r&&x.key===set.key)
     kept=s?{s,g:set.g,m:set.m}:null
     const count=new Map()
@@ -63,8 +62,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
   const byDay=(a,b)=>a.day<b.day?-1:a.day>b.day?1:0,newest=(a,b)=>(b.r.at??0)-(a.r.at??0)
   // what came last is first: a day that passed long ago is more often one that nobody waits for
   const ORDER={due:(a,b)=>byDay(b,a),next:byDay,run:newest,hold:newest,free:(a,b)=>a.nth-b.nth||newest(a,b),word:(a,b)=>Number(pinned(b.r))-Number(pinned(a.r))||Number(!!b.ask)-Number(!!a.ask)||newest(a,b)}
-  const start=circle?'home':'focus'
-  let view=start,onlyDay=null,picked=null,list=[]
+  let view='focus',onlyDay=null,picked=null,list=[]
   const query=()=>$('nowFind').value.trim().toLowerCase()
   const of=(some,g)=>some.filter(s=>at(s).g===g).sort(ORDER[g])
   const ofMode=(some,m)=>some.filter(s=>at(s).m===m).sort(m==='do'||m==='tell'?ORDER.free:newest)
@@ -95,15 +93,15 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
     return b
   }
   const tabs=new Map(),entry=(g,name,fn,...count)=>{const b=press(g,fn,icon(g),span('label',name),...count);tabs.set(g,b);return b}
-  for(const g of [...(circle?['home']:[]),'focus','all','next'])$('views').append(entry(g,NAMES[g],()=>go(g,{all:g==='home'})))
-  // the word Now leads to the start of the page, from a list of it too
-  if(circle)$('toNow').onclick=()=>go('home',{all:true})
-  for(const g of ['due','word','run'])$('stats').append(entry(g,NAMES[g],()=>go(view===g&&!query()?'focus':g,{all:true}),node('strong')))
+  for(const g of ['focus',...(circle?['home']:[]),'all','next'])$('views').append(entry(g,NAMES[g],()=>go(g)))
+  $('toNow').onclick=()=>go('focus')
+  for(const g of ['due','word','run'])$('stats').append(entry(g,NAMES[g],()=>go(view===g&&!query()&&!onlyDay?'focus':g),node('strong')))
   for(const m of Object.keys(TILES))$('modes').append(entry(m,TILES[m],()=>go(view===m&&!query()?'focus':m),node('strong')))
   for(const p of projects)$('nowProject').add(new Option(p,p))
   function draw(target=null){
-    const open=steps.filter(s=>s.g==='run'||!away(s.r)),q=query(),p=$('nowProject').value
-    const some=open.filter(s=>(!p||s.r.project===p)&&(q?s.search.includes(q):!onlyDay||s.day===onlyDay))
+    const q=query(),p=$('nowProject').value
+    const open=steps.filter(s=>(!p||s.r.project===p)&&(s.g==='run'||!away(s.r)))
+    const some=q?open.filter(s=>s.search.includes(q)):onlyDay?open.filter(s=>s.day===onlyDay):open
     const groups=$('groups'),plans=rows.filter(r=>r.pending&&r.boxes?.modes&&!away(r)&&(!p||r.project===p))
     const overview=view==='home'&&!q
     groups.replaceChildren();list=[];groups.className=overview?'overview':''
@@ -122,27 +120,37 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
       groups.append(el('section','',head,...(said?[node('p',said,'note')]:[]),box))
     }
     const back=()=>press('link end',()=>go('focus'),'Back to Focus',icon('arrow'))
-    const words='Read from the words of the plans: an open question, or a step that waits for a yes to prod. The newest plans first.'
+    const all=(g,n)=>press('link end',()=>go(g),'View all '+n,icon('arrow'))
+    const words='Pinned plans come first, then open questions. Within each group, the most recently active plans come first.'
+    function dueSections(){
+      const due=of(some,'due'),late=due.filter(s=>s.late),short=view==='focus'&&late.length>TOP
+      const tail=view==='due'||view==='late'?back():undefined
+      section(short?late.slice(0,TOP):late,'Overdue','alert',{tone:'bad',tail:short?all('late',late.length):tail})
+      if(view!=='late')section(due.filter(s=>!s.late),'Due today','due',{tail:late.length?undefined:tail})
+    }
     if(q)section(['due','word','run','next','hold','free'].flatMap(g=>of(some,g)),'Search results','search',{tail:press('link end',()=>go(view),'Clear')})
     else if(overview){
       const {drawing,title,more}=circle({can:p=>projects.includes(p.name),words:'Show its steps',box:groups,go(name){$('nowProject').value=name;go('all')}})
       groups.append(drawing,node('p',title+'. Select a project to list its steps.'+(more?' '+more+' more with less time are on the Hours page.':''),'note'))
     }else if(view==='focus'){
-      const due=of(some,'due'),word=of(some,'word'),late=due.filter(s=>s.late),all=(g,n)=>press('link end',()=>go(g),'View all '+n,icon('arrow'))
-      section(late.slice(0,TOP),'Needs attention','alert',{tone:'bad',tail:late.length>TOP?all('due',due.length):undefined})
-      section(word.slice(0,TOP),'Top decisions','word',{tone:'word',tail:all('word',word.length)})
-      section(due.filter(s=>!s.late),late.length?'Also due today':'Due today','due')
+      const word=of(some,'word')
+      section(word.slice(0,TOP),'Top decisions','word',{tone:'word',tail:word.length>TOP?all('word',word.length):undefined})
+      dueSections()
       if(!list.length)section(of(some,'next').slice(0,TOP),'Up next','next')
-    }else if(view==='all')for(const g of ['due','word','run','next','hold','free'])section(of(some,g),NAMES[g],g==='free'?'do':g)
+    }else if(view==='due'||view==='late')dueSections()
+    else if(view==='all'){
+      dueSections()
+      for(const g of ['word','run','next','hold','free'])section(of(some,g),NAMES[g],g==='free'?'do':g)
+    }
     else if(view==='next')for(const [day,items] of Object.entries(Object.groupBy(of(some,'next'),s=>s.day)))section(items,dayName(day),'next')
     else if(TILES[view])section(ofMode(some,view),TILES[view],view,{tone:view,tail:back(),note:NOTES[view]})
     else section(of(some,view),NAMES[view],view,{tail:back(),note:view==='word'?words:''})
     if(!list.length&&!overview)groups.append(el('div','blank',node('h2',q?'No matches':'Nothing here'),
-      q?'Try another word of the step, the project or the plan.':view==='focus'?'No step is due and no decision waits.':view==='tell'||view==='ask'?'No step is marked '+MODES[view]+'. Choose a step and press '+MODES[view]+' in its card.':'Choose another view to see more steps.',...(view==='focus'&&!q&&!p?[]:[press('link',()=>go('focus',{all:true}),'Show Focus',icon('arrow'))])))
+      q?'Try another word of the step, the project or the plan.':view==='focus'?'No step is due and no decision waits.':view==='tell'||view==='ask'?'No step is marked '+MODES[view]+'. Choose a step and press '+MODES[view]+' in its card.':'Choose another view to see more steps.',...(view==='focus'&&!q?[]:[press('link',()=>go('focus'),'Show Focus',icon('arrow'))])))
     picked=null
     pick(list.find(x=>x.s===target)?.s??list[0]?.s,false)
     running(of(open,'run'),q)
-    timeline(open.filter(s=>!p||s.r.project===p))
+    timeline(open)
   }
   function pick(s,focus=true){
     for(const x of list)if(x.s===picked||x.s===s){
@@ -180,10 +188,16 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
   }
   function running(chats,q){
     const area=$('running')
-    area.hidden=view==='run'||!!q||!chats.length
-    area.replaceChildren(el('div','head',span('do',icon('run')),node('h2','Running now'),span('count',String(chats.length)),press('link end',()=>go('run',{all:true}),'View all',icon('arrow'))))
-    for(const items of Object.values(Object.groupBy(chats,s=>s.r.project)))
-      area.append(press('chat',()=>go('run',{all:true,target:items[0]}),span('',items[0].r.project),span('dim',many(items.length,'chat')+' writing')))
+    area.hidden=view==='run'||view==='all'||!!q||!chats.length
+    area.replaceChildren()
+    if(area.hidden)return
+    const links=el('div','chats')
+    for(const s of chats.slice(0,SHOWN)){
+      const chat=press('chat',()=>go('run',{target:s}),span('project',s.r.project),span('dim',s.title))
+      chat.title=s.r.project+' · '+s.title
+      links.append(chat)
+    }
+    area.append(el('div','head',span('do',icon('run')),node('h2','Running'),span('count',String(chats.length))),links,press('link',()=>go('run'),'View all',icon('arrow')))
   }
   function detail(){
     const d=$('step'),s=picked
@@ -205,9 +219,9 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
     if(!next&&r.wait!==s.hold)fact('The plan waits for',r.wait)
     if(facts.childElementCount)d.append(facts)
     if(sets)d.append(modesOf(s))
-    const chat=r.file&&r.chats.find(c=>c.open)
+    const chat=r.file&&(s.chat??r.chats.find(c=>c.open))
     if(chat)d.append(node('p','Open now in the chat '+chat.name+'.','open'))
-    const buttons=acts(r)
+    const buttons=acts(r,s)
     if(buttons.length)d.append(el('div','actions',...buttons))
   }
   // Do, Tell and Ask of the step on the card. No key of the keyboard is one of them: Do on an [ask] step is a yes
@@ -249,7 +263,20 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
     if(move){e.preventDefault();pick(list[i+move]?.s??picked)}
     else if(!e.repeat&&(k==='o'||k==='c'))[...$('step').querySelectorAll('[data-key]')].find(b=>b.dataset.key===k)?.click()
   })
-  return Object.assign(()=>draw(picked),{show:g=>go(g,{all:true})})
+  // A mode can also change in the plan dialog while this view is underneath it.
+  function refresh(r,key,next){
+    const old=picked
+    collect()
+    const selected=old&&steps.find(s=>{
+      if(s.r!==old.r)return false
+      if(old.chat)return s.chat===old.chat
+      if(old.r!==r)return s.item===old.item
+      if(old.key!==undefined)return s.key===(old.key===key?next:old.key)
+      return s.g===old.g&&s.title===old.title
+    })
+    draw(selected)
+  }
+  return Object.assign(()=>draw(picked),{show:g=>go(g,{all:true}),refresh})
 }
 // what Now and Plans share stands in taskpass.mjs
 export const nowCss=`
@@ -271,14 +298,17 @@ export const nowCss=`
   .lists [aria-pressed=true]{background:var(--c-fill);box-shadow:inset 2px 0 var(--c-acc)}
   .hints{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:auto;padding:12px 14px;font-size:12px;color:var(--c-dim)}
   .hints span{display:flex;gap:4px}
-  .strip button{display:flex;align-items:center;gap:7px}
+  .desk{grid-template-rows:36px auto minmax(0,1fr)}
+  .strip button{display:flex;flex:none;align-items:center;gap:7px}
   .strip .late span{color:var(--c-bad)}
+  #groups,.side{grid-row:3}
   #groups{overflow:auto;padding-bottom:20px}
   .overview{grid-column:1/-1;display:grid;grid-template-rows:minmax(0,1fr) auto;padding:12px 16px 0}
   .overview .around{height:100%}
   .overview .note{padding:8px 0;text-align:center}
   .head{display:flex;align-items:center;gap:8px;height:34px;padding:0 16px}
-  .head h2{font-size:12px}
+  .head h2{font-size:14px;font-weight:600}
+  .head .count{padding:1px 6px;border-radius:6px;background:var(--c-fill);font-size:12px}
   section{padding-top:6px}
   section+section{margin-top:8px;border-top:1px solid var(--c-edge)}
   .link{color:var(--c-b);display:flex;align-items:center;gap:2px}
@@ -287,7 +317,8 @@ export const nowCss=`
   .end{margin-left:auto}
   .note{padding:0 16px 8px;color:var(--c-dim)}
   .step{display:grid;grid-template-columns:minmax(0,1fr) 78px 58px;align-items:center;gap:12px;width:100%;padding:6px 16px;text-align:left;white-space:normal}
-  .step[aria-selected=true]{background:var(--c-fill)}
+  .step[aria-selected=true]{background:color-mix(in srgb,var(--c-b) 9%,var(--c-bg));box-shadow:inset 3px 0 var(--c-acc)}
+  .step[aria-selected=true] .name{font-weight:600}
   .name{display:block;overflow-wrap:anywhere;line-height:1.38}
   .meta{display:flex;flex-wrap:wrap;gap:0 6px;font-size:12px;color:var(--c-dim);overflow-wrap:anywhere}
   .meta i:before{content:"·"}.meta i{font-style:normal}
@@ -297,10 +328,43 @@ export const nowCss=`
   .blank{padding:42px 16px;text-align:center;color:var(--c-dim)}
   .blank h2{color:var(--c-text);margin-bottom:6px}
   .blank .link{margin:12px auto 0}
-  #running{display:flex;flex-wrap:wrap;align-items:center;padding:0 0 6px;max-height:140px}
-  #running .head{flex:1 0 100%}
-  .chat{display:flex;gap:7px;height:26px;align-items:center;padding:0 16px}
+  #running{grid-column:1/-1;grid-row:2;display:flex;align-items:center;border-bottom:1px solid var(--c-edge);padding:5px 14px;gap:14px}
+  #running .head,#running .link{flex:none;height:34px;padding:0}
+  #running h2{font-size:13px}
+  .chats{flex:1;display:flex;gap:6px;overflow:auto hidden}
+  .chat{flex:none;display:flex;align-items:center;gap:7px;max-width:min(100%,280px);height:32px;padding:0 10px;border:1px solid var(--c-edge);border-radius:5px}
+  .chat:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--c-go)}
+  .chat span{overflow:hidden;text-overflow:ellipsis}
+  .chat .project{flex-shrink:0;max-width:48%;font-weight:600}
+  @media(max-width:1120px){
+    .step{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
+    .text{grid-column:1/-1}
+  }
+  @media(min-width:801px) and (max-width:1120px){
+    grid-template-columns:204px minmax(0,1fr);
+    .desk{grid-template-columns:minmax(0,1fr) 264px}
+  }
+  @media(max-width:800px){
+    grid-template-rows:auto minmax(0,1fr);
+    .left{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;max-height:30vh}
+    .find,#nowProject{margin:0}
+    .lists{grid-column:1/-1;display:flex;gap:2px;overflow:auto;padding:0}
+    .lists+.lists{border:0}
+    .lists button{flex:auto;width:auto;justify-content:center;gap:5px;padding:0 6px}
+    .lists .label{flex:none}
+    .left h3,.hints,#views svg,#modes svg,.find kbd{display:none}
+    .find input{padding-right:6px}
+    .desk{grid-template-rows:36px auto minmax(0,1fr) minmax(0,38%)}
+    .desk:has(.side[hidden]) #groups{grid-row:3/-1;grid-column:1/-1}
+    .side{grid-row:4;padding:10px 12px}
+    .step{padding:8px 12px}
+    .head{padding:0 12px}
+    #running{flex-wrap:wrap;padding:4px 10px 6px;gap:0 8px}
+    #running .head,#running .link{height:26px}
+    #running .link{margin-left:auto}
+    .chats{order:1;flex-basis:100%}
+  }
 }
-#peek{position:fixed;inset:auto;position-anchor:--day;top:anchor(bottom);left:anchor(left);position-try-fallbacks:flip-inline;translate:0 4px;margin:0;width:max-content;max-width:420px;padding:8px 12px;line-height:1.6}
+#peek{position:fixed;inset:auto;position-anchor:--day;top:anchor(bottom);left:anchor(left);position-try-fallbacks:flip-inline;translate:0 4px;margin:0;width:max-content;max-width:min(420px,100vw);padding:8px 12px;line-height:1.6}
 #peek p{overflow-wrap:anywhere}#peek small{margin-right:8px}
 `

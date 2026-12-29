@@ -1,6 +1,5 @@
-// The Plans page, built as a code editor: a side bar with what is due, what waits for the person and what comes,
-// and under them every open plan as a tree, project, branch, plan. In the middle the chosen plan as its own text, at the right the
-// chosen step, below the chats that write now. It is put into the page as text, so it uses nothing from outside its own body but what
+// The plan dialog opens on a Work file or the selected step from Now. The tree and recent files stay available inside it.
+// It is put into the page as text, so it uses nothing from outside its own body but what
 // it is given, the same as nowPage in now.mjs: text(r) asks the helper for the text of a plan, details(r,chat) opens the window with the
 // chats and the note of a row
 export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,text,details}){
@@ -14,7 +13,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
   }
   const MODES={do:'Do',tell:'Tell',ask:'Ask'},SIGN={do:'go',tell:'tell',ask:'ask'}
   const MEANS={do:'Auto sends it in its turn.',tell:'Auto sends it in its turn, and Claude is to say what it did.',ask:'Auto waits for your yes in a chat.'}
-  // the lists over the tree: their name and how many rows they show at first
+  // the optional lists: their name and how many rows they show at first
   const LISTS={due:['Due now',3],word:['Waits for you',4],next:['Coming',4]}
   const has=(r,g)=>!away(r)&&(r.items??[]).some(i=>i.g===g)
   function icon(name){
@@ -31,7 +30,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
 
   // what a person opened and chose, kept for the next load
   const KEPT='taskpass.plans',open=new Set(),folded=new Set(['next'])
-  let chosen=null,step=null,at=null,shown=[],tabs=[],whole=null
+  let chosen=null,step=null,at=null,shown=[],tabs=[],sidebar='tree'
   // what was folded while a search shows everything open
   const shut=new Set()
   function keep(){try{localStorage.setItem(KEPT,JSON.stringify({plan:chosen?.id,open:[...open].slice(0,500),tabs,folded:[...folded]}))}catch{}}
@@ -104,14 +103,14 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
   function drawLists(){
     const q=query(),box=$('edLists')
     drawn=drawn.filter(({b})=>$('edText').contains(b))
+    if(sidebar==='tree')return box.replaceChildren()
     const some=g=>lists[g].filter(({r,i})=>!q||planText(r).includes(q)||itemText(i).includes(q))
     // the first row can be reached by Tab, the arrow keys go on from there
     const put=list=>{list.forEach((b,i)=>{b.tabIndex=i?-1:0});return list}
-    $('edTree').hidden=whole!==null
-    if(whole){
-      const list=some(whole),back=btn('',()=>show(null),'back')
-      back.append(icon('back'),LISTS[whole][0]);back.title='Back to all lists and plans'
-      box.replaceChildren(el('div','top',back,span('count',q?list.length+' of '+lists[whole].length:String(list.length))),...put(list.map(x=>task(x,x.r.project))),...(list.length?[]:[node('p',q?'No step fits. Try another word.':'Nothing here.','none')]))
+    if(sidebar!=='lists'){
+      const list=some(sidebar),back=btn('',()=>show('tree'),'back')
+      back.append(icon('back'),LISTS[sidebar][0]);back.title='Back to plan tree'
+      box.replaceChildren(el('div','top',back,span('count',q?list.length+' of '+lists[sidebar].length:String(list.length))),...put(list.map(x=>task(x,x.r.project))),...(list.length?[]:[node('p',q?'No step fits. Try another word.':'Nothing here.','none')]))
       return
     }
     box.replaceChildren(...Object.entries(LISTS).map(([g,[name,n]])=>{
@@ -124,9 +123,23 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
       return part
     }))
   }
-  function show(g){whole=g;$('edFind').value='';drawSide();$('edLists').querySelector(g?'.back':'.all')?.focus()}
+  function show(g,clear=true){
+    sidebar=g
+    if(clear){$('edFind').value='';shut.clear()}
+    drawSide()
+    if(clear){
+      if(g==='tree')focus()
+      else $('edLists').querySelector('.back')?.focus()
+    }
+  }
+  $('edListsToggle').onclick=()=>show(sidebar==='tree'?'lists':'tree',false)
+  const narrow=matchMedia('(max-width:800px)')
+  function revealPlan(){
+    if(sidebar==='tree')shown.find(x=>x.n.row===chosen)?.b.scrollIntoView({block:'nearest'})
+  }
+  narrow.addEventListener('change',revealPlan)
   function drawTree(){
-    if(whole)return
+    if(sidebar!=='tree')return
     const q=query(),fits=r=>!q||textOf(r).includes(q),box=$('edTree'),lines=[]
     shown=[]
     function put(n,level){
@@ -159,26 +172,40 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     at=here?.n??null
     if(here)here.b.tabIndex=0
   }
-  function drawSide(){drawLists();drawTree()}
+  function drawSide(){
+    const tree=sidebar==='tree'
+    $('edTree').hidden=!tree
+    $('edLists').hidden=tree
+    $('edListsToggle').textContent=tree?'Steps':'Plan tree'
+    drawLists()
+    if(!tree)return
+    drawTree()
+    revealPlan()
+  }
   function focus(){const x=shown.find(x=>x.n===at);if(x){x.b.focus({preventScroll:true});x.b.scrollIntoView({block:'nearest'})}}
   // the first thing that fits the search, with the step that made it fit
   function first(){
-    if(whole)return drawn.find(({b})=>$('edLists').contains(b))?.b.onclick()
+    if(sidebar!=='tree')return drawn.find(({b})=>$('edLists').contains(b))?.b.onclick()
     const q=query(),r=shown.find(x=>x.n.row&&textOf(x.n.row).includes(q))?.n.row
     if(r)choose(r,q?r.items?.find(i=>itemText(i).includes(q)):undefined)
   }
 
   // what a plan opens with: its question, what is due, what waits, its next step, else its first
   const mainOf=({items=[]})=>items.find(i=>i.ask)??items.find(i=>i.g==='due')??items.find(i=>i.g==='word')??items.find(i=>i.step)??items[0]??null
-  function choose(r,i=mainOf(r),place='center'){
+  function remember(r){
+    if(!tabs.includes(r.id))tabs=[r.id,...tabs].slice(0,TABS)
+    for(const n of above(byPlan.get(r.id)?.up)){open.add(n.id);shut.delete(n.id)}
+    at=byPlan.get(r.id)??null
+  }
+  function choose(r,i,place='center'){
     const other=r!==chosen
-    chosen=r;step=i
+    chosen=r;step=i??mainOf(r)
+    if(i)panel(true)
+    else if(narrow.matches)panel(false)
     if(other){
       doc=null
-      if(!tabs.includes(r.id))tabs=[r.id,...tabs].slice(0,TABS)
-      for(const n of above(byPlan.get(r.id)?.up)){open.add(n.id);shut.delete(n.id)}
-      at=byPlan.get(r.id)??at
-      drawTree();shown.find(x=>x.n===at)?.b.scrollIntoView({block:'nearest'})
+      remember(r)
+      if(sidebar==='tree'){drawTree();revealPlan()}
       drawTabs();void load()
     }
     keep();mark(place);drawStep()
@@ -190,6 +217,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
       b.title=r.project+' / '+r.file+'\n'+r.title;b.setAttribute('aria-pressed',String(r===chosen))
       return b
     }))
+    $('edTabs').querySelectorAll('button')[list.indexOf(chosen)]?.scrollIntoView({block:'nearest',inline:'nearest'})
   }
 
   // the text on the page: { lines, open }, null while there is none. open = where the steps stand, and what the handoff names, by its title.
@@ -205,6 +233,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
   async function load(same=false){
     const r=chosen,n=++asked,box=$('edText')
     if(!r){say('');return box.replaceChildren(node('p','No plan is open. A plan with an open step in a .task folder stands here.','none'))}
+    if(!same){say('');box.replaceChildren()}
     const top=same?box.scrollTop:0,slow=setTimeout(()=>{if(n===asked)say('Reading the plan…')},200)
     let got,why
     try{got=await text(r)}catch(e){why={400:'This plan is gone or too large to show here.',503:'The plan could not be read.'}[e.message]??'Not connected, so the text of the plan cannot be shown. Run board.cmd again.'}
@@ -256,8 +285,17 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     if(i)choose(chosen,i,'nearest')
   }
 
+  function panel(on){
+    const toggle=$('edStepToggle')
+    toggle.disabled=!chosen
+    toggle.setAttribute('aria-expanded',String(on))
+    toggle.textContent=on?'Hide details':'Step details'
+    $('edStep').hidden=!on
+  }
+  $('edStepToggle').onclick=()=>{panel($('edStep').hidden);mark('nearest')}
   function drawStep(){
     const box=$('edStep'),r=chosen,i=step
+    box.scrollTop=0
     if(!r)return box.replaceChildren()
     const items=r.items??[],n=items.indexOf(i),{open=0,total=0}=r.boxes??{},facts=el('dl',''),cut=i?.full&&i.title.endsWith('…'),chat=r.chats.find(c=>c.open)
     const fact=(name,said)=>{if(said)facts.append(node('dt',name),node('dd',said))}
@@ -300,14 +338,25 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
 
   const running=()=>rows.flatMap(r=>r.chats.filter(c=>c.busy).map(c=>({r,c}))).sort((a,b)=>newest(a.c,b.c))
   function drawRun(){
-    const list=running(),cell=(...x)=>el('td','',...x)
-    const line=({r,c})=>el('tr','',cell(r.project),cell(r.file?btn(r.file,()=>choose(r)):'no plan'),cell(btn(c.name,()=>details(r,c.id))),cell(new Date(c.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})))
-    $('edRun').replaceChildren(node('h2',list.length?'Running chats':'Running chats: none'),...(list.length?[el('table','',el('thead','',el('tr','',...['Project','Plan','Chat','Last activity'].map(s=>node('th',s)))),el('tbody','',...list.map(line)))]:[]))
+    const list=running(),bar=$('edRun')
+    bar.hidden=!list.length
+    const chats=el('div','chats')
+    for(const {r,c} of list){
+      const name=btn(c.name,()=>details(r,c.id),'chatName')
+      const when=new Date(c.at).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})
+      name.title=r.project+' / '+c.name+' · Last activity '+when
+      name.setAttribute('aria-label',name.title)
+      const project=r.file?btn(r.project,()=>choose(r),'chatPlan'):span('dim',r.project)
+      project.title=r.file?'Show plan · '+r.project+' / '+r.file:'No linked plan'
+      if(r.file)project.setAttribute('aria-label',project.title)
+      chats.append(el('div','chat',project,name))
+    }
+    bar.replaceChildren(el('h2','','Running ',span('count',String(list.length))),chats)
   }
   $('edFind').oninput=()=>{shut.clear();drawSide()}
   $('edFind').onkeydown=e=>{
-    if(e.key==='Escape'){$('edFind').value='';drawSide()}
-    else if(e.key==='ArrowDown'){e.preventDefault();if(whole)$('edLists').querySelector('.task')?.focus();else focus()}
+    if(e.key==='Escape'&&$('edFind').value){e.preventDefault();$('edFind').value='';drawSide()}
+    else if(e.key==='ArrowDown'){e.preventDefault();if(sidebar!=='tree')$('edLists').querySelector('.task')?.focus();else focus()}
     else if(e.key==='Enter')first()
   }
   $('edLists').onkeydown=e=>{
@@ -328,10 +377,19 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     else return
     e.preventDefault();drawTree();focus()
   }
-  document.addEventListener('keydown',e=>{
-    if(document.documentElement.dataset.page!=='plans'||e.key!=='/'||e.ctrlKey||e.altKey||e.metaKey||document.querySelector('dialog[open]')||e.target.closest?.('input,select,textarea'))return
+  const dialog=$('plans')
+  dialog.onkeydown=e=>{
+    if(e.key!=='/'||e.ctrlKey||e.altKey||e.metaKey||e.target.closest?.('input,select,textarea'))return
     e.preventDefault();$('edFind').focus();$('edFind').select()
-  })
+  }
+  $('edClose').onclick=()=>dialog.close()
+  dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
+  dialog.onclose=()=>{
+    if(dialog.open)return
+    asked++
+    doc=null
+    if(location.hash==='#plans')history.replaceState(null,'',location.pathname)
+  }
   build()
   let last
   try{last=JSON.parse(localStorage.getItem(KEPT))}catch{}
@@ -339,65 +397,103 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
   if(Array.isArray(last?.folded)){folded.clear();for(const g of last.folded)if(Object.hasOwn(LISTS,g))folded.add(g)}
   chosen=(byPlan.get(last?.plan)?.row??rows.filter(r=>byPlan.has(r.id)).sort(newest)[0])??null
   if(Array.isArray(last?.tabs))tabs=[...new Set(last.tabs)].filter(id=>byPlan.has(id)).slice(0,TABS)
-  if(chosen){
-    if(!tabs.includes(chosen.id))tabs=[chosen.id,...tabs].slice(0,TABS)
-    step=mainOf(chosen)
+  function refresh(){
+    build();collect();drawSide();drawTabs();drawStep();drawRun()
   }
-  for(const n of above(byPlan.get(chosen?.id)?.up))open.add(n.id)
-  const draw=()=>{build();collect();at=null;drawSide();drawTabs();drawStep();drawRun();return load(doc!==null)}
-  return Object.assign(draw,{show,project:()=>chosen?.project})
+  function present(r=chosen,item=null){
+    if(dialog.open)return refresh()
+    chosen=r
+    step=r?(item??mainOf(r)):null
+    sidebar='tree';$('edFind').value='';shut.clear()
+    if(r){remember(r);keep()}
+    panel(!!item&&!narrow.matches)
+    dialog.showModal()
+    refresh()
+    void load()
+  }
+  return {present,refresh,project:()=>chosen?.project}
 }
 
 // what Now and Plans share stands in taskpass.mjs
 export const editorCss=`
 #plans{
-  #edFind{flex:none;margin:10px 12px 4px}
-  #edLists{flex:none;max-height:50%;overflow:auto;padding-bottom:6px;border-bottom:1px solid var(--c-edge)}
-  #edLists:has(+#edTree[hidden]){flex:1;max-height:none;border:0}
+  width:min(1600px,96vw);height:92vh;max-width:none;max-height:none;padding:0;overflow:hidden;border-radius:10px;
+  h2{margin:0}
+  #edClose{flex:none;display:grid;place-items:center;width:28px;height:28px;font-size:20px;color:var(--c-dim);border-radius:4px}
+  .search,.planBar{display:flex;align-items:center;gap:6px;border-bottom:1px solid var(--c-edge)}
+  .search{flex:none;padding:9px 10px}
+  #edFind{flex:1;height:30px}
+  #edListsToggle,#edStepToggle{flex:none;height:28px;padding:0 8px;border-radius:4px;font-weight:500;color:var(--c-b)}
+  #edLists{flex:1;overflow:auto;padding-bottom:6px}
   .top{display:flex;align-items:center;justify-content:space-between;height:28px;margin-top:4px;padding-right:14px}
   :is(.fold,.back){display:flex;align-items:center;gap:4px;flex:1;height:26px;padding-left:10px;font-size:12px;font-weight:600;text-align:left}
   .back{padding-left:8px}
   .all{display:flex;align-items:center;height:26px;padding-left:8px;color:var(--c-dim)}
   .all svg{width:14px;height:14px;margin-right:-5px}
-  .task{display:flex;align-items:center;gap:7px;width:100%;height:26px;padding:0 14px;text-align:left}
+  .task{display:flex;align-items:center;gap:7px;width:100%;min-height:32px;padding:6px 14px;text-align:left}
   .name{flex:1;overflow:hidden;text-overflow:ellipsis}
-  .where{max-width:42%;overflow:hidden;text-overflow:ellipsis;color:var(--c-dim)}
-  .task[aria-pressed=true],.node[aria-selected=true]{background:var(--c-fill)}
+  .task .name{white-space:normal;overflow-wrap:anywhere}
+  #edLists .task{display:grid;grid-template-columns:16px 1fr;align-items:start;gap:2px 7px}
+  #edLists .task .sign{margin-top:2px}
+  .where{grid-column:2;overflow:hidden;text-overflow:ellipsis;color:var(--c-dim);font-size:12px}
+  .task[aria-pressed=true],.node[aria-selected=true]{background:color-mix(in srgb,var(--c-b) 10%,var(--c-bg));box-shadow:inset 3px 0 var(--c-acc);color:var(--c-b);font-weight:600}
   #edTree{flex:1;overflow:auto;padding:6px 0 20px}
-  .node{display:flex;align-items:center;gap:5px;width:100%;height:26px;padding:0 14px 0 10px;text-align:left}
+  .node{display:flex;align-items:center;gap:5px;width:100%;height:29px;padding:0 12px 0 10px;text-align:left}
   .node.root{font-weight:600}
   .arrow{display:flex;width:14px;height:26px;align-items:center;flex:none;color:var(--c-dim)}
   .arrow svg{width:14px;height:14px}
   [aria-expanded=true]>.arrow svg{transform:rotate(90deg)}
   .code{font:12px "Cascadia Mono",Consolas,monospace;color:var(--c-dim)}
-  .node .count{min-width:20px;text-align:right;font-weight:400}
+  .node .count{min-width:20px;text-align:right;font-size:12px;font-weight:400}
   .live{width:7px;height:7px;border-radius:50%;background:var(--c-go);flex:none}
-  #edTabs button{max-width:230px}
-  .doc{display:flex;flex-direction:column}
+  .planBar{grid-column:1/-1;background:var(--c-side);padding-right:8px}
+  #edTabs{flex:1;border:0;height:100%}
+  #edTabs button{max-width:min(230px,100%);flex:none}
+  #edStepToggle[aria-expanded=true]{background:var(--c-fill);color:var(--c-text)}
+  .doc{display:flex;flex-direction:column;grid-column:1/-1}
+  .desk:has(#edStep:not([hidden])) .doc{grid-column:1}
   #edNote:not([hidden]){display:flex;align-items:center;gap:12px;padding:7px 16px;color:var(--c-hold);border-bottom:1px solid var(--c-edge)}
   #edNote button{flex:none;height:26px;padding:0 12px;border-radius:3px;color:var(--c-text);background:var(--c-fill)}
-  #edText{flex:1;overflow:auto;padding:10px 0 40px;font:13px/22px "Cascadia Mono",Consolas,monospace}
-  .part{content-visibility:auto}
-  .ln{position:relative;min-height:22px;padding:0 18px 0 58px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
-  .ln:before{content:attr(data-n);position:absolute;left:0;width:38px;text-align:right;color:var(--c-dim)}
-  .ln.head{font-weight:600}.ln.done{color:var(--c-dim)}.ln.todo{cursor:pointer}
-  .ln.on{background:var(--c-fill)}
+  #edText{flex:1;overflow:auto;padding:16px 0 40px;font-size:14px;line-height:22px}
+  .part{content-visibility:auto;max-width:1000px;margin:auto}
+  .ln{position:relative;min-height:22px;padding:0 24px 0 64px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
+  .ln:before{content:attr(data-n);position:absolute;left:0;width:42px;text-align:right;color:var(--c-dim);font:12px/22px "Cascadia Mono",Consolas,monospace}
+  .ln.head{font-size:16px;font-weight:600;padding-block:5px}
+  .ln.done{color:var(--c-dim)}.ln.todo{cursor:pointer}
+  .ln.todo:hover{background:var(--c-side)}
+  .ln.on,.ln.on:hover{background:color-mix(in srgb,var(--c-b) 9%,var(--c-bg));box-shadow:inset 3px 0 var(--c-acc)}
   .steps,#edText .none{font:13px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
   .stand{display:flex;align-items:center;gap:6px}
   .nth{margin-left:auto;color:var(--c-dim)}
   .stand button{display:grid;place-items:center;width:26px;height:26px;border-radius:3px}
   .full{margin-top:12px}
   .actions>:last-child:nth-child(4){grid-column:1/-1}
-  #edRun:has(table){height:168px}
-  #edRun h2{padding:9px 16px 6px}
-  table{width:100%;table-layout:fixed;border-collapse:collapse}
-  :is(td,th){height:26px;padding:0 16px;text-align:left;font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  th{color:var(--c-dim)}
-  tbody tr:hover{background:var(--c-fill)}
-  td button{display:block;width:100%;height:26px;text-align:left;overflow:hidden;text-overflow:ellipsis}
-  td button:hover{text-decoration:underline}
+  #edRun{display:flex;align-items:center;gap:12px;padding:4px 12px;background:var(--c-side)}
+  #edRun h2{flex:none;white-space:nowrap}
+  #edRun .count{margin-left:4px}
+  .chats{display:flex;gap:6px;overflow:auto hidden}
+  .chat{display:flex;align-items:center;flex:none;max-width:min(100%,310px);padding:0 5px 0 9px;border:1px solid var(--c-edge);border-radius:5px;background:var(--c-bg)}
+  .chat:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--c-go)}
+  .chat>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;line-height:28px}
+  .chat>:first-child{max-width:min(138px,32vw);font-weight:600}
+  .chatName{color:var(--c-dim)}
+  .chat button:hover{color:var(--c-b);text-decoration:underline}
+  @media(min-width:801px) and (max-width:1080px){
+    grid-template-columns:226px minmax(0,1fr);
+    .desk{grid-template-columns:minmax(0,1fr) 286px}
+  }
+  @media(max-width:800px){
+    width:100vw;height:100dvh;border:0;border-radius:0;
+    grid-template-rows:min(26vh,218px) minmax(0,1fr);
+    .search{padding:5px 8px}
+    .desk{grid-template:36px minmax(0,1fr) auto/minmax(0,1fr)}
+    .doc,#edStep{grid-area:2/1}
+    .desk:has(#edStep:not([hidden])) .doc{visibility:hidden}
+    .ln{padding-inline:40px 12px}.ln:before{width:30px}
+    #edRun{gap:8px;padding-inline:8px}
+  }
 }
 `
-export const editorHtml='<main id="plans"><div class="left"><input type="search" id="edFind" placeholder="Search plans and steps" aria-label="Search plans and steps" maxlength="120" autocomplete="off"><div id="edLists"></div><div id="edTree" role="tree" aria-label="Open plans"></div></div>'+
-  '<div class="desk"><div id="edTabs" class="strip" role="group" aria-label="The last plans"></div><div class="doc"><div id="edNote" role="status" hidden></div><div id="edText" role="region" aria-label="The text of the plan" tabindex="0"></div></div>'+
-  '<div id="edStep" class="side" role="region" aria-label="The chosen step"></div><div id="edRun" class="below" role="region" aria-label="Running chats"></div></div></main>'
+export const editorHtml='<dialog id="plans" aria-label="Plan viewer"><div class="left"><div class="search"><input type="search" id="edFind" placeholder="Search plans…" aria-label="Search plans and steps" maxlength="120" autocomplete="off"><button id="edListsToggle" aria-controls="edLists edTree">Steps</button></div><div id="edLists" hidden></div><div id="edTree" role="tree" aria-label="Open plans"></div></div>'+
+  '<div class="desk"><div class="planBar"><div id="edTabs" class="strip" role="group" aria-label="The last plans"></div><button id="edStepToggle" aria-controls="edStep" aria-expanded="false">Step details</button><button id="edClose" autofocus aria-label="Close plan" title="Close plan (Esc)">×</button></div><div class="doc"><div id="edNote" role="status" hidden></div><div id="edText" role="region" aria-label="The text of the plan" tabindex="0"></div></div>'+
+  '<div id="edStep" class="side" role="region" aria-label="The chosen step" hidden></div><div id="edRun" class="below" role="region" aria-label="Running chats" hidden></div></div></dialog>'

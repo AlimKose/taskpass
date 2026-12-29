@@ -56,12 +56,14 @@ ${Object.entries(TONES).map(([t,c])=>`[data-tone=${t}]{--ink:var(--c-${c})}`).jo
 .primary,.primary:hover:not(:disabled){background:var(--c-btn);color:var(--c-onfill)}
 .primary:hover:not(:disabled){text-decoration:underline}
 /* the menu bar at the top and the status bar below are the same on every page, one page stands between them */
-#menubar{flex:none;display:flex;align-items:center;gap:2px;height:36px;padding:0 10px;background:var(--c-side);border-bottom:1px solid var(--c-edge)}
-.logo{width:22px;height:22px;flex:none;margin-right:8px;background:center/contain no-repeat url(${logo})}
-.pages{display:flex;height:100%;margin-right:auto}
-#menubar .pages a{display:grid;place-items:center;padding:0 12px;border-radius:0;color:var(--c-dim)}
+#menubar{flex:none;display:flex;align-items:center;gap:2px;padding:0 14px;background:var(--c-side);border-bottom:1px solid var(--c-edge)}
+#menubar h1{display:flex;align-items:center;gap:6px;font-size:17px;font-weight:700;letter-spacing:-.5px;margin-right:10px}
+#menubar h1:after{content:"";height:20px;border-right:1px solid var(--c-rim);margin-left:12px}
+.logo{width:32px;height:32px;flex:none;background:center/contain no-repeat url(${logo})}
+.pages{display:flex;height:43px;margin-right:auto}
+#menubar .pages a{display:grid;place-items:center;padding:0 14px;border-radius:0;color:var(--c-dim);font-weight:500}
 #menubar .pages a:hover{color:var(--c-text)}
-#menubar .pages [aria-current]{color:var(--c-text);box-shadow:inset 0 -2px var(--c-acc)}
+#menubar .pages [aria-current]{color:var(--c-b);background:var(--c-bg);box-shadow:inset 0 -2px var(--c-acc);font-weight:600}
 :is(#import,.menu summary,#menubar .theme){color:var(--c-dim)}
 :is(#import,.menu summary,#menubar .theme):hover{color:var(--c-text)}
 .menu{position:relative}
@@ -80,9 +82,9 @@ ${Object.entries(TONES).map(([t,c])=>`[data-tone=${t}]{--ink:var(--c-${c})}`).jo
 #syncAlert:not([hidden]){flex:none;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:6px 14px;background:var(--c-badbg);color:var(--c-bad);border-bottom:1px solid var(--c-bad)}
 #syncMessage{font-weight:600}
 #syncAlert button{border:1px solid var(--c-bad)}
-:is(#now,#plans,#home,#workPage,#tree){flex:1;min-height:0;min-width:0;scrollbar-width:thin;scrollbar-color:var(--c-rim) transparent}
-:root:not([data-page=now]) #now,:root:not([data-page=plans]) #plans,:root:not([data-page=hours]) #home,:root:not([data-page=work]) #workPage,:root:not([data-page=map]) #tree{display:none}
-/* the parts Now and Plans share: a side bar, and a desk with tabs over the middle, the details at the right and what runs below */
+:is(#now,#home,#workPage,#tree){flex:1;min-height:0;min-width:0;scrollbar-width:thin;scrollbar-color:var(--c-rim) transparent}
+:root:not([data-page=now]) #now,:root:not([data-page=hours]) #home,:root:not([data-page=work]) #workPage,:root:not([data-page=map]) #tree,#plans:not([open]){display:none}
+/* Now and the plan dialog share a sidebar, tabs and a detail panel. */
 :is(#now,#plans){display:grid;grid-template:minmax(0,1fr)/268px minmax(0,1fr);
   *{min-width:0;min-height:0;scrollbar-width:thin;scrollbar-color:var(--c-rim) transparent}
   :is(p,dl,dd){margin:0}
@@ -110,36 +112,43 @@ ${Object.entries(TONES).map(([t,c])=>`[data-tone=${t}]{--ink:var(--c-${c})}`).jo
 }
 /* Work */
 :root[data-page=work] #workPage{display:flex;flex-direction:column}
-#workHead{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:8px 14px;border-bottom:1px solid var(--c-edge)}
-#workHead button{height:28px}
-#tabs{display:flex;gap:2px}
-#tabs button{color:var(--c-dim);padding:0 10px}
-#tabs span{margin-left:6px}
+#workHead{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:9px 14px;padding:12px 16px;border-bottom:1px solid var(--c-edge)}
+#workHead button,.filters :is(input,select){height:32px;border-radius:5px}
+#tabs{display:flex;gap:3px}
+#tabs button{display:flex;align-items:center;justify-content:center;color:var(--c-dim);padding:0 9px;font-weight:500}
+#tabs span{margin-left:6px;min-width:19px;padding:0 5px;line-height:19px;background:var(--c-side);border-radius:6px;font-size:12px}
 :is(#tabs,.shortcut,.choice) [aria-pressed=true]{color:var(--c-text);background:var(--c-fill)}
+#tabs [aria-pressed=true]{color:var(--c-b);font-weight:600;background:color-mix(in srgb,var(--c-b) 10%,var(--c-bg))}
+#tabs [aria-pressed=true] span{background:var(--c-bg)}
 .filters{display:flex;flex:1 1 440px;justify-content:flex-end;gap:6px}
-.filters input{flex:0 1 300px}
-.filters select{flex:0 1 150px}
+.filters input{flex:1;max-width:330px}
+.filters select{flex:0 1 150px;max-width:24%}
+#clear{color:var(--c-dim)}
 #projectBar{flex:1 0 100%;display:flex;align-items:center;gap:6px;min-width:0}
 #shortcuts{display:flex;gap:6px;overflow:auto;scrollbar-width:thin}
-#pinProject,.shortcut{flex:none;border:1px solid var(--c-edge);border-radius:3px}
+#pinProject,.shortcut{flex:none;border:1px solid var(--c-edge);border-radius:5px}
+#workHead #pinProject{height:28px;color:var(--c-b)}
 #pinProject:before{content:"☆";margin-right:5px}
-.shortcut{display:flex}
-#workHead .shortcut button{height:26px;color:var(--c-dim)}
+.shortcut{display:flex;background:var(--c-side)}
+#workHead .shortcut button{height:26px;color:var(--c-dim);padding:0 8px}
 #workHead .shortcut [aria-pressed=true]{color:var(--c-text)}
 .shortcut button:first-child{max-width:210px;overflow:hidden;text-overflow:ellipsis}
 #workList{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
-.row{display:grid;grid-template-columns:28px 92px minmax(86px,.62fr) minmax(170px,1.5fr) 52px minmax(210px,2.3fr) 166px minmax(110px,1fr) 152px;align-items:center;gap:8px;padding:0 14px;min-width:1180px;height:46px;border-bottom:1px solid var(--c-edge)}
+.row{display:grid;grid-template-columns:28px 88px minmax(86px,.8fr) minmax(170px,1.5fr) 52px minmax(210px,2.3fr) 166px minmax(110px,1fr) 152px;align-items:center;gap:8px;padding:0 16px;min-height:52px;border-bottom:1px solid var(--c-edge)}
 .row>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.row.h{position:sticky;top:0;z-index:2;height:32px;color:var(--c-dim);background:var(--c-bg)}
-.row:not(.h):hover{background:var(--c-side)}
+.row.h{position:sticky;top:0;z-index:2;min-height:34px;color:var(--c-dim);background:var(--c-side);font-size:12px;font-weight:600}
+.row.pinned{box-shadow:inset 3px 0 var(--c-hold)}
+.row:not(.h):is(:hover,:focus-within){background:var(--c-side)}
 .row.h button{text-align:left;padding:4px 0;color:var(--c-text)}
-.row :is(select,.inline-note){background-color:transparent;border-color:transparent}
-.row:hover :is(select,.inline-note),.row :is(select,.inline-note):focus{border-color:var(--c-edge)}
+.row :is(select,.inline-note){border-color:transparent;border-radius:5px;background-color:transparent}
+.row select:not([data-tone=neutral]){font-weight:500;background-color:color-mix(in srgb,var(--ink) 9%,var(--c-bg))}
+.row:is(:hover,:focus-within) :is(select,.inline-note){border-color:var(--c-rim)}
 select[data-tone],option[data-tone]{color:var(--ink)}
 .row .star{padding:4px 0;font-size:17px;line-height:1;color:var(--c-dim)}
 .row .star[aria-pressed=true]{color:var(--c-hold)}
 .pick{text-align:left;font-weight:600}
-.date{color:var(--c-dim)}
+.row :is(.date,.open){color:var(--c-dim);font-size:12px}
+.row .project{font-weight:500}
 .who{display:grid;justify-items:start}
 .row .who>*{max-width:100%;overflow:hidden;text-overflow:ellipsis;padding:0;line-height:18px}
 .row .who>:hover{background:none;text-decoration:underline}
@@ -147,9 +156,10 @@ select[data-tone],option[data-tone]{color:var(--ink)}
 .file{color:var(--c-dim);font-family:"Cascadia Mono",Consolas,monospace}
 .now{line-height:1.35}.row .now{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal}.now.none{color:var(--c-dim)}
 .chip,.flag{color:var(--ink);font-weight:600;margin-right:7px}
-.flag{--ink:var(--c-ask)}.flag.check{--ink:var(--c-hold)}
+.flag{--ink:var(--c-ask);font-size:12px;border-radius:4px;padding:0 4px;background:color-mix(in srgb,var(--ink) 10%,var(--c-bg))}.flag.check{--ink:var(--c-hold)}
 .row .actions{display:flex;justify-content:flex-end}
 .row .actions>*{padding:4px 6px;color:var(--c-dim)}
+.row .actions>:first-child{color:var(--c-b)}
 .row .actions>:hover{color:var(--c-text)}
 .row.h span:last-child{text-align:right;padding-right:6px}
 .row .inline-note{width:100%;min-height:0;height:28px;padding:4px 7px;line-height:18px;resize:none;white-space:pre}
@@ -181,8 +191,30 @@ pre{white-space:pre-wrap;background:var(--c-side);border:1px solid var(--c-edge)
 :root[data-turn]::view-transition-old(root){animation:none}
 :root[data-turn]::view-transition-new(root){animation:turn .42s cubic-bezier(.3,.7,.2,1)}
 @keyframes turn{from{clip-path:circle(0 at var(--tx) var(--ty))}to{clip-path:circle(150vmax at var(--tx) var(--ty))}}
+@media(max-width:1160px){
+  #workHead{gap:7px;padding:8px 12px}
+  .filters{flex-basis:100%}.filters input{max-width:none}
+  .row{grid-template-columns:28px minmax(0,1fr) 92px minmax(0,1.5fr) 166px;gap:4px 10px;padding:8px 12px}
+  .row.h{display:flex;justify-content:space-between;padding-block:2px}
+  .row.h span:not(:nth-child(4)){display:none}
+  .row.h button{order:1}
+  .row:not(.h){grid-template-areas:"pin project date note state" "pin who who step actions" "pin who who step count"}
+  .row .star{grid-area:pin;align-self:start}
+  .row .date{grid-area:date;text-align:right}
+  .row .project{grid-area:project;color:var(--c-b)}
+  .row .who{grid-area:who}
+  .row .open{grid-area:count;text-align:right}
+  .row .open:before{content:"Open "}
+  .row .now{grid-area:step;-webkit-line-clamp:3}
+  .row select{grid-area:state}
+  .row .inline-note{grid-area:note;border-color:var(--c-edge)}
+  .row .actions{grid-area:actions}
+}
 @media(max-width:800px){
-  #menubar{overflow:auto hidden;scrollbar-width:none}#menubar .pages a{padding:0 9px}.menu>div{position:fixed;top:36px;right:10px}
+  #menubar{flex-wrap:wrap;padding:2px 8px 0}
+  #menubar h1{margin-right:auto;font-size:16px}#menubar h1:after{display:none}
+  #menubar .pages{order:1;width:100%;height:34px}
+  #menubar .pages a{flex:auto;padding:0 4px}
   #edRead{display:none}
   :is(#now,#plans){grid-template:minmax(0,2fr) minmax(0,3fr)/minmax(0,1fr);
     .left{border-right:0;border-bottom:1px solid var(--c-edge)}
@@ -190,7 +222,24 @@ pre{white-space:pre-wrap;background:var(--c-side);border:1px solid var(--c-edge)
     .side{border-left:0;border-top:1px solid var(--c-edge)}
     .below{display:none}
   }
-  .filters{flex-wrap:wrap}.filters input{flex-basis:100%}.filters select{flex:1}#tabs{overflow:auto}
+}
+@media(max-width:680px){
+  #menubar :is(.menu summary,button){padding-inline:5px}
+  #edBar{height:auto;flex-wrap:wrap;justify-content:center;gap:0 12px;padding:0 6px}
+  #edCounts{gap:12px;margin:0}#sync{line-height:22px}
+  #workHead{padding:6px 8px;gap:6px;max-height:45vh;overflow:auto}
+  #tabs{display:grid;grid-template-columns:repeat(3,1fr);width:100%}
+  #tabs button{padding:0 3px}
+  .filters{flex-wrap:wrap}.filters input{flex-basis:100%}.filters select{flex:1;max-width:none}
+  .row{grid-template-columns:28px minmax(0,1fr) auto auto;gap:6px;padding:10px}
+  .row:not(.h){grid-template-areas:"pin project date date" "who who who who" "step step step step" "state state note note" "count count actions actions"}
+  .row .open{text-align:left}
+  .row .now{font-size:14px}
+  .row .actions>*{padding:6px 9px}
+  .row .who>*{line-height:22px}
+  .row .pick{font-size:15px}
+  .row :is(select,.inline-note){height:32px}
+  footer{padding:3px 10px}
 }
 `
 export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},now){
@@ -199,13 +248,13 @@ export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},
   const policy="default-src 'none'; img-src data:; style-src "+hash(look)+"; script-src "+hash(early)+" "+hash(script)+"; base-uri 'none'; form-action 'none'; connect-src "+(access?.origin || "'none'")
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><link rel="icon" href="${logo}"><title>Taskpass · Work queue</title><style>${look}</style><script>${early}</script></head>
 <body><div id="syncAlert" hidden><span id="syncMessage" role="alert"></span><button id="saveCopy">Export JSON</button><button id="retry">Retry</button></div>
-<div id="menubar"><span class="logo" aria-hidden="true"></span><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toNow">Now</a><a href="#plans" id="toPlans">Plans</a><a href="#hours" id="toHours">Hours</a><a href="#work" id="toWork">Work</a><a href="#map" id="toMap">Plan map</a></div>
+<div id="menubar"><h1><span class="logo" aria-hidden="true"></span>Taskpass</h1><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toNow">Now</a><a href="#work" id="toWork">Work</a><a href="#map" id="toMap">Plan map</a><a href="#hours" id="toHours">Hours</a></div>
 <details class="menu" id="exports"><summary>Export</summary><div><button id="export" title="Back up all pins, statuses and notes">JSON</button><button id="csv">CSV</button></div></details><button id="import">Import</button><input type="file" id="backup" hidden accept=".json"><button class="theme"></button></div>
 <main id="now"><div class="left"><label class="find"><input type="search" id="nowFind" placeholder="Search steps and plans" aria-label="Search all steps and plans" maxlength="120" autocomplete="off"><kbd>/</kbd></label>
 <select id="nowProject" aria-label="Filter by project"><option value="">All projects</option></select>
-<div id="views" class="lists" role="group" aria-label="Views of the steps"></div><div id="stats" class="lists" role="group" aria-label="Steps and chats of all projects"></div><h3>By mode</h3><div id="modes" class="lists" role="group" aria-label="Open steps by their mode"></div>
+<div id="views" class="lists" role="group" aria-label="Views of the steps"></div><div id="stats" class="lists" role="group" aria-label="Steps and chats in the selected projects"></div><h3>By mode</h3><div id="modes" class="lists" role="group" aria-label="Open steps by their mode"></div>
 <div class="hints"><span><kbd>J</kbd><kbd>K</kbd> Move</span><span><kbd>/</kbd> Search</span><span><kbd>O</kbd> Open plan</span><span><kbd>C</kbd> Copy line</span></div></div>
-<div class="desk"><div id="days" class="strip" role="group" aria-label="Steps with a day"></div><div id="groups"></div><div id="step" class="side" role="region" aria-label="The chosen step"></div><div id="running" class="below"></div></div></main>
+<div class="desk"><div id="days" class="strip" role="group" aria-label="Steps with a day"></div><div id="running" role="region" aria-label="Chats writing at the last scan" hidden></div><div id="groups"></div><div id="step" class="side" role="region" aria-label="The chosen step"></div></div></main>
 ${editorHtml}
 <main id="home"></main>
 <main id="workPage"><div id="workHead"><div id="tabs" role="group" aria-label="Lists"></div><div class="filters"><input type="search" id="find" aria-label="Search" maxlength="120" placeholder="Search projects, sessions, plans and notes"><select id="project" aria-label="Project"></select><select id="filter" aria-label="Status"></select><button id="clear">Reset</button></div><div id="projectBar"><button id="pinProject">Pin project</button><div id="shortcuts" role="group" aria-label="Pinned projects"></div></div></div>
