@@ -5,10 +5,11 @@ import { runningCount } from './running.ts'
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { Above, AutoChat, BandSettings, Check, CpuView, Hold, Reading, Running } from '../types'
+import type { Above, AutoChat, AutoLog, BandSettings, Check, CpuView, Hold, Reading, Running } from '../types'
 import { setLimit } from './auto.ts'
 import { checkWait, planFault, planReady } from './check.ts'
 import { cpuColor, cpuText } from './cpu.ts'
+import { holdWord } from './log.ts'
 import { loadPlans } from './plans-pane.tsx'
 import { setSettings } from './settings.ts'
 import { AUTO_DEFAULTS, autoCount, DEFAULTS } from './store.ts'
@@ -25,6 +26,7 @@ const running: Atom<Running[]> = atom({ plugin: 'taskpass', key: 'running' } as 
 const CURSOR = '█'
 const sign = (n: number) => `${n > BUSY_MAX ? `${BUSY_MAX}+` : n}${CURSOR}`
 const holding: Atom<Hold | null> = atom({ plugin: 'taskpass', key: 'holding' } as const, null)
+const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
 const crons: Atom<number> = atom({ plugin: 'taskpass', key: 'crons' } as const, 0)
 const movedOn: Atom<boolean> = atom({ plugin: 'taskpass', key: 'movedOn' } as const, false)
 const check: Atom<Check | null> = atom({ plugin: 'taskpass', key: 'check' } as const, null)
@@ -91,6 +93,8 @@ async function lineOf($: any, r: Reading, room: number): Promise<Span[]> {
       ? [{ t: wait?.short ?? 'checking', id: 'auto', ...lit }]
       : isOn && hold === 'detached' && !working
         ? [{ t: 'clear waits 30m', id: 'auto', ...lit }]
+      : isOn && hold !== null && !working
+        ? [{ t: 'HOLD', id: 'auto', ...lit }, { t: `: ${holdWord(hold, await read($, autoLast))}`, id: 'auto', ...lit }, { t: ` ${autoCount(a, r.at, r.run)}`, id: 'max', ...lit }]
       : isOn
         ? [{ t: 'AUTO', id: 'auto', ...lit }, { t: ` ${autoCount(a, r.at, r.run)}`, id: 'max', ...lit }]
         : bound && (await planReady($, r.steps))

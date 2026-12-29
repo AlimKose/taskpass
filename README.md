@@ -374,7 +374,7 @@ It prints, for example, `ctx 42% · handoff 2m`. If your shell does not expand `
 | | Status |
 | --- | --- |
 | Windows 11, VS Code extension | The author's own setup. All automated tests pass here, and an installed copy ran with the real `claude` |
-| Terminal | taskpass is one line at the right end of the status row: `106/125 AUTO 7/100 164k/250k 3█`, the step count, Auto with its count and its limit, the conversation against the threshold and what runs: the number of commands, subagents and workflows in red with a block cursor that blinks. With less motion asked or the window out of focus it stands still. AUTO is green while on, yellow while it waits for you, `auto off` is red. In fullscreen each part takes a click (the count opens Open plans); not in fullscreen a terminal gives a plugin no click there, so type [`/taskpass`](#by-typing). In a narrow window parts drop out from the right, AUTO last. No Goal, New chat or New tab: Auto renews a chat there by a clear, and holds while the prompt box has a draft, a `/loop` is set or a command left a process running |
+| Terminal | taskpass is one line at the right end of the status row: `106/125 AUTO 7/100 164k/250k 3█`, the step count, Auto with its count and its limit, the conversation against the threshold and what runs: the number of commands, subagents and workflows in red with a block cursor that blinks. With less motion asked or the window out of focus it stands still. AUTO is green while on. While it waits it reads `HOLD: question`, `HOLD: draft` and the like, yellow where it waits for you. `auto off` is red. In fullscreen each part takes a click (the count opens Open plans); not in fullscreen a terminal gives a plugin no click there, so type [`/taskpass`](#by-typing). In a narrow window parts drop out from the right, AUTO or HOLD last. No Goal, New chat or New tab: Auto renews a chat there by a clear, and holds while the prompt box has a draft, a `/loop` is set or a command left a process running |
 | macOS, Linux, WSL | **Not tested on a real system.** By design there is no sound and no automatic new tab; Clear is the way to renew |
 
 Reports from other platforms are welcome: [open an issue](https://github.com/AlimKose/taskpass/issues).
@@ -389,8 +389,8 @@ Reports from other platforms are welcome: [open an issue](https://github.com/Ali
   has no tab: there the clear waits until no process that started while the command ran is alive, 30 minutes at most. Jobs the
   same shell waits for (`wait`, or `a & p=$!; wait $p`) are over with the command and do not count as detached. A draft in the prompt
   box, a `/loop` or a file with no steps also means a new tab instead of a clear. A message and the
-  hover row of **Auto** say which. In a terminal, Auto checks the draft six times over ten minutes.
-  Empty the box to let it retry. If the draft stays longer, empty it and run `/reload-plugins`.
+  hover row of **Auto** say which. In a terminal, Auto looks at the draft six times over ten minutes,
+  then each 5 minutes for 12 hours. Empty the box and it goes on. While Auto waits, the row says `HOLD` and for what in place of `AUTO`.
 - A clear empties the chat on the screen. Its record stays on disk: `/resume` opens it again. An automatic clear queued behind work can take up to 30 minutes. Only the session that follows that clear can take the step. After 5 minutes it also checks that the plan is unchanged and Auto remains on. If delivery times out, a message names the line to type; the work then waits for you.
 - A handoff is as good as the line Claude writes. Read it before you rely on it.
 - A plan file is at most 2 MB. Names use letters, digits, `.`, `_`, `-` and `·`.

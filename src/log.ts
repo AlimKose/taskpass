@@ -38,6 +38,32 @@ const HOLD: Record<Hold, string> = {
   driver: 'held: another chat drives this plan; this chat sends nothing and saves no block',
   daylimit: 'held: this plan opened as many new chats today as the number on its Auto button. Raise that number to go on now; it goes on by itself when the UTC day changes',
 }
+// the same in a word or two, beside HOLD on the row: a terminal has no hint to point at
+const HOLD_WORD: Record<Hold, string> = {
+  question: 'question',
+  person: 'question',
+  prod: 'prod step',
+  stopped: 'your stop',
+  wait: 'your word',
+  unsaid: 'your word',
+  block: 'old handoff',
+  cooldown: '10 min',
+  surface: 'no window',
+  noclear: 'no clear',
+  detached: 'a job',
+  platform: 'no new tab',
+  unknown: 'files',
+  cron: 'loop',
+  onhold: 'plan',
+  order: 'plan order',
+  noplan: 'no steps',
+  window: 'window',
+  driver: 'other chat',
+  daylimit: 'day limit',
+}
+const NO_CLEAR_WORD: Record<NoClear['why'], string> = { draft: 'draft', cron: 'loop', detached: 'a job', noplan: 'no steps' }
+// last = the last Auto decision: it knows what keeps the chat from clearing itself
+export const holdWord = (h: Hold, last: AutoLog | null): string => (h === 'noclear' && last?.hold === 'noclear' && last.noClear !== undefined ? NO_CLEAR_WORD[last.noClear.why] : HOLD_WORD[h])
 // the hold line with what the plan says: an all-held plan names its first reason
 const findingsHeld = (s: Steps | null): string | null =>
   s !== null && s.open === 0 && s.hold !== undefined && (s.findings?.open ?? 0) > 0 ? `every step is closed, ${findingCount(s.findings!.open)} on hold: ${s.hold}` : null

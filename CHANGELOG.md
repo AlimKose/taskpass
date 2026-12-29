@@ -11,8 +11,19 @@ All notable changes to this project are listed here. The format follows
   its memory and its processes. One look at the process list each 30 seconds serves all open chats. It is off until you type it, and works on
   Windows only.
 
+### Changed
+
+- While Auto is on but waits, the row says **HOLD** and for what in a word or two, such as `HOLD: question` or `HOLD: draft`, where it said AUTO.
+  In VS Code the button says the same. AUTO is back as soon as it goes on.
+
 ### Fixed
 
+- Auto goes on after a `/clear` that a background job's report got in front of. That turn's own answer and next step are handed over. Until now
+  the new chat got the older answer, stood empty with nothing on record, or Auto went off. If that turn ends on a question or on wait, the new
+  chat has it in its prompt box, not sent.
+- A draft in the prompt box of a terminal no longer holds Auto past its own end: after ten minutes it is looked at each 5 minutes for 12 hours. Until
+  now Auto gave up after ten minutes and needed `/reload-plugins`.
+- A hand-over that a cleared chat could not take is on record as well as in a toast.
 - A chat that waits because its plan opened as many new chats today as its number allows goes on a few seconds after you raise the number,
   with **+**, in the corner of a terminal or with `/taskpass limit`. Until now it stood still until the UTC day changed. Raised in another
   window, it goes on within about 30 minutes.

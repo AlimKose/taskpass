@@ -4,7 +4,7 @@ import type { Atom } from 'claude-code'
 
 import type { AutoChat, AutoError, AutoLog, BandSettings, Busy, Check, FullWhy, Handover, Hold, NoClear, Queued, Reading, Run, Seen, Stale, Steps } from '../types'
 import { bind, bindNamed, claimLease, drivenByOther, holdsLease, leaseHolder, namedPlan, putTitle, releaseLease } from './bind.ts'
-import { askKind, askLines, autoWord, fresh, joined, withoutBlock } from './block.ts'
+import { askKind, askLines, autoWord, fresh, joined, seenOf, withoutBlock } from './block.ts'
 import { dropCheck, farPlans, knownPlan, planFault, showCheck } from './check.ts'
 import { behindNote, hasAnswered, seenNow, transcriptAnswer } from './handoff.ts'
 import { holdText, leftText, logAuto, logCount, noClearText, OTO_COOLDOWN_MS, saneAutoLog, stopText } from './log.ts'
@@ -285,12 +285,62 @@ async function handOver($: any, owner: string, r: Reading, s: BandSettings, line
   finally { preparing = false }
 }
 
+// a plan has steps; boxOnly = the block names something open, so its first open box alone goes out; accepting = the questions go along,
+// accepted
+type Hand = { plan: boolean; boxOnly: boolean; accepting: boolean }
+const isPlan = (r: Reading): boolean => r.steps !== null && r.steps.open + r.steps.done + (r.steps.findings?.total ?? 0) > 0
+// what an answer and its block let a renewal hand over, or what holds it
+function handOf(r: Reading, file: string | null, lines: string[], seen: Seen | null, accept: boolean): Hand | Hold {
+  const steps = r.steps
+  const plan = isPlan(r)
+  // the step a renewal would hand over may be the wrong one: same hold as carryOn
+  if (plan && steps!.orderDrift !== undefined) return 'order'
+  // an answer with a question waits for its person, whatever the block says, unless the person let Auto accept a reversible one: then the chat
+  // renews and the seed carries the questions and the accept. The block names the question as open, so only its freshness
+  // counts then
+  const kind = askKind(lines)
+  const accepting = plan && kind === 'reversible' && accept
+  if (kind !== null && !accepting) return kind === 'person' ? 'person' : 'question'
+  if (!fresh(r)) return 'block'
+  const boxOnly = !r.blockClear && !accepting
+  if (boxOnly) {
+    if (!plan || !steps!.next || !r.boxOnly || lines.length || file !== r.blockFile ||
+        (r.boxOnly.next !== null && seen?.next !== r.boxOnly.next)) return 'block'
+    // Only the box goes out. A local working directory in the discarded hint can contain "prod".
+    const hint = r.boxOnly.next?.replace(/(?:^|\s)-C [a-z]:[\\/][\w./\\-]+(?=\s|$)/gi, ' ') ?? ''
+    if (namesProd(steps!.next, file) || namesProd(hint, file)) return 'prod'
+  }
+  return { plan, boxOnly, accepting }
+}
+// a plan hands over the answer's own Next where the plan's order allows it, else its first open step, and never a /goal: a
+// goal loop is one turn end the threshold cannot enter. Same order as carryOn
+// the answer goes word for word with or without a handoff line (a block written by handoff-write leaves none); with it
+// carried, its own ➡️ line is the Next before the first open box
+async function seedText($: any, r: Reading, lines: string[], seen: Seen | null, { plan, boxOnly, accepting }: Hand, note: string): Promise<string> {
+  const last = !boxOnly && plan && seen !== null && seen.last !== '' ? seen.last : null
+  const next = boxOnly ? r.steps!.next : plan ? await stepOut($, r.blockFile, seen?.next ?? null, r.steps!.next) : null
+  const head = next !== null && !namesProd(next, r.blockFile) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
+  const carried = last !== null ? [LAST_SEED, last, ...(accepting ? [ACCEPT_LAST_SEED] : [])] : accepting ? [ACCEPT_SEED, ...lines] : []
+  if (boxOnly) carried.push('Work only on the named box. All held steps and approvals remain pending. No approval was given.')
+  return [await inPlace($, head), ...carried, ...[note, plan ? await behindNote($, r.blockFile) : ''].filter(x => x !== '')].join(NL)
+}
+// what stands in the next chat's prompt box where the person has the word: the question to answer, else the plan alone
+async function boxText($: any, file: string, lines: string[], note: string): Promise<string> {
+  const asked = lines.length > 0
+  return [
+    await inPlace($, continueText(file)),
+    ...(asked ? ['The previous chat stopped on this question:', ...lines] : []),
+    ...[note, await behindNote($, file)].filter(x => x !== ''),
+    ...(asked ? ['My answer: '] : []),
+  ].join(NL)
+}
+
 async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings, lines: string[], since: number, seen: Seen | null = null, retried = false): Promise<Hold | null> {
   if (s.mode === 'off' || !past(r, s)) return null
   const steps = r.steps
-  const plan = steps !== null && steps.open + steps.done + (steps.findings?.total ?? 0) > 0
+  const plan = isPlan(r)
   // a plan's end is no renewal: carryOn turns Auto off
-  if (plan && steps.next === null) return null
+  if (plan && steps!.next === null) return null
   if (await $.session.id() !== owner) return null
   const cwd: string = await homeDir($)
   const file = await boundFile($)
@@ -315,23 +365,8 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
     if (!retried) waitRunning($, owner, since, r, lines, seen)
     return null
   }
-  // the step a renewal would hand over may be the wrong one: same hold as carryOn
-  if (plan && steps.orderDrift !== undefined) return held('order')
-  // an answer with a question waits for its person, whatever the block says, unless the person let Auto accept a reversible one: then the chat
-  // renews and the seed carries the questions and the accept. The block names the question as open, so only its freshness
-  // counts then
-  const kind = askKind(lines)
-  const accepting = plan && kind === 'reversible' && a.accept === true
-  if (kind !== null && !accepting) return held(kind === 'person' ? 'person' : 'question')
-  if (!fresh(r)) return held('block')
-  const boxOnly = !r.blockClear && !accepting
-  if (boxOnly) {
-    if (!plan || !steps.next || !r.boxOnly || lines.length || file !== r.blockFile ||
-        (r.boxOnly.next !== null && seen?.next !== r.boxOnly.next)) return held('block')
-    // Only the box goes out. A local working directory in the discarded hint can contain "prod".
-    const hint = r.boxOnly.next?.replace(/(?:^|\s)-C [a-z]:[\\/][\w./\\-]+(?=\s|$)/gi, ' ') ?? ''
-    if (namesProd(steps.next, file) || namesProd(hint, file)) return held('prod')
-  }
+  const hand = handOf(r, file, lines, seen, a.accept === true)
+  if (typeof hand === 'string') return held(hand)
   if (r.at - a.lastAt < OTO_COOLDOWN_MS) {
     if (!retried) armRetry($, owner, since, OTO_COOLDOWN_MS - (r.at - a.lastAt), lines, seen)
     return held('cooldown')
@@ -352,16 +387,7 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
   const own = await ownDirtyWhy($)
   if ('why' in own) return held('unknown', own.why)
   const note = ownNote(own)
-  // a plan hands over the answer's own Next where the plan's order allows it, else its first open step, and never a /goal: a
-  // goal loop is one turn end the threshold cannot enter. Same order as carryOn
-  // the answer goes word for word with or without a handoff line (a block written by handoff-write leaves none); with it
-  // carried, its own ➡️ line is the Next before the first open box
-  const last = !boxOnly && plan && seen !== null && seen.last !== '' ? seen.last : null
-  const next = boxOnly ? steps!.next : plan ? await stepOut($, r.blockFile, seen?.next ?? null, steps.next) : null
-  const head = next !== null && !namesProd(next, r.blockFile) ? `${continueText(r.blockFile)}: ${next}` : continueText(r.blockFile)
-  const carried = last !== null ? [LAST_SEED, last, ...(accepting ? [ACCEPT_LAST_SEED] : [])] : accepting ? [ACCEPT_SEED, ...lines] : []
-  if (boxOnly) carried.push('Work only on the named box. All held steps and approvals remain pending. No approval was given.')
-  const text = [await inPlace($, head), ...carried, ...[note, plan ? await behindNote($, r.blockFile) : ''].filter(x => x !== '')].join(NL)
+  const text = await seedText($, r, lines, seen, hand, note)
   const goal = plan || r.blockGoal === null ? null : await inPlace($, goalArgs(r.blockGoal, r.blockFile))
   const far = await otherDir($)
   // route B: the same chat clears itself only when the person picked Clear for this project, and never when a cron or a
@@ -386,10 +412,11 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
   // a tab the router could open in another project's window is no renewal: the person reopens this window (a new number)
   if (win !== null && win.clash !== null) return held('window')
   const windowId = win === null ? null : win.id
+  const tail = agedMs !== null ? [detachedNote(agedMs)] : []
   const handover: Handover = {
     cwd,
     at: r.at,
-    text: agedMs !== null ? [text, detachedNote(agedMs)].join(NL) : text,
+    text: [text, ...tail].join(NL),
     goal,
     file: r.blockFile,
     ...(far !== null ? { dir: far } : {}),
@@ -441,9 +468,10 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
       await undo()
       return null
     }
-    pendingClear = { settings: { ...s }, h: handover, turn, sig: r.sig, recipient: null }
+    pendingClear = { settings: { ...s }, h: handover, turn, sig: r.sig, tail, recipient: null }
     watchTaken($, sid, handover)
-    void $.command.run({ command: 'clear' }).catch(() => refused($, sid, handover).catch(() => {}))
+    // a turn behind it may have changed what it hands over
+    void $.command.run({ command: 'clear' }).catch(() => refused($, sid, pendingClear?.h.from === sid ? pendingClear.h : handover).catch(() => {}))
     return null
   }
   if (owner !== await $.session.id() || turn !== sendCount()) return null
@@ -471,27 +499,29 @@ async function hasDraft($: any): Promise<boolean> {
 }
 
 // A terminal cannot open another tab. Look only at the prompt while it is occupied.
-// One timer in the shared retry slot, at most six looks over about ten minutes.
+// One timer in the shared retry slot: six looks over ten minutes, then a word to the person and a look each 5 minutes for 12 hours. A look
+// reads the prompt box and nothing else. With six looks alone, 3 of 8 drafts in a week had no later Auto decision in their chat (2026-12-29)
 const DRAFT_LOOK_MS = [10_000, 20_000, 30_000, 60_000, 180_000, 300_000]
+const MAX_DRAFT_LOOKS = DRAFT_LOOK_MS.length + 12 * 12
 function waitDraft($: any, sid: string, since: number, r: Reading, lines: string[], seen: Seen | null): void {
   if (since !== sendCount() || r.sig === null) return
   cancelRetry()
   const mine = { cancel: () => {} }
   retry = mine
   const active = () => retry === mine && since === sendCount()
-  const tell = () => {
-    if (!active()) return
-    cancelRetry()
-    $.ui.toast('taskpass: Auto kept the draft. Empty the prompt box and reload plugins to resume.')
+  const tell = () => $.ui.toast('taskpass: Auto kept the draft. Empty the prompt box and it goes on within 5 minutes.')
+  const stop = () => {
+    if (active()) cancelRetry()
   }
   const look = (i: number) => {
-    const timer = $.clock.after(DRAFT_LOOK_MS[i], () => {
+    const timer = $.clock.after(DRAFT_LOOK_MS[Math.min(i, DRAFT_LOOK_MS.length - 1)], () => {
       if (!active()) return
       void (async () => {
         if ((await $.session.id()) !== sid || !active()) return
         if (await hasDraft($)) {
           if (!active()) return
-          return i + 1 < DRAFT_LOOK_MS.length ? look(i + 1) : tell()
+          if (i + 1 === DRAFT_LOOK_MS.length) tell()
+          return i + 1 < MAX_DRAFT_LOOKS ? look(i + 1) : stop()
         }
         if ((await $.session.info()).state?.status !== 'idle' || !active()) return
         const next = await measure($)
@@ -500,7 +530,7 @@ function waitDraft($: any, sid: string, since: number, r: Reading, lines: string
             (await $.session.id()) !== sid || !active()) return
         retry = null
         await actAuto($, sid, next, settingsNow, lines, since, seen, true)
-      })().catch(tell)
+      })().catch(stop)
     })
     mine.cancel = () => timer?.cancel?.()
   }
@@ -519,10 +549,51 @@ async function whyNoClear($: any, sid: string, plan: boolean, pastMark = false):
 
 // Only the original worker can extend a queued automatic clear past the ordinary TTL.
 const CLEAR_LIMIT = 30 * 60_000
-type PendingClear = { claimed?: boolean; settings: BandSettings; h: Handover; turn: number; sig: number | null; recipient: string | null }
+// behind = a turn ran between the clear and its place in the queue (freshenClear), hold = what that turn's answer waits for; tail = lines every
+// text of it ends on
+type PendingClear = { claimed?: boolean; settings: BandSettings; h: Handover; turn: number; sig: number | null; tail?: string[]; behind?: true; hold?: Hold; recipient: string | null }
 let pendingClear: PendingClear | null = null
 function ownsClear(h: Handover): boolean {
   return !h.fill && pendingClear?.h === h && pendingClear.turn === sendCount() && pendingClear.sig !== null
+}
+
+// A turn can still run before a queued clear: the report of a background job. Then the clear hands over that turn's answer and plan, not
+// those it was asked with. Called at the turn's Stop, which ends before the queue moves on; its turn.complete may come after the clear.
+// An answer that may not go on by itself clears too, nothing takes a queued command back: the next chat then finds the plan, or
+// the question, in its prompt box, and nothing is sent
+export async function freshenClear($: any, answer: unknown): Promise<void> {
+  const p = pendingClear
+  const sid: string = await $.session.id()
+  const mine = () => pendingClear === p && p !== null && p.recipient === null && p.turn === sendCount()
+  if (p === null || !mine() || p.h.from !== sid || (p.sig === null && p.behind !== true)) return
+  const file = p.h.file
+  const r = await measure($)
+  const a = await boundAuto($)
+  if (file === null || r.blockFile !== file || a?.on !== true) return
+  const lines = askLines(typeof answer === 'string' ? withoutBlock(answer) : answer).reverse()
+  const seen = seenOf(answer, file)
+  const own = await ownDirtyWhy($)
+  const word = autoWord(answer)
+  const may = handOf(r, file, lines, seen, a.accept === true)
+  const hand: Hand | Hold =
+    typeof may === 'string' ? may
+    : word !== 'go' ? (word === 'wait' ? 'wait' : 'unsaid')
+    : r.steps?.next == null ? 'onhold'
+    : 'why' in own ? 'unknown'
+    : may
+  const holds = typeof hand === 'string'
+  const note = 'why' in own ? UNKNOWN_OWN_NOTE : ownNote(own)
+  const text = [holds ? await boxText($, file, lines, note) : await seedText($, r, lines, seen, hand, note), ...(holds ? [] : (p.tail ?? []))].join(NL)
+  const { fill: _fill, own: _own, ...rest } = p.h
+  const h: Handover = { ...rest, at: await $.clock.now(), text, goal: null, ...(holds ? { fill: true as const } : {}), ...(!('why' in own) && own.files.length > 0 ? { own: own.files } : {}) }
+  if (!mine() || await $.session.id() !== sid) return
+  await putHandover($, h)
+  // the clear is taken only while it is Auto's last one
+  await setAuto($, x => ({ ...x, lastAt: h.at }))
+  if (!mine()) return void (await dropHandover($, h))
+  const { hold: _hold, ...kept } = p
+  pendingClear = { ...kept, h, sig: holds ? null : r.sig, behind: true, ...(holds ? { hold: hand } : {}) }
+  watchTaken($, sid, h)
 }
 
 // Reserve the first successor before any await. A second event invalidates even
@@ -550,7 +621,8 @@ function watchTaken($: any, sid: string, h: Handover, delayed = false): void {
     $.clock.after((delayed ? CLEAR_LIMIT - HANDOVER_TTL_MS : HANDOVER_TTL_MS) + 1_000, () => {
       void (async () => {
         if (pendingClear?.h === h && pendingClear.claimed) return
-        if (!delayed && ownsClear(h) && await $.session.id() === sid) {
+        // a turn that runs before the clear hands over anew at its end, so the clear has its whole time again
+        if ((!delayed || [...turnOwners.values()].includes(sid)) && ownsClear(h) && await $.session.id() === sid) {
           watchTaken($, sid, h, true)
           return
         }
@@ -614,6 +686,8 @@ export async function untaken($: any): Promise<boolean> {
   const sid: string = await $.session.id()
   const all = await slots($, HANDOVER, saneHandover)
   await tellLostTabs($, all)
+  // the turn that ends ran before this chat's clear, which still stands in the queue
+  if (pendingClear?.behind === true && pendingClear.recipient === null && pendingClear.h.from === sid && pendingClear.turn === sendCount()) return true
   // Another chat cannot expire an automatic clear still queued by its sender.
   const left = all.find(({ value: h }) => h.via === 'clear' && (h.from === sid || now - h.at > HANDOVER_TTL_MS))
   if (left && left.value.from !== sid && !left.value.fill && now - left.value.at <= CLEAR_LIMIT) {
@@ -1124,7 +1198,7 @@ async function prepareAnswer($: any): Promise<void> {
   const own = await ownDirty($)
   const note = own === null ? UNKNOWN_OWN_NOTE : ownNote(own)
   const far = await otherDir($)
-  const text = [await inPlace($, continueText(file)), 'The previous chat stopped on this question:', ...lines, ...[note, await behindNote($, file)].filter(x => x !== ''), 'My answer: '].join(NL)
+  const text = await boxText($, file, lines, note)
   const h: Handover = { cwd, at: await $.clock.now(), text, goal: null, file, ...(far !== null ? { dir: far } : {}), via: 'clear', from: sid, fill: true, ...(own !== null && own.files.length > 0 ? { own: own.files } : {}) }
   try {
     await putHandover($, h)
@@ -1224,6 +1298,9 @@ export async function takeOver($: any, p: PendingClear, tries = 0): Promise<void
     const ms = LOOK_AGAIN_MS[tries]
     if (ms !== undefined && await current($, p)) {
       $.clock.after(ms, () => void takeOver($, p, tries + 1).catch(() => {}))
+    } else if (await current($, p)) {
+      await noteUntaken($, p)
+      $.ui.toast(`taskpass: the hand-over of the cleared chat was not taken. ${typeIn(p.h)}`)
     }
     return
   }
@@ -1232,8 +1309,18 @@ export async function takeOver($: any, p: PendingClear, tries = 0): Promise<void
   const sent = await deliverClear($, p).catch(() => false)
   if (!sent && await current($, p)) {
     await update($, botTurn, () => false).catch(() => {})
+    await noteUntaken($, p)
     $.ui.toast('taskpass: automatic delivery paused. ' + typeIn(p.h))
+    return
   }
+  if (sent && p.hold !== undefined && await current($, p)) {
+    await logAuto($, p.recipient!, { route: 'none', hold: p.hold, msg: null, threshold: 0 })
+    await noteHold($, p.hold)
+  }
+}
+// a toast is gone once nobody looked: the record says why the cleared chat stands still
+async function noteUntaken($: any, p: PendingClear): Promise<void> {
+  await logAuto($, p.recipient!, { route: 'none', error: 'untaken', msg: null, threshold: 0 })
 }
 
 async function claimClear($: any, p: PendingClear): Promise<boolean> {

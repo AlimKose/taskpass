@@ -11,7 +11,7 @@ import { countUse, num, showContext, USE_DAYS } from './context.ts'
 import { cpuColor, cpuText } from './cpu.ts'
 import { HANDOFF_TEXT } from './handoff.ts'
 import { BADGE_H, checkMark, HELP_BLUE, LOGO, LOGO_H, LOGO_W, RING, RING_H, RING_W, runBadge, tasksAlarm } from './icons.ts'
-import { autoLastText, holdText, stopText } from './log.ts'
+import { autoLastText, holdText, holdWord, stopText } from './log.ts'
 import { drawPlans, openPlans, openTasks } from './plans-pane.tsx'
 import { notWindows } from './platform.ts'
 import { approve, clearGoal, continueText, fillGoal, newChat } from './send.ts'
@@ -338,7 +338,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
                 </Button>
               ) : bound ? (
                 <Button plain={plain} key="oto" variant={a.on ? 'primary' : 'secondary'} dimColor={!a.on} onPress={onAuto}>
-                  {low(`Auto ${ready ? 'ready ' : ''}${autoCount(a, r.at, r.run)}`)}
+                  {low(`${a.on && hold !== null && !e.props.isWorking ? `Hold: ${holdWord(hold, await read($, autoLast))}` : `Auto${ready ? ' ready' : ''}`} ${autoCount(a, r.at, r.run)}`)}
                 </Button>
               ) : (
                 <Button plain={plain} key="oto" variant="secondary" dimColor onPress={onAuto}>

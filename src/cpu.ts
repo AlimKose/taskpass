@@ -16,7 +16,8 @@ const EVERY_MS = 30_000
 const GAP_MS = 25_000
 // an older figure, or one over a longer time, is none
 const STALE_MS = 90_000
-const TIMEOUT_MS = 10_000
+// a look took 5.5 to 9.7 s with the machine at 100 %, 3 s of it the start of PowerShell (2026-12-29). Under EVERY_MS
+const TIMEOUT_MS = 20_000
 // the share of the machine in % from which a look counts as warm or hot, and how many in a row give the colour
 const WARM = 25
 const HOT = 50

@@ -66,7 +66,7 @@ import { atom, read, update } from 'claude-code'
 import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
-import { beginSession, cancelRetry, revokeClear, actAuto, backHere, finishingTurn, focusNote, forgetFirst, judgeQueued, noteBroken, noteReady, noteWord, overtake, personFirst, personSpoke, rearm, rememberTurn, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeOver, untaken, wholeAnswer, wordAsk } from '../src/auto.ts'
+import { beginSession, cancelRetry, freshenClear, revokeClear, actAuto, backHere, finishingTurn, focusNote, forgetFirst, judgeQueued, noteBroken, noteReady, noteWord, overtake, personFirst, personSpoke, rearm, rememberTurn, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeOver, untaken, wholeAnswer, wordAsk } from '../src/auto.ts'
 import { bindNamed, bindShell, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedPlan, putTitle, releaseEnded, releaseLease, takeDue, watchFar } from '../src/bind.ts'
 import { askKind, askLines, askMark, isAsk, personMark, redrawn, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { bindAsked, checkTool, dropCheck, judgeCheck } from '../src/check.ts'
@@ -280,6 +280,8 @@ export const register: Register = (on, options) => {
       forgetFirst()
       return r
     }
+    // a clear that waits behind this turn hands over this answer
+    await freshenClear($, last).catch(() => {})
     // a question only the person answers; one that Accept takes sends Auto on, so nobody waits
     let waits = false
     try {

@@ -61,6 +61,8 @@ pictures are screenshots of VS Code, taken anew when the row changes.
   A second session event invalidates that request and its retries. The sender-specific record in the shared store must match
   and be consumed by version. The prompt and settings come from the worker. New tabs open empty.
   A queued Auto clear may wait up to 30 minutes. After 5 minutes it also checks that the plan has not changed.
+  A turn that runs before it, as for the report of a background job, hands over its own answer at its Stop (`freshenClear`) and the time starts
+  anew. An answer that ends on a question or on wait is put in the next chat's prompt box, not sent.
 - **Hold**: why Auto waits. Each has a text in `log.ts` that the row shows.
 
 ## Rules that keep it safe
