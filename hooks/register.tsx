@@ -67,7 +67,7 @@ import type { Atom, Register } from 'claude-code'
 
 import type { AutoChat, BandSettings, GoalNote, Hold, Seen } from '../types'
 import { beginSession, cancelRetry, revokeClear, actAuto, backHere, finishingTurn, focusNote, forgetFirst, judgeQueued, noteBroken, noteReady, noteWord, overtake, personFirst, personSpoke, rearm, rememberTurn, resetRun, sayFindings, sendCount, startQueued, stillQueued, takeOver, untaken, wholeAnswer, wordAsk } from '../src/auto.ts'
-import { bindNamed, bindShell, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedPlan, putTitle, releaseLease, takeDue, watchFar } from '../src/bind.ts'
+import { bindNamed, bindShell, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, markOwn, namedPlan, putTitle, releaseEnded, releaseLease, takeDue, watchFar } from '../src/bind.ts'
 import { askKind, askLines, askMark, isAsk, personMark, redrawn, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { bindAsked, checkTool, dropCheck, judgeCheck } from '../src/check.ts'
 import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock, willSave } from '../src/handoff.ts'
@@ -170,7 +170,7 @@ export const register: Register = (on, options) => {
       if (!active()) return next(e)
       const valid = receipt !== null && !!prior && prior === receipt.h.from
       if (!valid) revokeClear()
-      for (const step of [() => setHome($, e.cwd, 'clear', valid ? receipt.h.cwd : undefined, active), keep, () => dropCheck($), () => backHere($), () => loadSettings($), () => measure($)]) {
+      for (const step of [() => setHome($, e.cwd, 'clear', valid ? receipt.h.cwd : undefined, active), async () => { if (prior !== null) await releaseEnded($, prior) }, keep, () => dropCheck($), () => backHere($), () => loadSettings($), () => measure($)]) {
         if (!(await matches())) return next(e)
         await step().catch(() => {})
       }

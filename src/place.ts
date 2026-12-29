@@ -7,7 +7,7 @@ import { boxRenewal, handoffNext, newestBlock, nextDone, saidOf, withItems } fro
 import type { Block } from './block.ts'
 import { aheadOf, readSteps, sigOf } from './plan.ts'
 import { rootOf } from './text.ts'
-import { AUTO_DEFAULTS, autoKey, bondKey, runKey, saneAuto, saneBond, saneRun, touchedKey } from './store.ts'
+import { AUTO_DEFAULTS, autoKey, bondKey, freeLease, runKey, saneAuto, saneBond, saneRun, touchedKey } from './store.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
 const reading = atom({ plugin: 'taskpass', key: 'reading' } as const, null)
@@ -246,8 +246,12 @@ export async function measure($: any): Promise<Reading> {
       const file = await boundFile($)
       const block = file !== null ? await boundBlock($, dir, file) : null
       const left = file !== null && block === null && (await awayFor($, dir, file))
-      // the file left: the bond goes with it
-      if (left) await $.store.delete(bondKey(await $.session.id()))
+      // the file left: the bond goes with it, and the lease first, which nothing finds without the bond
+      if (left) {
+        const sid: string = await $.session.id()
+        await freeLease($, dir, file, sid).catch(() => {})
+        await $.store.delete(bondKey(sid))
+      }
       if ((block !== null || left) && (await read($, planAway)) !== null) await update($, planAway, () => null)
       blockAt = block?.ts ?? null
       blockClear = block?.clear ?? false

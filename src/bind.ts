@@ -5,7 +5,8 @@ import type { Atom } from 'claude-code'
 import type { Bond, FarPlan, TitleDue } from '../types'
 import { TAG } from './legacy.mjs'
 import { autoHome, boundFile, findTaskDir, freeFor, homeDir, isTaskDir, MAX_BYTES, measure, nearestTaskDir, planText } from './place.ts'
-import { atOf, bondKey, HANDOVER_TTL_MS, handoverKey, KEEP_BONDS, MAX_BONDS, MAX_FAR, prune, saneBond, saneCount, saneFar, saneHandover, thrice, wroteKey } from './store.ts'
+import { atOf, bondKey, freeLease, HANDOVER_TTL_MS, handoverKey, KEEP_BONDS, leaseKey, MAX_BONDS, MAX_FAR, MAX_LEASE_TOKEN, prune, saneBond, saneCount, saneFar, saneHandover, saneLease, thrice, wroteKey } from './store.ts'
+import type { Lease } from './store.ts'
 import { ARCHIVE_NAME, isNewName, isUint, MAX_TITLE_CHARS, NAME_CHARS, normPath, SAFE_FILE, samePath, SANE_TITLE, TASK_REF, taskRefs, unescapeDots, utcDay } from './text.ts'
 import { CODE_COUNT, codeAt, codeIndex, inheritedCode, MAX_CHATS, planCode, stemOf, titleOf, withCode } from './title.ts'
 
@@ -68,22 +69,11 @@ export async function namedPlan($: any, text: string): Promise<string | null> {
 // prompt, a file write): each act's own CAS or read just before it is the check, a few ms ahead of the act. The idle TTL is a
 // constant {5..120} min, 30 by default; a setting for it would hold the same bounds
 const LEASE_TTL_MS = 30 * 60_000
-const MAX_LEASE_TOKEN = Number.MAX_SAFE_INTEGER
-const MAX_SESSION_CHARS = 200
 // lease keys past MAX_BONDS: the ones idle longest go first, and only those idle a week or more
 const LEASE_PRUNE_IDLE_MS = 7 * 24 * 60 * 60_000
-type Lease = { session: string; token: number; at: number; title?: string }
 // a store read with no version: this engine has no compare-and-set (the 2.1.296 test kit drops isVersioned; 2.1.353 has it),
 // so no lease can be held and taskpass says that, not "another chat"
 export let noCas = false
-const leaseKey = (dir: string, file: string) => `lease:${normPath(dir.replace(/[\\/]\.task$/, ''))}#${file}`
-function saneLease(v: unknown): Lease | null {
-  const l = v !== null && typeof v === 'object' ? (v as Partial<Lease>) : null
-  if (l === null || typeof l.session !== 'string' || l.session === '' || l.session.length > MAX_SESSION_CHARS) return null
-  if (!isUint(l.token, MAX_LEASE_TOKEN) || !(typeof l.at === 'number' && Number.isFinite(l.at) && l.at >= 0)) return null
-  const title = typeof l.title === 'string' && l.title.length <= MAX_TITLE_CHARS && SANE_TITLE.test(l.title) ? l.title : undefined
-  return { session: l.session, token: l.token as number, at: l.at, ...(title !== undefined ? { title } : {}) }
-}
 const liveLease = (l: Lease, now: number) => l.at > 0 && now - l.at <= LEASE_TTL_MS
 // taskpass's own title on this chat, for the other chats' hover row; a person's title is not known to taskpass
 async function ownTitleNow($: any): Promise<string | null> {
@@ -148,20 +138,21 @@ export async function holdsLease($: any, file: string, token: number): Promise<b
     return false
   }
 }
-// frees this chat's lease for the next grant (at 0), its token kept so the next one is above it; false = not this chat's
+// frees this chat's lease; false = not this chat's, or the store refused
 export async function releaseLease($: any, file: string, token: number | null = null): Promise<boolean> {
   try {
     const dir = await findTaskDir($)
-    if (dir === null) return false
-    const key = leaseKey(dir, file)
-    const held = await $.store.get(key, { isVersioned: true })
-    const l = saneLease(held?.value)
-    if (l === null || l.session !== (await $.session.id()) || (token !== null && l.token !== token)) return false
-    const r = await $.store.set(key, { session: l.session, token: l.token, at: 0 }, { ifVersion: held.version })
-    return r?.isSet === true
+    return dir !== null && (await freeLease($, dir, file, await $.session.id(), token))
   } catch {
     return false
   }
+}
+// after a /clear, by the chat that follows in the same worker: session.end is cut after 1.5 s (measured on 2.1.358), so on a loaded
+// machine the ended chat may still hold its plan
+export async function releaseEnded($: any, ended: string): Promise<void> {
+  const b = saneBond(await $.store.get(bondKey(ended)))
+  const dir = b?.dir ?? (await nearestTaskDir($))
+  if (b !== null && dir !== null) await freeLease($, dir, b.file, ended)
 }
 // who drives the file, for the hover row: taskpass's title on that chat, else the start of its session id
 export async function leaseHolder($: any, file: string): Promise<string | null> {

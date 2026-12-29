@@ -4,7 +4,7 @@ import type { Atom } from 'claude-code'
 
 import type { AutoChat, BandSettings, Bond, FarPlan, Gone, Handover, Mark, Mode, Renew, Run } from '../types'
 import { MAX_GONE_CHARS } from './gone.ts'
-import { ARCHIVE_NAME, count, isUint, normPath, rootOf, SAFE_FILE, samePath } from './text.ts'
+import { ARCHIVE_NAME, count, isUint, MAX_TITLE_CHARS, normPath, rootOf, SAFE_FILE, samePath, SANE_TITLE } from './text.ts'
 
 // renew: a new chat by default, so the old chat stays open to review; Clear is the person's pick
 export const DEFAULTS: BandSettings = { mode: 'off', threshold: 300_000, renew: 'tab' }
@@ -97,6 +97,28 @@ export async function thrice<T>(call: () => Promise<T>): Promise<T> {
     } catch {}
   }
   return call()
+}
+// which chat drives a plan; how it is taken and kept: bind.ts
+export const MAX_LEASE_TOKEN = Number.MAX_SAFE_INTEGER
+const MAX_SESSION_CHARS = 200
+export type Lease = { session: string; token: number; at: number; title?: string }
+export const leaseKey = (dir: string, file: string) => `lease:${normPath(dir.replace(/[\\/]\.task$/, ''))}#${file}`
+export function saneLease(v: unknown): Lease | null {
+  const l = v !== null && typeof v === 'object' ? (v as Partial<Lease>) : null
+  if (l === null || typeof l.session !== 'string' || l.session === '' || l.session.length > MAX_SESSION_CHARS) return null
+  if (!isUint(l.token, MAX_LEASE_TOKEN) || !(typeof l.at === 'number' && Number.isFinite(l.at) && l.at >= 0)) return null
+  const title = typeof l.title === 'string' && l.title.length <= MAX_TITLE_CHARS && SANE_TITLE.test(l.title) ? l.title : undefined
+  return { session: l.session, token: l.token as number, at: l.at, ...(title !== undefined ? { title } : {}) }
+}
+// frees the lease a chat holds on a plan for the next grant (at 0), its token kept so the next one is above it; false = not that chat's
+export async function freeLease($: any, dir: string, file: string, session: string, token: number | null = null): Promise<boolean> {
+  const key = leaseKey(dir, file)
+  const held = await $.store.get(key, { isVersioned: true })
+  const l = saneLease(held?.value)
+  if (l === null || l.session !== session || (token !== null && l.token !== token)) return false
+  if (l.at === 0) return true
+  const r = await $.store.set(key, { session: l.session, token: l.token, at: 0 }, { ifVersion: held.version })
+  return r?.isSet === true
 }
 export async function slots<T>($: any, name: string, sane: (v: unknown) => T | null): Promise<Slot<T>[]> {
   const names: string[] = await thrice(() => $.store.keys())

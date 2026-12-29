@@ -12,6 +12,9 @@ All notable changes to this project are listed here. The format follows
   window, it goes on within about 30 minutes.
 - A pasted answer that names a handoff archive (`.task/handoff-archive.md`) beside its one plan binds the new chat to that plan. Until now the
   archive counted as a second plan, the chat stayed unbound, and its handoff ended in "not saved: this chat is not bound".
+- After `/clear` on a busy machine the next chat can drive the same plan at once. Claude Code gives a chat 1.5 seconds to end; when that was
+  too short, the plan counted as driven by the cleared chat for up to 30 minutes. A chat told to continue a plan its folder does not hold, or
+  one whose plan file is gone, no longer keeps that plan either.
 
 ## [0.4.3] - 2026-12-28
 
