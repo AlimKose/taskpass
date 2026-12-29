@@ -1238,6 +1238,22 @@ test('past the threshold inside the cooldown the renewal is tried once when the 
   expect(w.afters?.map(t => t.ms)).toEqual([61_000, 301_000])
 })
 
+// many chats commit in one repository: the wait must not make this chat's block old
+test('a commit another chat makes while a renewal waits out the cooldown does not hold it', async ($, on) => {
+  const w = planWorld()
+  w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: w.now - 60_000 }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete({ ...turn, answer: goOn(closing) })
+  await drain()
+  expect([clears(w), logOf(w)]).toEqual([0, [['none', 'cooldown']]])
+  w.now += 541_000
+  w.headAt = w.now - 15_000
+  w.afters?.[0]?.fire()
+  await drain()
+  expect([clears(w), logOf(w)]).toEqual([1, [['none', 'cooldown'], ['clear', '-']]])
+})
+
 test('a retry held again arms no second one; a person prompt or the next turn end cancels a pending retry', async ($, on) => {
   const w = planWorld()
   w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: w.now - 9 * 60_000 }
