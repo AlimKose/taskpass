@@ -9,6 +9,7 @@ import {placeNames,planMap,mapCss} from './map-view.mjs'
 import {graphForces} from './graph.mjs'
 import {homePage,homeCss,placesAround} from './home.mjs'
 import {nowPage,nowCss} from './now.mjs'
+import {editorPage,editorCss,editorHtml} from './editor.mjs'
 
 const hash=s=>"'sha256-"+createHash('sha256').update(s).digest('base64')+"'"
 const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
@@ -33,7 +34,9 @@ const LOOK={
   'n-page':['#eff2f8','#0c101c'],'n-panel':['#ffffff','#151b2b'],'n-sub':['#f5f6fb','#1c2336'],'n-ink':['#141d36','#f4f6ff'],'n-dim':['#475470','#b2bed6'],'n-line':['#e2e6f0','#2b344a'],'n-hover':['#f6f8fc','#1d253b'],'n-active':['#eef0ff','#272f52'],
   'n-accent':['#4939c8','#b3acff'],'n-edge':['#6454ec','#9f94ff'],'n-ask':ASK,'n-hold':HOLD,'n-bad':BAD,'n-green':GO,'n-blue':TELL,'n-go':['#5543df','#5543df'],'n-go2':['#6040d5','#6040d5'],
   'n-hue0':['#1f59b8','#88c2ff'],'n-tint0':['#e2edff','#203b62'],'n-hue1':['#863aac','#d7a3ff'],'n-tint1':['#f3e8ff','#40285b'],'n-hue2':['#026b59','#6eeacc'],'n-tint2':['#dbf6ee','#163f3f'],'n-hue3':['#a34307','#ffb78d'],'n-tint3':['#ffebdc','#4e3025'],'n-hue4':['#9a2c5c','#ff9fc6'],'n-tint4':['#fde5ef','#4b2338'],
-  'n-sky':['#0b112c','#0b112c'],'n-star':['#ffffff','#ffffff'],'n-haze':['#d9dff5','#d9dff5'],'n-glass':['#101936','#101936'],'n-mark':['#7ba2ff','#7ba2ff'],'n-late':['#ff8d5c','#ff8d5c'],'n-due':['#ffb28b','#ffb28b'],'n-word':[ASK[1],ASK[1]],'n-run':[GO[1],GO[1]],'n-shade':['#2b3566','#03050d']
+  'n-sky':['#0b112c','#0b112c'],'n-star':['#ffffff','#ffffff'],'n-haze':['#d9dff5','#d9dff5'],'n-glass':['#101936','#101936'],'n-mark':['#7ba2ff','#7ba2ff'],'n-late':['#ff8d5c','#ff8d5c'],'n-due':['#ffb28b','#ffb28b'],'n-word':[ASK[1],ASK[1]],'n-run':[GO[1],GO[1]],'n-shade':['#2b3566','#03050d'],
+  // the Plans page, plain as a code editor
+  'e-bg':['#ffffff','#1f1f1f'],'e-side':['#f6f6f6','#181818'],'e-ink':['#262626','#e6e6e6'],'e-dim':['#5c5c5c','#a6a6a6'],'e-line':['#e0e0e0','#333333'],'e-edge':['#8a8a8a','#767676'],'e-fill':['#eef1f4','#2a2d30'],'e-sel':['#e1e6ec','#37393d'],'e-acc':['#005fb8','#3b8fe0'],'e-btn':['#005fb8','#1a6bb8']
 }
 const palette=':root{color-scheme:light dark;'+Object.entries(LOOK).map(([name,[light,dark]])=>'--c-'+name+':light-dark('+light+','+dark+')').join(';')+'\n}\n:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}'
 // the arrow of every list to choose from. A picture takes no variable, so it has one grey that can be seen in both looks
@@ -172,12 +175,12 @@ pre{white-space:pre-wrap;background:var(--c-term);color:var(--c-termtext);font:1
 @media(max-width:670px){header{display:block}.top h1{font-size:21px}aside{display:none}.filters select{flex:1}.row{min-width:1199px}nav{gap:0}}
 `
 export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},now){
-  const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,nextOf,saysNow,chipsOf,openOf,pageOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+nowPage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
-  const look=css+homeCss+nowCss(sky)+mapCss
+  const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,nextOf,saysNow,chipsOf,openOf,pageOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+nowPage.toString()+'\n'+editorPage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
+  const look=css+homeCss+nowCss(sky)+mapCss+editorCss
   const policy="default-src 'none'; img-src data:; style-src "+hash(look)+"; script-src "+hash(early)+" "+hash(script)+"; base-uri 'none'; form-action 'none'; connect-src "+(access?.origin || "'none'")
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><link rel="icon" href="${logo}"><title>Taskpass · Work queue</title><style>${look}</style><script>${early}</script></head>
 <body><div id="syncAlert" hidden><span id="syncMessage" role="alert"></span><button id="saveCopy">Export JSON</button><button id="retry">Retry</button></div>
-<div id="top"><div id="masthead"><div class="top"><h1><span class="logo" aria-hidden="true"></span>Taskpass</h1><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toNow">Now</a><a href="#hours" id="toHours">Hours</a><a href="#work" id="toWork">Work</a></div><small title="When the plans and chats were read. Reload the page to read them again">${esc(new Date(now).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</small>
+<div id="top"><div id="masthead"><div class="top"><h1><span class="logo" aria-hidden="true"></span>Taskpass</h1><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toNow">Now</a><a href="#hours" id="toHours">Hours</a><a href="#work" id="toWork">Work</a><a href="#plans" id="toPlans" title="The new look: every open plan as a tree">Plans</a></div><small title="When the plans and chats were read. Reload the page to read them again">${esc(new Date(now).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</small>
 <span id="sync" role="status" aria-live="polite">Connecting…</span>
 <label class="find"><span data-icon="search"></span><input type="search" id="nowFind" placeholder="Search all steps and plans" aria-label="Search all steps and plans" maxlength="120" autocomplete="off"><kbd>/</kbd></label>
 <details class="menu" id="exports"><summary>Export</summary><div><button id="export" title="Back up all pins, statuses and notes">JSON</button><button id="csv">CSV</button></div></details><button id="import">Import</button><input type="file" id="backup" hidden accept=".json"><button class="theme"></button></div>
@@ -189,6 +192,7 @@ export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},
 <main id="now"><div class="queue panel"><div id="views" role="group" aria-label="Views of the steps"></div><label id="nowFilter"><span data-icon="filter"></span><select id="nowProject" aria-label="Filter by project"><option value="">All projects</option></select><span data-icon="down"></span></label><div id="modes" role="group" aria-label="Open steps by their mode"></div><div id="groups"></div></div>
 <div class="side"><div id="step" class="panel" role="region" aria-label="The chosen step"></div><div id="running" class="panel"></div><div class="hints"><span><kbd>J</kbd><kbd>K</kbd> Move</span><span><kbd>/</kbd> Search</span><span><kbd>O</kbd> Open plan</span><span><kbd>C</kbd> Copy line</span></div></div></main>
 <div id="home"></div>
+${editorHtml}
 <main id="workList">${warnings.map(w=>'<p class="warning">'+esc(w)+'</p>').join('')}<div class="table"><div class="row h"><span>Pin</span><button id="byDate">Date</button><span>Project</span><span>Session / plan</span><span title="Open steps and findings of all">Open</span><span>Question / next step</span><span>Status</span><span>Private note</span><span>Actions</span></div><div id="list"></div></div>
 <footer><span id="range"></span><span>Reload the page to refresh</span><button id="prev">Previous</button><button id="next">Next</button></footer></main>
 <dialog id="chooser" aria-labelledby="chooserTitle"><button class="close" aria-label="Close">×</button><h2 id="chooserTitle">Pin project</h2><div id="choices"></div></dialog>

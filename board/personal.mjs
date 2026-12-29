@@ -2,6 +2,7 @@ import {placeNames,planMap} from './map-view.mjs'
 import {graphForces} from './graph.mjs'
 import {homePage,placesAround} from './home.mjs'
 import {nowPage} from './now.mjs'
+import {editorPage} from './editor.mjs'
 export {validateBackup} from './state.mjs'
 
 // One physical line per item, even when pasted notes contain tabs or newlines.
@@ -60,7 +61,7 @@ export function openOf(r){
 }
 
 // which page an address names. The map lies over the Work page
-export function pageOf(hash){return /^#(work$|map=)/.test(hash)?'work':hash==='#hours'?'hours':'now'}
+export function pageOf(hash){return /^#(work$|map=)/.test(hash)?'work':hash==='#hours'?'hours':hash==='#plans'?'plans':'now'}
 
 export async function start(){
   const $=id=>document.getElementById(id)
@@ -228,6 +229,7 @@ export async function start(){
     const id=field?.dataset.noteId
     recover();draw()
     if(document.documentElement.dataset.page==='now')first()
+    else if(document.documentElement.dataset.page==='plans')plans()
     if(id){
       const next=[...$('list').querySelectorAll('.inline-note')].find(el=>el.dataset.noteId===id)
       if(next && next.value===field.value){
@@ -491,12 +493,15 @@ export async function start(){
     $('radar').append(dot)
   })
   draw()
-  const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away:r=>putAway(status(r)),setMode,acts(r){
+  const away=r=>putAway(status(r))
+  function acts(r){
     if(!r.file)return []
     const chat=r.chats.some(c=>c.open),keyed=(b,key)=>{b.dataset.key=key;return b}
     return [...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),
       keyed(openPlan(r,'Open plan',chat?'primary':''),'o'),keyed(copy('Copy line','continue from .task/'+r.file),'c')]
-  }})
+  }
+  const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away,setMode,acts})
+  const plans=editorPage({$,node,btn,rows,maps,now,away,acts,setMode,details:r=>detail(r)})
   const home=homePage({$,node,btn,hours,now,placesAround,open(project){
     $('project').value=project;$('find').value='';$('filter').value='';tab='All';reset()
     location.hash='work'
@@ -507,6 +512,7 @@ export async function start(){
     for(const [id,name] of [['toNow','now'],['toHours','hours'],['toWork','work']])name===page?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
     if(page==='hours')home()
     else if(page==='now')first()
+    else if(page==='plans')plans()
   }
   addEventListener('hashchange',turn)
   turn()

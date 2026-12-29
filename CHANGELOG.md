@@ -14,6 +14,8 @@ All notable changes to this project are listed here. The format follows
   and Claude is told to say what it did. `[do]`, or no mark, is as before. The board's first page lists the `[ask]` steps under Decisions.
 - The board's first page has four buttons, Do, Tell, Ask and On hold, that count all open steps by their mode and list them. In the card of a
   step you set its mode with a press, and the board writes the mark into the plan. A step that changed meanwhile is left alone.
+- The board has a second look, the page **Plans**: all open plans as a tree of projects, branches and plans, and beside it the chosen plan with its
+  open steps, which open in place.
 
 ### Changed
 

@@ -85,6 +85,15 @@ test('a step opens in place and closes again, and one waiting for prod has no mo
   assert.equal(p.$('edPlan').querySelectorAll('.set').length,0)
   steps(p)[2].onclick();assert.equal(p.$('edPlan').querySelectorAll('.more').length,0)
 })
+test('a long step that is cut in the list has its text once when it is open, and the words of a handoff stand apart from the steps',async()=>{
+  const long='word '.repeat(40).trim(),p=await open([plan('one',{items:[{g:'free',title:'word word…',full:long,m:'do',key:1},{g:'word',title:'deploy it',live:true,step:true}]})],{maps:[]})
+  assert.deepEqual(p.$('edPlan').querySelectorAll('h2').map(h=>h.textContent),['Next step by the last handoff1','Open steps1'])
+  steps(p)[1].onclick()
+  assert.equal(p.$('edPlan').textContent.split(long).length,2);assert.doesNotMatch(p.$('edPlan').textContent,/word…/)
+})
+test('a name in the tree goes without its date',async()=>{
+  assert.deepEqual(names(await open([plan('fees-2026-10-22')],{maps:[]})),['1 shop','2 fees'])
+})
 test('a press on Ask writes the mode of that step, and the step stays open',async()=>{
   const sent=[]
   const p=await open(some(),{call(msg){sent.push(msg);return {key:9,row:{boxes:some()[0].boxes,items:[{g:'word',title:'paint it',id:'2',m:'ask',mode:'ask',key:9}]}}}})
