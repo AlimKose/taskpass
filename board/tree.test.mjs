@@ -105,6 +105,6 @@ test('the page carries the tree as data, never as markup', t => {
   const maps = projectMaps(root(t, { alpha: { ...files, 'goals.md': '- GOAL-A: aim </script><img src=x>\n' } }).read())
   const html = personalPage({ rows: [], warnings: [], maps }, 0)
   assert.ok(!html.includes('<img'))
-  assert.match(html, /id="treeOpen"/)
+  assert.match(html, /id="toMap"/)
   assert.equal(JSON.parse(/id="data">(.*?)<\/script>/s.exec(html)[1]).maps[0].nodes[1].text, 'aim </script><img src=x>')
 })

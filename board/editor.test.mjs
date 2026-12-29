@@ -39,23 +39,32 @@ const pressLine=(p,n)=>p.$('edText').onclick({target:lines(p)[n-1]})
 
 test('one menu bar stands at the top of every page and leads to each, the page that shows is marked',async()=>{
   assert.equal(pageOf('#plans'),'plans')
-  for(const [hash,id] of [['','toNow'],['#plans','toPlans'],['#hours','toHours'],['#work','toWork']]){
+  for(const [hash,id] of [['','toNow'],['#plans','toPlans'],['#hours','toHours'],['#work','toWork'],['#map','toMap']]){
     const p=await open(some(),{hash}),bar=p.$('menubar'),links=bar.querySelectorAll('a')
-    assert.deepEqual(links.map(a=>[a.at.href,a.textContent]),[['#','Now'],['#plans','Plans'],['#hours','Hours'],['#work','Work']])
+    assert.deepEqual(links.map(a=>[a.at.href,a.textContent]),[['#','Now'],['#plans','Plans'],['#hours','Hours'],['#work','Work'],['#map','Plan map']])
     assert.deepEqual(links.filter(a=>a.at['aria-current']).map(a=>a.id),[id],hash)
-    for(const button of ['treeOpen','export','csv','import'])assert.ok(bar.contains(p.$(button)),button)
+    for(const button of ['export','csv','import'])assert.ok(bar.contains(p.$(button)),button)
     // the pages are named once
     assert.equal(p.$('plans').querySelector('.left').querySelectorAll('a').length,0)
-    for(const name of ['now','plans','home','workPage'])assert.ok(!p.$(name).contains(bar)&&!p.$(name).contains(p.$('edBar')),name)
+    for(const name of ['now','plans','home','workPage','tree'])assert.ok(!p.$(name).contains(bar)&&!p.$(name).contains(p.$('edBar')),name)
   }
 })
-test('the plan map opens from the menu bar on the project of the chosen plan and goes back to the page it was opened from',async()=>{
-  const p=await open()
-  p.$('treeOpen').onclick();assert.ok(p.$('tree').open);assert.match(p.location.hash,/^#map=shop/)
-  p.$('tree').close();assert.equal(p.location.hash,'#plans')
-  const w=await page(some(),{now:NOON,maps})
-  w.$('treeOpen').onclick();w.$('tree').close();assert.equal(w.location.hash,'#work')
-  assert.equal((await open(some(),{maps:[]})).$('treeOpen').hidden,true)
+test('the plan map is a page like the others, between the two bars, on the project of the chosen plan',async()=>{
+  const p=await open(),go=hash=>{p.location.hash=hash;p.turn()}
+  assert.equal(p.$('tree').tagName,'main')
+  assert.equal(p.$('tree').querySelectorAll('.theme').length+p.$('tree').querySelectorAll('.close').length,0)
+  press(p,'farm');press(p,'other');press(p,'repricer');press(p,'s1')
+  go('#map');assert.equal(p.root.dataset.page,'map');assert.equal(p.location.hash,'#map=shop');assert.equal(p.$('mapProject').value,'shop')
+  go('#plans');assert.equal(p.root.dataset.page,'plans');assert.equal(p.location.hash,'#plans')
+  assert.equal((await open(some(),{maps:[]})).$('toMap').hidden,true)
+})
+test('the plan map keeps its project when one comes back to it, and an address names another',async()=>{
+  const two=[...maps,{...maps[0],project:'farm'}],p=await page(some(),{now:NOON,maps:two,hash:'#map=farm'}),go=hash=>{p.location.hash=hash;p.turn()}
+  assert.equal(p.$('mapProject').value,'farm')
+  go('#work');go('#map');assert.equal(p.location.hash,'#map=farm')
+  p.$('project').value='shop';go('#map');assert.equal(p.location.hash,'#map=farm','a press on the page that shows')
+  go('#work');go('#map');assert.equal(p.location.hash,'#map=shop')
+  go('#map=farm');assert.equal(p.$('mapProject').value,'farm')
 })
 test('three lists stand over the tree: what is due, what waits for the person, and what comes, which is folded',async()=>{
   const p=await open([...some(),plan('soon',{items:[{g:'next',title:'look again',m:'hold',day:'2026-12-30',key:9},{g:'next',title:'much later',m:'hold',day:'2027-02-01',key:8}]})])
