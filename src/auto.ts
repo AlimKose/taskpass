@@ -111,7 +111,8 @@ export function cancelRetry(): void {
     r?.cancel()
   } catch {}
 }
-function armRetry($: any, owner: string, since: number, waitMs: number, lines: string[], seen: Seen | null): void {
+// headAt = the last commit as the hold saw it, as in waitNewDay
+function armRetry($: any, owner: string, since: number, waitMs: number, headAt: number | null, lines: string[], seen: Seen | null): void {
   if (since !== sendCount()) return
   cancelRetry()
   const ms = Math.min(Math.max(Math.ceil(waitMs), 1_000), OTO_COOLDOWN_MS) + 1_000
@@ -123,7 +124,7 @@ function armRetry($: any, owner: string, since: number, waitMs: number, lines: s
     void (async () => {
       if (await $.session.id() !== owner) return
       const r = await measure($)
-      await actAuto($, owner, r, await read($, settings), lines, since, seen, true)
+      await actAuto($, owner, { ...r, headAt: headAt ?? r.headAt }, await read($, settings), lines, since, seen, true)
     })().catch(() => {})
   })
   mine.cancel = () => timer?.cancel?.()
@@ -368,7 +369,7 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
   const hand = handOf(r, file, lines, seen, a.accept === true)
   if (typeof hand === 'string') return held(hand)
   if (r.at - a.lastAt < OTO_COOLDOWN_MS) {
-    if (!retried) armRetry($, owner, since, OTO_COOLDOWN_MS - (r.at - a.lastAt), lines, seen)
+    if (!retried) armRetry($, owner, since, OTO_COOLDOWN_MS - (r.at - a.lastAt), r.headAt, lines, seen)
     return held('cooldown')
   }
   const on: string[] = await $.session.surfaces().catch(() => [])
@@ -444,7 +445,7 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
   } catch {
     await undo()
     await log('none', { error: 'store' })
-    if (!retried) armRetry($, owner, turn, STORE_RETRY_MS, lines, seen)
+    if (!retried) armRetry($, owner, turn, STORE_RETRY_MS, r.headAt, lines, seen)
     else $.ui.toast('taskpass: Auto could not renew this chat, its store refused twice. The chat stays as it is')
     return null
   }
@@ -1152,7 +1153,7 @@ export async function actAuto($: any, owner: string, r: Reading, s: BandSettings
   } catch {
     // a read that failed on the way, before anything was written or opened: no turn end may come to try it again
     failed = true
-    if (!retried) armRetry($, owner, since, STORE_RETRY_MS, lines, seen)
+    if (!retried) armRetry($, owner, since, STORE_RETRY_MS, r.headAt, lines, seen)
   }
   // a retry past the threshold renews or holds and sends no step. Under it the person raised the threshold while the chat waited:
   // this answer's turn end was past the old one and sent nothing, so the step goes now, or the chat stands still and says nothing

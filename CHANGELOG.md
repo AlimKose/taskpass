@@ -18,6 +18,8 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- A chat that waits out the ten minutes between two renewals renews also when another chat commits in the same repository meanwhile. Until now
+  that commit made its handoff look old, and Auto stood still.
 - Auto goes on after a `/clear` that a background job's report got in front of. That turn's own answer and next step are handed over. Until now
   the new chat got the older answer, stood empty with nothing on record, or Auto went off. If that turn ends on a question or on wait, the new
   chat has it in its prompt box, not sent.
