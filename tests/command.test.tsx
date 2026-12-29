@@ -197,10 +197,10 @@ test('any other word prints the usage and changes nothing', async ($, on) => {
   run(on, w)
   await start($, w)
   const before = JSON.stringify(w.store)
-  const bad = ['', 'auto', 'auto maybe', 'auto on now', 'accept', 'accept yes', 'approve', 'save handoff', 'constructor', '__proto__', 'x'.repeat(5_000)]
+  const bad = ['', 'auto', 'auto maybe', 'auto on now', 'accept', 'accept yes', 'cpu', 'cpu maybe', 'cpu on now', 'approve', 'save handoff', 'constructor', '__proto__', 'x'.repeat(5_000)]
   for (const word of bad) await type($, word)
   expect(w.toasts.length).toBe(bad.length)
-  for (const t of w.toasts) expect(t).toBe('Usage: /taskpass auto on|off · limit 5|10|25|50|100 · threshold 50|100|150|200|250|300|400 · accept on|off · on|off · plan · sound · help')
+  for (const t of w.toasts) expect(t).toBe('Usage: /taskpass auto on|off · limit 5|10|25|50|100 · threshold 50|100|150|200|250|300|400 · accept on|off · cpu on|off · on|off · plan · sound · help')
   expect([JSON.stringify(w.store), ids, w.submitted]).toEqual([before, [], []])
 })
 

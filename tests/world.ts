@@ -18,6 +18,12 @@ export type World = {
   storeGate?: { op: 'get' | 'set'; key: string; until: Promise<void> }
   tool?: (e: any) => unknown
   afters?: { ms: number; fire: () => void }[]
+  // the waits of a clock.every of 30 s, which fire only when told as those of clock.after do; every other period is as before
+  everys?: { fire: () => void }[]
+  // the machine as the script of the CPU figure sees it: procs = [pid, parent, start, CPU ms, KB], chats = [pid, start, session id]; a
+  // text = what the script prints; none = it fails. looked = how often it ran
+  cpu?: { cores: number; procs: number[][]; chats: [number, number, string][] } | string
+  looked?: number
   msg: number
   agents: unknown[]
   file: string
@@ -310,7 +316,7 @@ export function engine(on: any, w: World) {
   on('classic.SessionStart', () => ({}))
   on('classic.PostCompact', () => ({}))
   on('prompt.compose', () => ({ sections: [{ id: 'engine', text: 'x', scope: 'session' }] }))
-  on('clock.every', () => ({ value: undefined }))
+  on('clock.every', (_: unknown, e: { ms: number }) => (e.ms === 30_000 ? new Promise(res => (w.everys ??= []).push({ fire: () => res({ value: undefined }) })) : { value: undefined }))
   // a one-shot timer fires only when the test says so
   on('clock.after', (_: unknown, e: { ms: number }) => new Promise(res => (w.afters ??= []).push({ ms: e.ms, fire: () => res({ value: undefined }) })))
   on('tool.call', (_: unknown, e: any) => (w.tool ? w.tool(e) : { result: {} }))
@@ -348,6 +354,12 @@ export function engine(on: any, w: World) {
       const rows = [`8 1 ${w.now - 86_400_000}`, ...w.procs.map((t, i) => `${100 + i} ${w.theirs?.includes(t) ? 8 : 999} ${t}`)]
       const stdout = e.argv[0] === 'ps' ? [...w.procs, w.now].map(etime).join(nl) : [...rows, 'listed'].join(String.fromCharCode(13, 10))
       return { value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
+    }
+    if (e.argv[0] === 'powershell' && (e.argv[4] ?? '').includes("'looked'")) {
+      w.looked = (w.looked ?? 0) + 1
+      const c = w.cpu
+      const stdout = typeof c === 'string' ? c : c === undefined ? '' : [`cpu ${w.now} ${c.cores}`, ...c.procs.map(p => `p ${p.join(' ')}`), ...c.chats.map(x => `c ${x.join(' ')}`), 'looked'].join(String.fromCharCode(13, 10))
+      return { value: { exitCode: c === undefined ? 1 : 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     }
     if (e.argv[0] === 'powershell') return { value: { exitCode: w.windowId === '' ? 1 : 0, stdout: w.windowId + String.fromCharCode(13, 10) + (w.live ?? '') + String.fromCharCode(13, 10), stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
     if (e.argv[1]?.endsWith('/scripts/top-code.mjs')) {
