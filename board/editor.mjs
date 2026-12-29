@@ -192,8 +192,10 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     }))
   }
 
-  // the text on the page: { lines, open }, null while there is none. asked = which question an answer is for
+  // the text on the page: { lines, open }, null while there is none. open = where the steps stand, and the question with its title.
+  // asked = which question an answer is for
   let doc=null,asked=0,lit=[]
+  const stands=(o,i)=>i.ask?o.ask===i.title:i.key!==undefined&&o.key===i.key
   function say(words,name,fn){
     $('edNote').hidden=!words
     $('edNote').replaceChildren(...(words?[node('span',words),...(name?[btn(name,fn)]:[])]:[]))
@@ -213,10 +215,10 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
       drawn=drawn.filter(({b})=>!box.contains(b))
       return box.replaceChildren(el('div','steps',...(r.items??[]).map(i=>task({r,i},stateOf(i)[1]))))
     }
-    const first=new Set(got.open.map(o=>o.line))
+    const places=[...got.open,...(got.ask?[{line:got.ask.line,end:got.ask.line,ask:got.ask.title}]:[])],first=new Set(places.map(o=>o.line))
     // a done step is dim with its wrapped lines
     let done=false
-    doc={open:got.open,lines:got.text.split(/\r?\n/).map((s,i)=>{
+    doc={open:places,lines:got.text.split(/\r?\n/).map((s,i)=>{
       done=/^\s*- \[x\] /i.test(s)||done&&/^\s+\S/.test(s)&&!/^\s*(?:[-*+]|\d+[.)])\s/.test(s)
       const l=node('div',s,'ln'+(first.has(i+1)?' todo':done?' done':/^#{1,6}\s/.test(s)?' head':''))
       l.dataset.n=String(i+1)
@@ -226,8 +228,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     const parts=[]
     for(let i=0;i<doc.lines.length;i+=PART){const some=doc.lines.slice(i,i+PART),p=el('div','part',...some);p.style.containIntrinsicSize='auto '+some.length*22+'px';parts.push(p)}
     box.replaceChildren(...parts)
-    const keys=new Set(got.open.map(o=>o.key))
-    if((r.items??[]).some(i=>i.key!==undefined&&!keys.has(i.key)))say('The plan changed since this page was made.','Reload the page',()=>location.reload())
+    if((r.items??[]).some(i=>(i.ask||i.key!==undefined)&&!places.some(o=>stands(o,i))))say('The plan changed since this page was made.','Reload the page',()=>location.reload())
     else say('')
     mark(same?null:'center')
     if(same)box.scrollTop=top
@@ -237,7 +238,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
   function mark(place){
     for(const {x,b} of drawn)b.setAttribute('aria-pressed',String(x.i===step))
     for(const l of lit)l.classList.toggle('on',false)
-    const o=step?.key===undefined?null:doc?.open.find(o=>o.key===step.key)
+    const o=step&&doc?.open.find(o=>stands(o,step))
     lit=o?doc.lines.slice(o.line-1,o.end):[]
     for(const l of lit)l.classList.toggle('on',true)
     if(!place||!lit.length)return
@@ -248,8 +249,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
   $('edText').onclick=e=>{
     // a text that was just marked to be copied is no press
     if(!doc||String(window.getSelection?.()??''))return
-    const n=Number(e.target.closest('.ln')?.dataset.n),key=doc.open.find(o=>n>=o.line&&n<=o.end)?.key
-    const i=key===undefined?null:chosen.items?.find(i=>i.key===key)
+    const n=Number(e.target.closest('.ln')?.dataset.n),o=doc.open.find(o=>n>=o.line&&n<=o.end),i=o&&chosen.items?.find(i=>stands(o,i))
     if(i)choose(chosen,i,'nearest')
   }
 

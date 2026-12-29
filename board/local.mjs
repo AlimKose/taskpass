@@ -10,7 +10,9 @@ import { spawn, execFile, fork } from 'node:child_process'
 import { promisify } from 'node:util'
 import { MAX_PLAN_BYTES, planStat, taskDir } from '../scripts/guard.mjs'
 import { openLines } from '../src/plan.ts'
+import { askAt } from '../src/block.ts'
 import { isPlanFile } from '../src/plans.ts'
+import { wordsOf } from './steps.mjs'
 import { validateBackup } from './state.mjs'
 import { door } from './door.mjs'
 
@@ -103,14 +105,15 @@ export function planFile(dir,file) {
   return file
 }
 // The text of a plan for the page, and where its open steps stand in that very text. A step whose key the page does not find here
-// changed since the page was made
+// changed since the page was made. The same for the line of its open question, which has no key: its title tells it from a newer one
 export function planText(dir,file) {
   const task = taskDir(dir)
   if (!task) throw Error('Bad plan')
   const bytes = fs.readFileSync(path.join(task,planFile(dir,file)))
   if (bytes.length > MAX_PLAN_BYTES) throw Error('Bad plan') // it grew since the look at its size
   const text = bytes.toString('utf8')
-  return {text,open:openLines(text)}
+  const q = askAt(text)
+  return {text,open:openLines(text),...(q ? {ask:{line:q.line,title:wordsOf(q.ask).title}} : {})}
 }
 const find = list => list.find(p => p && fs.lstatSync(p,{throwIfNoEntry:false}))
 const claudeExe = () => find([path.join(os.homedir(),'.local','bin','claude.exe'),...(process.env.PATH ?? '').split(';').filter(p => path.isAbsolute(p)).map(p => path.join(p,'claude.exe'))])

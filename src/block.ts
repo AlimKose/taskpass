@@ -283,8 +283,8 @@ export function isAsk(text: unknown): boolean {
 // nextClosed = next starts with the id of a ticked box
 export type Block = { ts: number | null; clear: boolean; file: string; goal: string | null; items: TaskItem[]; findingRows?: TaskItem[]; hidden?: number; title?: string | null; done: number; total: number; next: string | null; nextClosed?: boolean; anyOpen: boolean }
 
-// the newest block's header time and body; the first of two with the same minute
-function newestBody(text: string): { ts: number; body: string } | null {
+// the newest block's header time, its body and where that starts in the text; the first of two with the same minute
+function newestBody(text: string): { ts: number; from: number; body: string } | null {
   let latest: { ts: number; from: number } | null = null
   for (const m of text.matchAll(HEADER)) {
     const ts = Date.parse(`${m[1]}T${m[2] ? `${m[2]}:${m[3]}` : '23:59'}:00Z`)
@@ -294,7 +294,7 @@ function newestBody(text: string): { ts: number; body: string } | null {
   if (latest === null) return null
   const rest = text.slice(latest.from)
   const end = rest.search(/^#{1,2} /m)
-  return { ts: latest.ts, body: end === -1 ? rest : rest.slice(0, end) }
+  return { ...latest, body: end === -1 ? rest : rest.slice(0, end) }
 }
 
 // clear = the block names a next step and no open question; anything else is a person's call; next = that step's raw text, null when empty or '-'
@@ -343,9 +343,14 @@ export function boxRenewal(text: string, block: Block, steps: Steps | null): Rea
 
 // the question the newest block leaves open, as written; null for an empty field and one that says there is none. For what is shown and
 // listed: Auto goes on at a bare '-' alone (newestBlock)
-export function openAsk(text: string): string | null {
-  const ask = QUESTION_FIELD.exec(newestBody(text)?.body ?? '')?.[1]?.trim() ?? ''
-  return ask === '' || NO_QUESTION.test(ask) ? null : ask
+export const openAsk = (text: string): string | null => askAt(text)?.ask ?? null
+// the same with the line it stands on, from 1
+export function askAt(text: string): { ask: string; line: number } | null {
+  const latest = newestBody(text)
+  const m = latest && QUESTION_FIELD.exec(latest.body)
+  const ask = m?.[1]?.trim() ?? ''
+  if (!m || ask === '' || NO_QUESTION.test(ask)) return null
+  return { ask, line: text.slice(0, latest.from + m.index).split('\n').length }
 }
 
 export function withItems(text: string, latest: Block): Block {
