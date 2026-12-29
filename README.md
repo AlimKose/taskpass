@@ -140,6 +140,7 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 | `c 182k` | Tokens the model reads on each turn. Click to see what fills them. |
 | `m 96k` | Conversation tokens, the part a new chat drops. |
 | `h 12m` | Age of this chat's handoff block. |
+| `cpu 2.1%` | Only after `/taskpass cpu on`, Windows only: the CPU this chat and all it started took of the whole machine in about the last 30 seconds. Yellow at 25% in three looks in a row, red at 50%. A dash: not known yet. |
 | **Save handoff** | Stands in place of `h` past the threshold when the block is older than the last commit, or there is none: ask for one now. |
 | **On / Off** | This chat's mode, [explained below](#settings). |
 | `300k` | The threshold in conversation tokens, 50k to 400k. |
@@ -181,6 +182,7 @@ nothing of it is sent to Claude.
 | `/taskpass limit 25` | The limit of the plan: 5, 10, 25, 50 or 100 |
 | `/taskpass threshold 50` | The threshold of this chat in thousands of tokens: 50, 100, 150, 200, 250, 300 or 400 |
 | `/taskpass accept on`, `accept off` | Accept for this plan |
+| `/taskpass cpu on`, `cpu off` | The CPU of each chat on its row, for every open chat of this machine at once; the others follow at the end of their next turn. The looking itself took 0.4% of a machine with 12 cores. Off until you type it |
 | `/taskpass on`, `off` | The mode of this chat |
 | `/taskpass plan`, `sound`, `help` | Opens that window |
 

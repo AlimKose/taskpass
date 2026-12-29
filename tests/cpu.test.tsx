@@ -1,6 +1,6 @@
 // The CPU of each chat on its row: switched by the person's word, one look at the processes for all chats of the machine.
 import { expect, test } from 'claude-code/testing'
-import { drain, engine, mount, runWorld, settle, start, turn } from './world.ts'
+import { cleared, drain, engine, mount, runWorld, settle, start, turn } from './world.ts'
 import type { World } from './world.ts'
 
 const run = (on: any, w: World) => engine(on, w)
@@ -228,4 +228,20 @@ test('cpu in the line of a terminal: last, so it is the first to go when there i
   const wide = await at(80)
   expect(wide).toMatch(/ 40k\/150k cpu 3\.0%$/)
   expect(await at(wide.length + 2)).toMatch(/ 40k\/150k$/)
+})
+
+test('cpu: after a /clear the figure goes on under the new session id, with one timer', async ($, on) => {
+  const w = cpuWorld()
+  on('session.end', () => ({ sessionId: 's1' }))
+  run(on, w)
+  await start($, w)
+  await type($, 'cpu on')
+  await $.session.end({ reason: 'clear' } as any)
+  await later(w, 0)
+  expect(w.everys).toEqual([])
+  await cleared($, w)
+  expect([await cpuOf($), w.everys?.length]).toEqual(['cpu -', 1])
+  w.cpu = { ...machine(7_000, 3_000, 1_000), chats: [[100, OLD, 's2']] }
+  await later(w, 30_000)
+  expect([await cpuOf($), w.looked, w.everys?.length]).toEqual(['cpu 3.0%', 2, 1])
 })

@@ -5,6 +5,12 @@ All notable changes to this project are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `/taskpass cpu on` shows on each chat's row how much of the machine's CPU that chat and all it started takes, `cpu off` hides it. Point at it for
+  its memory and its processes. One look at the process list each 30 seconds serves all open chats. It is off until you type it, and works on
+  Windows only.
+
 ### Fixed
 
 - A chat that waits because its plan opened as many new chats today as its number allows goes on a few seconds after you raise the number,

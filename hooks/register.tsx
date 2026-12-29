@@ -59,7 +59,7 @@
 // by itself (&, nohup) is no task.
 //
 // Files. This one only wires events to src/, where each file imports only from the ones before it: text, plan, gone, block, title,
-// plans (pure); store, place, bind, number, handoff; platform, sound, settings, running, own, log, send, auto; context, icons, plans-pane,
+// plans (pure); store, place, bind, number, handoff; platform, cpu, sound, settings, running, own, log, send, auto; context, icons, plans-pane,
 // ui, corner, command. The host follows $ into another file only through a function declaration, so a helper there that takes $ is
 // never a const.
 import { atom, read, update } from 'claude-code'
@@ -71,6 +71,7 @@ import { bindNamed, bindShell, chatTitle, claimLease, HANDOFF_WRITE, keepTitle, 
 import { askKind, askLines, askMark, isAsk, personMark, redrawn, seenOf, setAskMarks, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
 import { bindAsked, checkTool, dropCheck, judgeCheck } from '../src/check.ts'
 import { blockSection, goneNote, isOver, keepSeen, midNote, modeNote, overNote, planAfter, planBefore, planNote, saveBlock, willSave } from '../src/handoff.ts'
+import { loadCpu, stopCpu } from '../src/cpu.ts'
 import { bashTouched, editTouched, handedOver } from '../src/own.ts'
 import { boundFile, homeDir, measure, noteCompacted, past, priorSession, reloaded, setHome } from '../src/place.ts'
 import { leaving } from '../src/left.ts'
@@ -120,7 +121,7 @@ export const register: Register = (on, options) => {
       await $.command.register({
         name: 'taskpass',
         description: 'Auto, its limit, Accept, the mode and the windows',
-        argumentHint: 'auto on|off · limit 5-100 · threshold 50-400 · accept on|off · on|off · plan · sound · help',
+        argumentHint: 'auto on|off · limit 5-100 · threshold 50-400 · accept on|off · cpu on|off · on|off · plan · sound · help',
         immediate: true,
       })
     } catch {}
@@ -134,6 +135,7 @@ export const register: Register = (on, options) => {
     await measure($).catch(() => {})
     if (session.active() && was !== null) rearm($, await $.session.id(), was.headAt)
     void sweepChats($).catch(() => {})
+    void loadCpu($).catch(() => {})
     return next(e)
   })
 
@@ -141,6 +143,7 @@ export const register: Register = (on, options) => {
   on('session.end', async ($, e, next) => {
     cancelRetry()
     stopStatusBlink()
+    stopCpu()
     try {
       const file = await boundFile($)
       if (file !== null) await releaseLease($, file)
@@ -160,6 +163,8 @@ export const register: Register = (on, options) => {
       if (active()) revokeClear()
       return next(e)
     }
+    // session.end of the chat before stopped its timer
+    void loadCpu($).catch(() => {})
     const keep = async () => {
       if (e.session_title !== undefined && e.session_title !== '') await keepTitle($, e.session_title)
     }
@@ -424,6 +429,7 @@ export const register: Register = (on, options) => {
     const owner = e.agentId === undefined ? await finishingTurn($, e.turnId) : null
     if (e.agentId === undefined && owner === null) return next(e)
     if (e.agentId === undefined) noteTurn(false)
+    if (e.agentId === undefined) void loadCpu($).catch(() => {})
     if (options?.font_patch === true && e.agentId === undefined) void patchFont($).catch(() => {})
     const answer = e.agentId === undefined ? wholeAnswer(e.answer) : e.answer
     if (e.agentId === undefined) forgetFirst()

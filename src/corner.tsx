@@ -5,9 +5,10 @@ import { runningCount } from './running.ts'
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { Above, AutoChat, BandSettings, Check, Hold, Reading, Running } from '../types'
+import type { Above, AutoChat, BandSettings, Check, CpuView, Hold, Reading, Running } from '../types'
 import { setLimit } from './auto.ts'
 import { checkWait, planFault, planReady } from './check.ts'
+import { cpuColor, cpuText } from './cpu.ts'
 import { loadPlans } from './plans-pane.tsx'
 import { setSettings } from './settings.ts'
 import { AUTO_DEFAULTS, autoCount, DEFAULTS } from './store.ts'
@@ -18,6 +19,7 @@ import { ABOVE_TITLE, flipMode, nextMax, nextStep, pressAuto, stepCount } from '
 const reading = atom({ plugin: 'taskpass', key: 'reading' } as const, null)
 const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
 const autoChat: Atom<AutoChat> = atom({ plugin: 'taskpass', key: 'autoChat' } as const, AUTO_DEFAULTS)
+const cpu: Atom<CpuView | null> = atom({ plugin: 'taskpass', key: 'cpu' } as const, null)
 const running: Atom<Running[]> = atom({ plugin: 'taskpass', key: 'running' } as const, [])
 // what runs: its number and a block cursor right after it, which blinks where the line is drawn. A full block, in every terminal font looked at
 const CURSOR = '█'
@@ -50,7 +52,7 @@ let working = false
 // true once the floating line was drawn. In the module: a reload draws all anew
 let floats = false
 
-// the whole line, else as much of it as the room holds: what runs goes first, then the numbers, the limit, the count
+// the whole line, else as much of it as the room holds: the CPU goes first, then what runs, then the numbers, the limit, the count
 function fitted(count: Span, auto: Span[], rest: Span[][], room: number): Span[] {
   const join = (parts: Span[][]) => parts.flatMap((p, i) => (i === 0 ? p : [GAP, ...p]))
   const all = [[count], auto, ...rest]
@@ -93,6 +95,8 @@ async function lineOf($: any, r: Reading, room: number): Promise<Span[]> {
         : bound && (await planReady($, r.steps))
           ? [{ t: 'auto ready', id: 'auto', color: 'success' }]
           : [{ t: 'auto off', id: 'auto', color: 'error' }]
+  const load = await read($, cpu)
+  const hue = load !== null ? cpuColor(load) : undefined
   const heat: { color?: Color } = r.msg === null || r.msg < s.threshold ? {} : { color: r.msg >= 2 * s.threshold ? 'error' : 'warning' }
   return fitted(
     { t: bound ? stepCount(r.tasks, r.steps) : 'no plan', id: 'plans', ...(bad ? { color: 'error' as const } : {}) },
@@ -100,6 +104,7 @@ async function lineOf($: any, r: Reading, room: number): Promise<Span[]> {
     [
       [{ t: `${r.msg !== null ? k(r.msg) : '-'}/${k(s.threshold)}`, id: 'step', ...heat }],
       ...(busy > 0 ? [[{ t: sign(busy), id: 'busy' as const, color: 'error' as const, bold: true as const }]] : []),
+      ...(load !== null ? [[{ t: cpuText(load), ...(hue !== undefined ? { color: hue } : {}) }]] : []),
     ],
     room,
   )
