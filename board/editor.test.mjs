@@ -1,4 +1,4 @@
-// The Plans page: a rail, the lists and the tree of the plans, the chosen plan as text, the chosen step beside it, the running chats below
+// The Plans page: the lists and the tree of the plans, the chosen plan as text, the chosen step beside it, the running chats below
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { page } from './testpage.mjs'
@@ -37,22 +37,25 @@ const chosen=p=>nodes(p).filter(n=>n.at['aria-selected']==='true').map(nameOf)
 async function s1(p){press(p,'repricer');press(p,'s1');await until(()=>lines(p).length===11,'the text of s1')}
 const pressLine=(p,n)=>p.$('edText').onclick({target:lines(p)[n-1]})
 
-test('the address #plans names the page, and the rail leads to every other one',async()=>{
+test('one menu bar stands at the top of every page and leads to each, the page that shows is marked',async()=>{
   assert.equal(pageOf('#plans'),'plans')
-  const p=await open(),links=p.$('plans').querySelector('.rail').querySelectorAll('a')
-  assert.equal(p.root.dataset.page,'plans')
-  assert.equal(p.$('toPlans').at.href,'#plans')
-  assert.deepEqual(links.map(a=>[a.at.href,a.at['aria-label']]),[['#','Now, the old look'],['#plans','Plans'],['#hours','Hours'],['#work','Work']])
-  assert.deepEqual(links.filter(a=>a.at['aria-current']).map(a=>a.at.href),['#plans'])
-  for(const b of p.$('plans').querySelector('.rail').querySelectorAll('button'))assert.ok(b.at['aria-label'],b.id||b.className)
+  for(const [hash,id] of [['','toNow'],['#plans','toPlans'],['#hours','toHours'],['#work','toWork']]){
+    const p=await open(some(),{hash}),bar=p.$('menubar'),links=bar.querySelectorAll('a')
+    assert.deepEqual(links.map(a=>[a.at.href,a.textContent]),[['#','Now'],['#plans','Plans'],['#hours','Hours'],['#work','Work']])
+    assert.deepEqual(links.filter(a=>a.at['aria-current']).map(a=>a.id),[id],hash)
+    for(const button of ['treeOpen','export','csv','import'])assert.ok(bar.contains(p.$(button)),button)
+    // the pages are named once
+    assert.equal(p.$('plans').querySelectorAll('a').length,0)
+    for(const name of ['now','plans','home','workPage'])assert.ok(!p.$(name).contains(bar)&&!p.$(name).contains(p.$('edBar')),name)
+  }
 })
-test('the map opens from the rail and goes back to this page when it closes',async()=>{
+test('the plan map opens from the menu bar on the project of the chosen plan and goes back to the page it was opened from',async()=>{
   const p=await open()
-  p.$('edMap').onclick();assert.ok(p.$('tree').open);assert.match(p.location.hash,/^#map=shop/)
+  p.$('treeOpen').onclick();assert.ok(p.$('tree').open);assert.match(p.location.hash,/^#map=shop/)
   p.$('tree').close();assert.equal(p.location.hash,'#plans')
   const w=await page(some(),{now:NOON,maps})
   w.$('treeOpen').onclick();w.$('tree').close();assert.equal(w.location.hash,'#work')
-  assert.equal((await open(some(),{maps:[]})).$('edMap').hidden,true)
+  assert.equal((await open(some(),{maps:[]})).$('treeOpen').hidden,true)
 })
 test('three lists stand over the tree: what is due, what waits for the person, and what comes, which is folded',async()=>{
   const p=await open([...some(),plan('soon',{items:[{g:'next',title:'look again',m:'hold',day:'2026-12-30',key:9},{g:'next',title:'much later',m:'hold',day:'2027-02-01',key:8}]})])
@@ -218,8 +221,17 @@ test('the bar below counts steps and chats and says whether the edits are saved'
   const p=await live()
   assert.deepEqual(p.$('edBar').querySelectorAll('button').map(b=>b.textContent),['1 due','2 wait for you'])
   assert.match(p.$('edBar').textContent,/1 running/)
-  assert.equal(p.$('edSync').textContent,p.$('sync').textContent);assert.match(p.$('edSync').textContent,/Connected/)
+  assert.ok(p.$('edBar').contains(p.$('sync')));assert.match(p.$('sync').textContent,/Connected/)
   p.$('edBar').querySelectorAll('button')[1].onclick();assert.equal(p.$('edTree').hidden,true);assert.deepEqual(tasks(p.$('edLists')),['which colour?','ship it'])
+})
+test('the bar below is there on every page, and a press on a count shows that list on the first page',async()=>{
+  const p=await open(some(),{hash:'#work'}),counts=()=>p.$('edBar').querySelectorAll('button').map(b=>b.textContent)
+  assert.deepEqual(counts(),['1 due','2 wait for you'])
+  p.$('edBar').querySelectorAll('button')[1].onclick();p.turn()
+  assert.equal(p.root.dataset.page,'now')
+  assert.deepEqual(p.$('groups').querySelectorAll('.name').map(n=>n.textContent),['which colour?','ship it'])
+  const state=p.rows().find(r=>r.textContent.includes('.task/s1.md')).querySelectorAll('select')[0]
+  state.value='Snoozed';state.onchange();assert.deepEqual(counts(),['1 due','0 wait for you'])
 })
 test('with no open plan the page says so',async()=>{
   const p=await open([],{maps:[]})

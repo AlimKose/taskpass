@@ -28,10 +28,10 @@ test('no formula in a spreadsheet that splits at a semicolon either, where quote
   assert.equal(left('a;=1+1;b'),"No,p,t,,,,a;'=1+1;b,n,u,")
   assert.equal(left('one; two;b=1'),'No,p,t,,,,one; two;b=1,n,u,')
 })
-test('one Export menu holds JSON and CSV, and the look button stands last in the top bar',()=>{
+test('one Export menu holds JSON and CSV, and the look button stands last in the menu bar',()=>{
   const html=personalPage({rows:[],warnings:[]},0)
   assert.match(html,/<details class="menu"[^>]*><summary>Export<\/summary><div>(?:<button id="(?:export|csv)"[^>]*>(?:JSON|CSV)<\/button>){2}<\/div><\/details>/)
-  assert.match(html,/<button class="theme"><\/button><\/div>\s*<div id="stats"/)
+  assert.match(html,/<button class="theme"><\/button><\/div>\s*<main id="now"/)
 })
 test('uses the red brand asset and only the current board interface',()=>{
   const html=personalPage({rows:[],warnings:[]},0)

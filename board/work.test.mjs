@@ -5,6 +5,11 @@ import { page } from './testpage.mjs'
 const plan=(name,more={})=>({id:'plan:'+name,project:'shop',dir:'C:/shop',file:name+'.md',title:name,at:1,chats:[],pending:true,prompt:'long',...more})
 const some=()=>[plan('red',{question:'go?'}),plan('green',{recent:true}),plan('grey',{project:'other'})]
 
+test('the page has its filters, tabs and pinned projects in one tool bar, and no radar',async()=>{
+  const p=await page(some()),head=p.$('workHead')
+  for(const id of ['find','project','filter','clear','pinProject','shortcuts','tabs'])assert.ok(head.contains(p.$(id)),id)
+  assert.equal(p.$('radar'),null)
+})
 test('a search and the two filters stay in the tab the person chose',async()=>{
   const p=await page(some())
   assert.equal(p.chosen(),'My work')

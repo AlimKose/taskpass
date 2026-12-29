@@ -94,6 +94,15 @@ test('the first page is Now, the hours are a page of their own',async()=>{
     assert.deepEqual(['toNow','toHours','toWork'].filter(id=>p.$(id).getAttribute('aria-current')),[tab])
   }
 })
+test('the lists, the modes, the search and the project stand in the side bar, each list with its count, the days as tabs over the steps',async()=>{
+  const p=await open(),left=p.$('now').querySelector('.left')
+  for(const id of ['nowFind','nowProject','views','stats','modes'])assert.ok(left.contains(p.$(id)),id)
+  assert.deepEqual(p.$('stats').querySelectorAll('button').map(b=>b.textContent),['Due now2','Decisions2','Running2'])
+  assert.deepEqual(p.$('days').querySelectorAll('button').map(b=>b.textContent),['26 Dec1 step','Today1 step','5 Jan1 step'])
+  const marked=()=>p.$('days').querySelectorAll('button').filter(b=>b.at['aria-pressed']==='true').map(b=>b.textContent)
+  assert.deepEqual(marked(),[]);press(p,'days','5 Jan');assert.deepEqual(marked(),['5 Jan1 step'])
+  press(p,'views','Focus');assert.deepEqual(marked(),[])
+})
 test('Focus has the late ones first, then the decisions, a question before a yes, then those of today',async()=>{
   const p=await open()
   assert.deepEqual(heads(p),['Needs attention','Top decisions','Also due today'])
