@@ -469,6 +469,6 @@ test('a pressed check behind a question says it waits for the person', async ($,
   await answer($, ASK('A'))
   expect(checks(w)).toEqual([])
   const held = await both($)
-  expect([held.terminal, held.vscode]).toEqual(['AUTO', 'Check waits'])
+  expect([held.terminal, held.vscode]).toEqual(['HOLD', 'Check waits'])
   expect(held.hint).toContain('waiting for you: a question')
 })

@@ -102,5 +102,20 @@ for (const action of ['empty', 'type', 'keep', 'new session', 'changed plan'])
     if (action !== 'keep') w.box = ''
     for (let i = 0; i < 5; i++) if (!(await tick(w))) break
     expect(clears(w)).toBe(action === 'empty' ? 1 : 0)
-    if (action === 'keep') expect([w.box, w.afters?.length]).toEqual(['my draft', 0])
+    if (action === 'keep') expect([w.box, w.afters?.length]).toEqual(['my draft', 1])
   })
+
+test('a terminal draft emptied after an hour still lets the clear go, and is spoken of once', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'], box: 'my draft' })
+  engine(on, w)
+  await start($, w)
+  w.afters = []
+  await $.turn.complete(turn)
+  await drain()
+  const from = w.now
+  while (w.now - from < 60 * 60_000 && (await tick(w))) {}
+  expect([w.box, clears(w), w.toasts.filter(t => /kept the draft/.test(t)).length]).toEqual(['my draft', 0, 1])
+  w.box = ''
+  await tick(w)
+  expect(clears(w)).toBe(1)
+})

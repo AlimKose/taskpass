@@ -261,3 +261,12 @@ test('cpu: after a /clear the figure goes on under the new session id, with one 
   await later(w, 30_000)
   expect([await cpuOf($), w.looked, w.everys?.length]).toEqual(['cpu 3.0%', 2, 1])
 })
+
+// a look took 5.5 to 9.7 s with the machine at 100 % (2026-12-29): the figure is wanted most right then
+test('cpu: a look on a loaded machine has 20 s, less than the time to the next one', async ($, on) => {
+  const w = cpuWorld()
+  run(on, w)
+  await start($, w)
+  await type($, 'cpu on')
+  expect(w.lookMs).toBe(20_000)
+})

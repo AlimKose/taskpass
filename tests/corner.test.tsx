@@ -1,6 +1,6 @@
 // The right corner of the status row under the prompt of a terminal: what it says, what a click in it does, and where it is drawn.
 import { expect, test } from 'claude-code/testing'
-import { AUTO, DAY, engine, mount, nl, notify, runWorld, settle, start, turn, unbound, world, goOn } from './world.ts'
+import { AUTO, DAY, drain, engine, label, mount, nl, notify, planWorld, runWorld, settle, start, turn, unbound, world, goOn } from './world.ts'
 
 const corner = ($: any, floatColumns = 80, surface = 'terminal', isWorking = false) =>
   $.ui.mount({ plugin: 'taskpass', surface, component: 'BesidePrompt', viewport: { columns: floatColumns, rows: 30, isFullscreen: true }, props: { maxColumns: 0, floatRows: 10, floatColumns, isWorking } } as any)
@@ -228,21 +228,34 @@ test('the count opens the plans, the numbers step the threshold and warn past it
   await ui.unmount()
 })
 
-test('AUTO is yellow while the run waits for the person, and green again after the answer', async ($, on) => {
+test('while the run waits for the person the word is a yellow HOLD with its reason, and a green AUTO again after the answer', async ($, on) => {
   const w = runWorld()
   engine(on, w)
   await start($, w)
   const ui = await corner($)
   await $.turn.complete({ ...turn, answer: goOn(ASKS) })
   await settle()
+  expect(await text(ui)).toMatch(/ HOLD: question \d\/5 /)
   expect([(await part(ui, 'auto'))?.color, (await part(ui, 'max'))?.color]).toEqual(['warning', 'warning'])
   await $.turn.complete({ ...turn, answer: goOn('Good.') })
   await settle()
-  expect((await part(ui, 'auto'))?.color).toBe('success')
+  expect([(await part(ui, 'auto'))?.t, (await part(ui, 'auto'))?.color]).toEqual(['AUTO', 'success'])
   await ui.unmount()
 })
 
-test('too narrow: what runs goes first, then the numbers, then the limit, then the count; AUTO is last', async ($, on) => {
+test('a chat that cannot clear itself over a draft says so beside the prompt, in a terminal and in VS Code', async ($, on) => {
+  const w = planWorld({ surfaces: ['terminal'], box: 'my draft' })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  const ui = await corner($)
+  expect(await text(ui)).toMatch(/ HOLD: draft \d\/5 /)
+  await ui.unmount()
+  expect(await label($, 'oto')).toMatch(/^Hold: draft \d\/5$/)
+})
+
+test('too narrow: what runs goes first, then the numbers, then the limit, then the count; the word is last', async ($, on) => {
   const w = runWorld({ file: sweep })
   engine(on, w)
   await start($, w)
@@ -252,15 +265,15 @@ test('too narrow: what runs goes first, then the numbers, then the limit, then t
   await $.turn.complete({ ...turn, answer: goOn(ASKS) })
   await settle()
   const seen: Record<number, string> = {}
-  for (const columns of [100, 31, 30, 24, 18, 12, 6]) {
+  for (const columns of [100, 41, 40, 34, 18, 12, 6]) {
     const ui = await corner($, columns)
     seen[columns] = await text(ui)
     expect(seen[columns]!.length <= columns - 3).toBe(true)
     await ui.unmount()
   }
   const full = seen[100]!
-  expect(full).toMatch(/^106\/125 AUTO \d\/5 40k\/150k 1█$/)
-  expect(seen).toEqual({ 100: full, 31: full, 30: full.slice(0, -3), 24: '106/125 AUTO 0/5', 18: '106/125 AUTO', 12: 'AUTO', 6: '' })
+  expect(full).toMatch(/^106\/125 HOLD: question \d\/5 40k\/150k 1█$/)
+  expect(seen).toEqual({ 100: full, 41: full, 40: full.slice(0, -3), 34: '106/125 HOLD: question 0/5', 18: '106/125 HOLD', 12: 'HOLD', 6: '' })
 })
 
 test('a chat with no plan says so, and in Off mode the line is one word whose click turns taskpass on', async ($, on) => {

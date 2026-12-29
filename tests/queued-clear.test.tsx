@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { AUTO, cleared, clears, drain, engine, OK, planWorld, SEED, slot, start, turn, typedPrompt } from './world.ts'
+import { AUTO, cleared, clears, drain, engine, goOn, LAST_SEED, notify, OK, planWorld, SEED, settle, slot, start, turn, typedPrompt } from './world.ts'
 import type { World } from './world.ts'
 
 const expire = async (w: World) => {
@@ -114,3 +114,80 @@ for (const action of ['late', 'draft', 'off', 'new prompt', 'changed file', 'exp
     if (action === 'draft') expect(w.box).toBe('mine')
   })
 }
+
+// the report of a background job runs a turn of the sending chat before its queued clear (seen 2026-12-29: 18 minutes, plan changed)
+const MIN = 60_000
+const behind = async ($: any, w: World, answer: string, over: { minutes?: number; done?: boolean; keep?: boolean } = {}) => {
+  await notify($, 'b1')
+  await $.turn.start({ text: 'report', turnId: 'b' })
+  const end = w.now + (over.minutes ?? 17) * MIN
+  for (;;) {
+    const timer = (w.afters ?? []).filter(x => x.at <= end).sort((a, b) => a.at - b.at)[0]
+    if (timer === undefined) break
+    w.afters = w.afters!.filter(x => x !== timer)
+    w.now = Math.max(w.now, timer.at)
+    timer.fire()
+    for (let i = 0; i < 5; i++) await settle()
+  }
+  w.now = end
+  if (over.keep !== true) w.file = w.file.replace('- [ ] 2. b', '- [x] 2. b')
+  await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's1', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: answer } as any)
+  await drain()
+  if (over.done === true) {
+    await $.turn.complete({ ...turn, answer, turnId: 'b' })
+    await drain()
+  }
+}
+const queued = async ($: any, on: any) => {
+  const w = planWorld({ surfaces: ['terminal'], afters: [] })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
+  expect(clears(w)).toBe(1)
+  return w
+}
+// the report itself is a prompt too
+const said = (w: World) => w.submitted.filter(x => !x.startsWith('<task-notification>'))
+const isOn = (w: World) => (w.store[AUTO] as { on: boolean }).on
+const THIRD = ['continue from .task/w.md: 3. c', LAST_SEED, 'second'].join(String.fromCharCode(10))
+
+for (const [name, over] of [
+  ['the clear lands before its turn end is heard', {}],
+  ['its turn end is heard first', { done: true }],
+  ['it took one minute', { minutes: 1 }],
+  ['it took longer than a clear may wait', { minutes: 45, done: true }],
+] as const)
+  test(`a turn behind a queued clear hands over its own answer and the next step: ${name}`, async ($, on) => {
+    const w = await queued($, on)
+    await behind($, w, goOn('second'), over)
+    w.now += MIN
+    await cleared($, w)
+    expect([said(w), clears(w), isOn(w)]).toEqual([[THIRD], 1, true])
+    expect(slot(w, 'handover')).toBeNull()
+  })
+
+for (const [name, answer, box] of [
+  ['wait', 'second\n<!-- Auto: wait -->', 'continue from .task/w.md'],
+  ['a question', goOn('❓ [person] Which one? Suggestion: a, because b.'), 'Which one?'],
+] as const)
+  test(`a turn behind a queued clear that ends on ${name} sends nothing: the plan stands in the prompt box`, async ($, on) => {
+    const w = await queued($, on)
+    await behind($, w, answer, { done: true })
+    w.now += MIN
+    await cleared($, w)
+    expect([said(w), isOn(w)]).toEqual([[], true])
+    expect(w.fills.length).toBe(1)
+    expect(w.fills[0]).toContain('continue from .task/w.md')
+    expect(w.fills[0]).toContain(box)
+  })
+
+test('a late clear whose plan another chat changed sends nothing and leaves a record of why', async ($, on) => {
+  const w = await queued($, on)
+  await behind($, w, goOn('second'))
+  w.file = w.file.replace('3. c', '3. another')
+  w.now += 10 * MIN
+  await cleared($, w)
+  expect(said(w)).toEqual([])
+  expect(w.store['autoLog:s2']).toMatchObject([{ route: 'none', error: 'untaken' }])
+})

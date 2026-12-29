@@ -17,13 +17,15 @@ export type World = {
   sessionGate?: Promise<void>
   storeGate?: { op: 'get' | 'set'; key: string; until: Promise<void> }
   tool?: (e: any) => unknown
-  afters?: { ms: number; fire: () => void }[]
+  afters?: { ms: number; at: number; fire: () => void }[]
   // the waits of a clock.every of 30 s, which fire only when told as those of clock.after do; every other period is as before
   everys?: { fire: () => void }[]
   // the machine as the script of the CPU figure sees it: procs = [pid, parent, start, CPU ms, KB], chats = [pid, start, session id]; a
   // text = what the script prints; none = it fails. looked = how often it ran
   cpu?: { cores: number; procs: number[][]; chats: [number, number, string][] } | string
   looked?: number
+  // the time the last look was given
+  lookMs?: number
   msg: number
   agents: unknown[]
   file: string
@@ -318,9 +320,9 @@ export function engine(on: any, w: World) {
   on('prompt.compose', () => ({ sections: [{ id: 'engine', text: 'x', scope: 'session' }] }))
   on('clock.every', (_: unknown, e: { ms: number }) => (e.ms === 30_000 ? new Promise(res => (w.everys ??= []).push({ fire: () => res({ value: undefined }) })) : { value: undefined }))
   // a one-shot timer fires only when the test says so
-  on('clock.after', (_: unknown, e: { ms: number }) => new Promise(res => (w.afters ??= []).push({ ms: e.ms, fire: () => res({ value: undefined }) })))
+  on('clock.after', (_: unknown, e: { ms: number }) => new Promise(res => (w.afters ??= []).push({ ms: e.ms, at: w.now + e.ms, fire: () => res({ value: undefined }) })))
   on('tool.call', (_: unknown, e: any) => (w.tool ? w.tool(e) : { result: {} }))
-  on('process.run', (_: unknown, e: { argv: readonly string[]; init?: { stdin?: string; cwd?: string; env?: Record<string, string> } }) => {
+  on('process.run', (_: unknown, e: { argv: readonly string[]; init?: { stdin?: string; cwd?: string; env?: Record<string, string>; timeoutMs?: number } }) => {
     if (/board[.]mjs$/.test(e.argv[1] ?? '')) {
       ;(w.wakes ??= []).push([...e.argv])
       return { value: { exitCode: w.fails === undefined ? 0 : 1, stdout: '', stderr: w.fails ?? '', isStdoutTruncated: false, isStderrTruncated: false } }
@@ -357,6 +359,7 @@ export function engine(on: any, w: World) {
     }
     if (e.argv[0] === 'powershell' && (e.argv[4] ?? '').includes("'looked'")) {
       w.looked = (w.looked ?? 0) + 1
+      w.lookMs = e.init?.timeoutMs
       const c = w.cpu
       const stdout = typeof c === 'string' ? c : c === undefined ? '' : [`cpu ${w.now} ${c.cores}`, ...c.procs.map(p => `p ${p.join(' ')}`), ...c.chats.map(x => `c ${x.join(' ')}`), 'looked'].join(String.fromCharCode(13, 10))
       return { value: { exitCode: c === undefined ? 1 : 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false } }
