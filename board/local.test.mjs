@@ -5,7 +5,9 @@ import path from 'node:path'
 import os from 'node:os'
 import http from 'node:http'
 import {runInNewContext} from 'node:vm'
-import {boardKey,buildPage,companion,launch,planFile,storage} from './local.mjs'
+import {boardKey,buildPage,companion,launch,planFile,planText,storage} from './local.mjs'
+import {openBoxes} from '../src/plan.ts'
+import {MAX_PLAN_BYTES} from '../scripts/guard.mjs'
 import {statuses,validateBackup} from './state.mjs'
 
 const item = {id:'plan:sample',note:'a',pin:true,status:'Release hold'}
@@ -241,4 +243,56 @@ test('only a local capability and a fixed tool in a listed project can launch',a
   assert.equal((await post({action:'save',revision:'',data})).status,409)
   assert.deepEqual((await (await post({action:'read'})).json()).data,data)
   assert.equal(access.token,key)
+})
+// lines: 1 title, 3 a closed step, 4 an open one of two lines, 6 its sub-step, 8 to 10 a fence, 11 and 12 twice the same, 15 a finding
+const TEXT='# a <b>ü</b>\n\n- [x] 1. a\n- [ ] 2. b\n  more of b\n  - [ ] 2a. c\n\n'+'~~~\n- [ ] no step\n~~~\n- [ ] 3. d\n- [ ] 3. d\n\n## Findings\n- [ ] F-1. e (on hold: from 2026-12-26)\n\n## HANDOFF 2026-12-29T09:20Z\n- [ ] quoted\n'
+test('the text of a plan comes as it is, with the line of each open step and the key its mark is set by',t=>{
+  const dir=project(t),file=path.join(dir,'.task','a-plan.md')
+  for(const text of [TEXT,TEXT.replaceAll('\n','\r\n')]){
+    fs.writeFileSync(file,text)
+    const said=planText(dir,'a-plan.md'),keys=openBoxes(text).map(b=>b.key)
+    assert.equal(said.text,text)
+    assert.deepEqual(said.open,[{line:4,key:keys[0]},{line:11},{line:12},{line:15,key:keys[3]}])
+    assert.ok(Number.isInteger(keys[0]) && Number.isInteger(keys[3]))
+    for(const {line} of said.open)assert.match(text.split(/\r?\n/)[line-1],/^- \[ \] /)
+  }
+  fs.writeFileSync(file,'')
+  assert.deepEqual(planText(dir,'a-plan.md'),{text:'',open:[]})
+})
+test('no text of another file, of one behind a link or of one that is too large',t=>{
+  const dir=project(t),far=project(t),task=path.join(dir,'.task')
+  for(const bad of ['gone.md','../a-plan.md','.task/a-plan.md','a.txt','',null,7])assert.throws(()=>planText(dir,bad),String(bad))
+  fs.symlinkSync(path.join(far,'.task'),path.join(task,'dir.md'),'junction')
+  assert.throws(()=>planText(dir,'dir.md'))
+  // a link to a file takes a right of its own on Windows
+  let linked=true
+  try{fs.symlinkSync(path.join(far,'.task','a-plan.md'),path.join(task,'link.md'))}catch(e){if(e.code!=='EPERM')throw e;linked=false}
+  if(linked)assert.throws(()=>planText(dir,'link.md'))
+  const other=fs.mkdtempSync(path.join(os.tmpdir(),'board-text-'))
+  t.after(()=>fs.rmSync(other,{recursive:true,force:true}))
+  fs.symlinkSync(path.join(far,'.task'),path.join(other,'.task'),'junction')
+  assert.throws(()=>planText(other,'a-plan.md'))
+  fs.writeFileSync(path.join(task,'big.md'),'x'.repeat(MAX_PLAN_BYTES))
+  assert.equal(planText(dir,'big.md').text.length,MAX_PLAN_BYTES)
+  fs.appendFileSync(path.join(task,'big.md'),'x')
+  assert.throws(()=>planText(dir,'big.md'))
+})
+test('the helper gives the text of a plan only with the key, in the exact form, and as often as it is asked',async t=>{
+  const dir=project(t),calls=[]
+  fs.writeFileSync(path.join(dir,'.task','a-plan.md'),TEXT)
+  const {post}=await serve(t,[{name:'demo',dir}],{invoke:(...args)=>{calls.push(args);return 'OK'}})
+  const good={action:'text',project:'demo',file:'a-plan.md'}
+  assert.equal((await post(good,{token:'0'.repeat(48)})).status,403)
+  assert.equal((await post(good,{origin:'https://example.org'})).status,403)
+  for(const bad of [{file:'../a-plan.md'},{file:'gone.md'},{file:undefined},{project:'other'},{line:1}])assert.equal((await post({...good,...bad})).status,400,JSON.stringify(bad))
+  // a press just before does not hold it up, nor do many plans one after another
+  assert.equal((await post({action:'terminal',project:'demo'})).status,200)
+  for(let i=0;i<3;i++){
+    const res=await post(good)
+    assert.equal(res.status,200)
+    assert.match(res.headers.get('content-type'),/^application\/json/)
+    assert.equal(res.headers.get('cache-control'),'no-store')
+    assert.deepEqual(await res.json(),JSON.parse(JSON.stringify(planText(dir,'a-plan.md'))))
+  }
+  assert.deepEqual(calls,[['terminal',dir]])
 })
