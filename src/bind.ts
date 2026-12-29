@@ -16,11 +16,12 @@ const titleDue: Atom<TitleDue | null> = atom({ plugin: 'taskpass', key: 'titleDu
 const ownTitle: Atom<TitleDue | null> = atom({ plugin: 'taskpass', key: 'ownTitle' } as const, null)
 // one `.task/<file>.md` in a text is the chat's file; two or more name no single piece of work. taskpass's own label for a line
 // saved to another file also names the file the old chat stays on: that one is the old chat's, so a pasted label names one
+// An archive is no plan, so one named beside the plan does not count
 const STAYS_ON = new RegExp(`this chat stays on \\.task[\\\\/][${NAME_CHARS}]{1,80}\\.md(?![${NAME_CHARS}])`, 'g')
 export function namedFile(text: string): string | null {
-  const names = taskRefs(unescapeDots(text).replace(STAYS_ON, ''))
+  const names = taskRefs(unescapeDots(text).replace(STAYS_ON, '')).filter((n: string) => !ARCHIVE_NAME.test(n))
   const [one] = names
-  return names.length === 1 && one !== undefined && SAFE_FILE.test(one) && !ARCHIVE_NAME.test(one) ? one : null
+  return names.length === 1 && one !== undefined && SAFE_FILE.test(one) ? one : null
 }
 // the person's other name for a chat: the title taskpass gave it (w7-login-page-95, s36·local·2), typed as the tab or the prompt line shows it. It
 // names a plan only where the store counted that many chats of the plan, the stem is the file's and the code is the one in the

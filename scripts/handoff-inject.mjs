@@ -172,12 +172,12 @@ function remember(sid, file) {
   } catch {}
 }
 
-// one `.task/<work>.md` in the prompt is the chat's file; two or more name no single piece of work
+// one `.task/<work>.md` in the prompt is the chat's file; two or more name no single piece of work. An archive is no plan and does not count
 function namedFile(prompt) {
-  const names = taskRefs(prompt);
+  const names = taskRefs(prompt).filter((n) => !NOT_TASK.test(n));
   if (names.length !== 1) return null;
   const [one] = names;
-  return SAFE_FILE.test(one) && !NOT_TASK.test(one) ? one : null;
+  return SAFE_FILE.test(one) ? one : null;
 }
 
 function emit(event, ctx) {

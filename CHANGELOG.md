@@ -10,6 +10,8 @@ All notable changes to this project are listed here. The format follows
 - A chat that waits because its plan opened as many new chats today as its number allows goes on a few seconds after you raise the number,
   with **+**, in the corner of a terminal or with `/taskpass limit`. Until now it stood still until the UTC day changed. Raised in another
   window, it goes on within about 30 minutes.
+- A pasted answer that names a handoff archive (`.task/handoff-archive.md`) beside its one plan binds the new chat to that plan. Until now the
+  archive counted as a second plan, the chat stayed unbound, and its handoff ended in "not saved: this chat is not bound".
 
 ## [0.4.3] - 2026-12-28
 
