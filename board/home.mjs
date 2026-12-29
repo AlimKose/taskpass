@@ -50,10 +50,10 @@ export function homePage({$,node,btn,hours,now,placesAround,open}){
     for(const [key,text] of list){const b=btn(text,()=>{pick(key);draw()});b.setAttribute('aria-pressed',String(key===value));g.append(b)}
     return g
   }
-  // a project pointed at or focused lights up in the circle and in the table
-  function pair(e,name){
+  // a project pointed at or focused lights up in the circle and in the table of its page
+  function pair(e,name,box){
     e.dataset.name=name
-    const light=on=>{for(const x of $('home').querySelectorAll('[data-name]'))if(x.dataset.name===name)x.classList.toggle('lit',on)}
+    const light=on=>{for(const x of box.querySelectorAll('[data-name]'))if(x.dataset.name===name)x.classList.toggle('lit',on)}
     for(const [type,on] of [['mouseenter',true],['focusin',true],['mouseleave',false],['focusout',false]])e.addEventListener(type,()=>light(on))
   }
   // a month begins with its name; a narrow table leaves out the thin ones
@@ -64,9 +64,10 @@ export function homePage({$,node,btn,hours,now,placesAround,open}){
     th.title=d.name
     return th
   }
-  function around(list){
+  // can(p) = whether a press on it leads anywhere, go(name) follows it, words = what it shows, box = the page it stands on
+  function around(list,{can,go:follow,words,box}){
     const dots=placesAround(list.slice(0,SHOWN))
-    const s=svg('svg',{id:'around',role:'group','aria-label':'Projects by hours'})
+    const s=svg('svg',{class:'around',role:'group','aria-label':'Projects by hours'})
     const x0=Math.min(-60,...dots.map(d=>d.box.x0)),x1=Math.max(60,...dots.map(d=>d.box.x1)),y0=Math.min(-60,...dots.map(d=>Math.min(d.box.y0,d.y-d.size))),y1=Math.max(60,...dots.map(d=>Math.max(d.box.y1,d.y+d.size)))
     s.setAttribute('viewBox',[x0-8,y0-8,x1-x0+16,y1-y0+16].join(' '))
     for(const d of dots)s.append(d.line=svg('line',{class:'tie','stroke-width':1+d.part*4}))
@@ -74,10 +75,10 @@ export function homePage({$,node,btn,hours,now,placesAround,open}){
     you.append(svg('circle',{r:30}),svg('text',{y:5},'You'))
     s.append(you)
     for(const d of dots){
-      const g=svg('g',d.p.plans?{class:'project',tabindex:0,role:'button','aria-label':d.p.name+', '+said(d.p.sum)+'. Show its work'}:{class:'project plain'})
+      const g=svg('g',can(d.p)?{class:'project',tabindex:0,role:'button','aria-label':d.p.name+', '+said(d.p.sum)+'. '+words}:{class:'project plain'})
       const c=svg('circle',{r:d.size});c.dataset.heat=Math.max(1,Math.ceil(d.part*5))
       g.append(svg('title',{},d.p.name+' · '+said(d.p.sum)+(d.p.plans?'':' · no plans on the board')),c,svg('text',{class:'name',y:d.y<0?-d.size-22:d.size+15},d.label),svg('text',{y:d.y<0?-d.size-7:d.size+30},said(d.p.sum)))
-      pair(g,d.p.name)
+      pair(g,d.p.name,box)
       let x=d.x,y=d.y,frame=0
       const move=()=>{g.setAttribute('transform','translate('+x+' '+y+')');d.line.setAttribute('x2',x);d.line.setAttribute('y2',y)}
       // a dot that was pulled away glides back to its place
@@ -88,8 +89,8 @@ export function homePage({$,node,btn,hours,now,placesAround,open}){
       }
       move()
       let moved=false
-      g.onclick=()=>{if(!moved&&d.p.plans)open(d.p.name)}
-      g.onkeydown=e=>{if(d.p.plans&&(e.key==='Enter'||e.key===' ')){e.preventDefault();open(d.p.name)}}
+      g.onclick=()=>{if(!moved&&can(d.p))follow(d.p.name)}
+      g.onkeydown=e=>{if(can(d.p)&&(e.key==='Enter'||e.key===' ')){e.preventDefault();follow(d.p.name)}}
       g.onpointerdown=e=>{
         if(e.button)return
         moved=false;cancelAnimationFrame(frame)
@@ -113,7 +114,7 @@ export function homePage({$,node,btn,hours,now,placesAround,open}){
     head.append(node('th','Hours'))
     for(const p of list){
       const tr=node('tr'),th=node('th')
-      pair(tr,p.name)
+      pair(tr,p.name,$('home'))
       th.append(p.plans?btn(p.name,()=>open(p.name)):node('span',p.name));th.firstChild.title=p.plans?'Show the work of '+p.name:'No plans on the board'
       tr.append(th)
       for(const d of days){
@@ -126,18 +127,22 @@ export function homePage({$,node,btn,hours,now,placesAround,open}){
     const thead=node('thead');thead.append(head);t.append(thead,body)
     return t
   }
-  function draw(){
-    const days=Array.from({length:span},(_,i)=>{const at=today-(span-1-i)*DAY;return {at,key:new Date(at).toISOString().slice(0,10),name:date(at,{weekday:'short',day:'numeric',month:'short'})}}).filter(d=>!hours.since||span<90||d.key>=hours.since)
-    const count=i=>hours.projects.map(p=>({...p,sum:days.reduce((s,d)=>s+(p.days[d.key]?.[i]??0),0)/60})).filter(p=>p.sum>0).sort((a,b)=>b.sum-a.sum)
-    const list=count(who),total=i=>count(i).reduce((s,p)=>s+p.sum,0)
-    const bar=node('div',null,'homebar'),had=hours.since?days.filter(d=>d.key>=hours.since).length:span
+  const daysOf=span=>Array.from({length:span},(_,i)=>{const at=today-(span-1-i)*DAY;return {at,key:new Date(at).toISOString().slice(0,10),name:date(at,{weekday:'short',day:'numeric',month:'short'})}}).filter(d=>!hours.since||span<90||d.key>=hours.since)
+  const count=(days,i)=>hours.projects.map(p=>({...p,sum:days.reduce((s,d)=>s+(p.days[d.key]?.[i]??0),0)/60})).filter(p=>p.sum>0).sort((a,b)=>b.sum-a.sum)
+  // whose hours and in which days, as the title says it
+  function title(list,days,who,span){
+    const had=hours.since?days.filter(d=>d.key>=hours.since).length:span
     const time=had<span?'in the '+(had===1?'day':had+' days')+' since '+date(Date.parse(hours.since),{day:'numeric',month:'long'}):'in '+span+' days'
-    bar.append(node('h2',list.length?said(total(who))+(who?' of work by Claude':' of your time')+' '+time:'No hours in these '+span+' days'),
+    return list.length?said(list.reduce((s,p)=>s+p.sum,0))+(who?' of work by Claude':' of your time')+' '+time:'No hours in these '+span+' days'
+  }
+  function draw(){
+    const days=daysOf(span),list=count(days,who),bar=node('div',null,'homebar')
+    bar.append(node('h2',title(list,days,who,span)),
       choice(WHO.map((w,i)=>[i,w]),who,v=>who=v,'Whose hours'),choice(SPANS.map(n=>[n,n+' days']),span,v=>span=v,'Days'))
     const out=[bar]
     if(list.length){
       const both=node('div',null,'both'),left=node('section'),right=node('section')
-      left.append(around(list))
+      left.append(around(list,{can:p=>p.plans,go:open,words:'Show its work',box:$('home')}))
       if(list.length>SHOWN)left.append(node('p',(list.length-SHOWN)+' more with less time are in the table.','note'))
       const key=node('p',null,'scale'),scroll=node('div',null,'scroll')
       key.append('0')
@@ -152,7 +157,10 @@ export function homePage({$,node,btn,hours,now,placesAround,open}){
       +(hours.since?' Since '+date(Date.parse(hours.since),{day:'numeric',month:'long',year:'numeric'})+', days in '+hours.zone+'.':''),'note'))
     $('home').replaceChildren(...out)
   }
-  return ()=>{if(!drawn){drawn=true;draw()}}
+  // the first page has the circle too: the person's own time in 30 days. No hours, no circle
+  const month=daysOf(30),mine=count(month,0)
+  const circle=mine.length?use=>({drawing:around(mine,use),title:title(mine,month,0,30),more:Math.max(0,mine.length-SHOWN)}):null
+  return Object.assign(()=>{if(!drawn){drawn=true;draw()}},{circle})
 }
 const HEAT=[0,1,2,3,4,5]
 export const homeCss=`
@@ -169,14 +177,14 @@ export const homeCss=`
 .both section{min-width:0;padding:16px}
 .both section:last-child{container-type:inline-size;border-left:1px solid var(--c-edge)}
 @container(max-width:800px){.heat .thin{color:transparent}}
-#around{width:100%;height:min(calc(100vh - 110px),640px);touch-action:none;user-select:none}
-#around text{fill:var(--c-dim);font-size:12px;text-anchor:middle;pointer-events:none}
-#around .name{fill:var(--c-text);font-size:13px;font-weight:600}
-#around .tie{stroke:var(--c-guide)}
-#around .me circle{fill:var(--c-btn)}#around .me text{fill:var(--c-onfill);font-size:15px;font-weight:600}
-#around .project{cursor:pointer;outline:none}#around .plain{cursor:grab}
-#around .project circle{stroke:var(--c-heatrim);stroke-width:1.5}
-#around .lit circle,#around .project:focus-visible circle{stroke:var(--c-text);stroke-width:3}
+.around{width:100%;height:min(calc(100vh - 110px),640px);touch-action:none;user-select:none}
+.around text{fill:var(--c-dim);font-size:12px;text-anchor:middle;pointer-events:none}
+.around .name{fill:var(--c-text);font-size:13px;font-weight:600}
+.around .tie{stroke:var(--c-guide)}
+.around .me circle{fill:var(--c-btn)}.around .me text{fill:var(--c-onfill);font-size:15px;font-weight:600}
+.around .project{cursor:pointer;outline:none}.around .plain{cursor:grab}
+.around .project circle{stroke:var(--c-heatrim);stroke-width:1.5}
+.around .lit circle,.around .project:focus-visible circle{stroke:var(--c-text);stroke-width:3}
 .heat .lit th,.heat .lit .sum{background:var(--c-fill)}
 .scroll{overflow-x:auto}
 .heat{border-collapse:separate;border-spacing:2px;width:100%;table-layout:fixed;font-size:12px}
@@ -190,10 +198,11 @@ export const homeCss=`
 .heat td[data-heat]{height:22px;border-radius:2px;padding:0}
 .heat td[data-heat]:hover{outline:2px solid var(--c-text);outline-offset:-1px}
 .days90 thead th{overflow:visible}.days90{border-spacing:1px 2px}
-${HEAT.map(i=>`td[data-heat="${i}"],i[data-heat="${i}"]{background:var(--c-heat${i})}#around [data-heat="${i}"]{fill:var(--c-heat${i})}`).join('\n')}
+${HEAT.map(i=>`td[data-heat="${i}"],i[data-heat="${i}"]{background:var(--c-heat${i})}.around [data-heat="${i}"]{fill:var(--c-heat${i})}`).join('\n')}
 .scale{display:flex;align-items:center;gap:4px;margin-top:12px;font-size:12px;color:var(--c-dim)}
 .scale i{width:14px;height:14px;border-radius:2px}
-/* with less room the table stands first and the circle under it */
-@media(max-width:1500px){.both{grid-template:auto auto/minmax(0,1fr);align-content:start}.both section:last-child{order:-1;border-left:0;border-bottom:1px solid var(--c-edge)}#around{height:620px}}
+/* the circle at the left, the table at the right; only a narrow window has them one under the other */
+@media(max-width:1500px){.both{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(max-width:1000px){.both{grid-template:auto auto/minmax(0,1fr);align-content:start}.both section:last-child{border-left:0;border-top:1px solid var(--c-edge)}}
 @media(max-width:800px){:root[data-page=hours] #home{display:block;overflow:auto}#home:before{display:none}}
 `

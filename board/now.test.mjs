@@ -238,7 +238,7 @@ const circle=p=>p.$('groups').querySelector('.around'),dots=p=>circle(p).querySe
 test('the first page opens on the person in the middle and the projects around, and a button of the side bar goes to its list',async()=>{
   const p=await page(some(),{now:NOON,hash:'',hours}),marked=()=>p.$('now').querySelector('.left').querySelectorAll('button').filter(b=>b.at['aria-pressed']==='true').map(b=>b.textContent)
   assert.deepEqual(dots(p).map(g=>g.dataset.name),['shop','other','elsewhere'])
-  assert.match(circle(p).textContent,/You/);assert.deepEqual(names(p),[]);assert.equal(p.$('step').hidden,true)
+  assert.match(circle(p).textContent,/You/);assert.equal(p.$('groups').querySelectorAll('.step').length,0);assert.equal(p.$('step').hidden,true)
   assert.deepEqual(marked(),['Overview'])
   assert.match(p.$('groups').textContent,/your time in 30 days/)
   press(p,'views','Focus');assert.equal(circle(p),null);assert.equal(names(p).length,4);assert.equal(p.$('step').hidden,false)

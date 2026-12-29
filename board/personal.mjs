@@ -483,12 +483,12 @@ export async function start(){
     return [...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),
       keyed(openPlan(r,'Open plan',chat?'primary':''),'o'),keyed(copy('Copy line','continue from .task/'+r.file),'c')]
   }
-  const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away,setMode,acts})
   const plans=editorPage({$,node,btn,rows,maps,now,pinned:r=>meta(r).pin,away,acts,setMode,text:r=>db.call({action:'text',project:r.project,file:r.file}),details:detail})
   const home=homePage({$,node,btn,hours,now,placesAround,open(project){
     $('project').value=project;$('find').value='';$('filter').value='';tab='All';reset()
     location.hash='work'
   }})
+  const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away,setMode,acts,circle:home.circle})
   function turn(){
     const from=document.documentElement.dataset.page,named=pageOf(location.hash),page=named==='map'&&!openMap?'work':named
     document.documentElement.dataset.page=page

@@ -1,13 +1,15 @@
 // The first page: what is due, what waits for a decision, what comes and which chats write now. It starts nothing by itself: its
 // buttons are the ones the board has for a plan, and the mode of a step. It is put into the page as text, so it uses nothing from outside its own body but
 // what it is given: pinned and away say what the person set for a row, acts(r) gives the buttons a row can have,
-// setMode(r,key,mode) writes a mark into the plan and gives the step's new key
-export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
+// setMode(r,key,mode) writes a mark into the plan and gives the step's new key, circle draws the person with the projects around,
+// which is what the page opens on, or is null when no hours are known
+export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
   const DAY=86400000,SHOWN=200,TOP=3
   const PATHS={
     due:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 6v6l4 2',
     word:'M12 3v18m0-18L3 12l9 9 9-9Z',
     run:'M2 12h5l3-9 4 18 3-9h5',
+    home:'M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0ZM5 5h.01M19 5h.01M5 19h.01M19 19h.01M9.8 9.8 5 5M14.2 9.8 19 5M9.8 14.2 5 19M14.2 14.2 19 19',
     focus:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0ZM12 2v5m0 10v5M2 12h5m10 0h5M12 12h.01',
     all:'M3 6h2m4 0h12M3 12h2m4 0h12M3 18h2m4 0h12',
     next:'M4 5h16v16H4zM8 3v4m8-4v4M4 10h16',
@@ -18,7 +20,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
     search:'M17.5 11a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM16 16l4 4',arrow:'m9 6 6 6-6 6',
     do:'M8 5v14l11-7Z',tell:'M6 17V11a6 6 0 1 1 12 0v6l2 1H4ZM10 21h4'
   }
-  const NAMES={focus:'Focus',all:'All steps',next:'Upcoming',hold:'On hold',due:'Due now',word:'Decisions',run:'Running',free:'Ready'}
+  const NAMES={home:'Overview',focus:'Focus',all:'All steps',next:'Upcoming',hold:'On hold',due:'Due now',word:'Decisions',run:'Running',free:'Ready'}
   // the modes of a step, in the order of their buttons
   const MODES={do:'Do',tell:'Tell',ask:'Ask'},TILES={...MODES,hold:'On hold'}
   const MEANS={do:'Do: Auto sends it in its turn.',tell:'Tell: Auto sends it in its turn, and Claude is to say what it did.',ask:'Ask: it waits until you say yes in a chat. Auto does not send it.'}
@@ -61,7 +63,8 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
   const byDay=(a,b)=>a.day<b.day?-1:a.day>b.day?1:0,newest=(a,b)=>(b.r.at??0)-(a.r.at??0)
   // what came last is first: a day that passed long ago is more often one that nobody waits for
   const ORDER={due:(a,b)=>byDay(b,a),next:byDay,run:newest,hold:newest,free:(a,b)=>a.nth-b.nth||newest(a,b),word:(a,b)=>Number(pinned(b.r))-Number(pinned(a.r))||Number(!!b.ask)-Number(!!a.ask)||newest(a,b)}
-  let view='focus',onlyDay=null,picked=null,list=[]
+  const start=circle?'home':'focus'
+  let view=start,onlyDay=null,picked=null,list=[]
   const query=()=>$('nowFind').value.trim().toLowerCase()
   const of=(some,g)=>some.filter(s=>at(s).g===g).sort(ORDER[g])
   const ofMode=(some,m)=>some.filter(s=>at(s).m===m).sort(m==='do'||m==='tell'?ORDER.free:newest)
@@ -92,7 +95,9 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
     return b
   }
   const tabs=new Map(),entry=(g,name,fn,...count)=>{const b=press(g,fn,icon(g),span('label',name),...count);tabs.set(g,b);return b}
-  for(const g of ['focus','all','next'])$('views').append(entry(g,NAMES[g],()=>go(g)))
+  for(const g of [...(circle?['home']:[]),'focus','all','next'])$('views').append(entry(g,NAMES[g],()=>go(g,{all:g==='home'})))
+  // the word Now leads to the start of the page, from a list of it too
+  if(circle)$('toNow').onclick=()=>go('home',{all:true})
   for(const g of ['due','word','run'])$('stats').append(entry(g,NAMES[g],()=>go(view===g&&!query()?'focus':g,{all:true}),node('strong')))
   for(const m of Object.keys(TILES))$('modes').append(entry(m,TILES[m],()=>go(view===m&&!query()?'focus':m),node('strong')))
   for(const p of projects)$('nowProject').add(new Option(p,p))
@@ -100,7 +105,8 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
     const open=steps.filter(s=>s.g==='run'||!away(s.r)),q=query(),p=$('nowProject').value
     const some=open.filter(s=>(!p||s.r.project===p)&&(q?s.search.includes(q):!onlyDay||s.day===onlyDay))
     const groups=$('groups'),plans=rows.filter(r=>r.pending&&r.boxes?.modes&&!away(r)&&(!p||r.project===p))
-    groups.replaceChildren();list=[]
+    const overview=view==='home'&&!q
+    groups.replaceChildren();list=[];groups.className=overview?'overview':''
     for(const [g,b] of tabs){
       b.setAttribute('aria-pressed',String(!q&&view===g))
       if($('stats').contains(b))b.querySelector('strong').textContent=String(open.filter(s=>s.g===g).length)
@@ -118,7 +124,10 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
     const back=()=>press('link end',()=>go('focus'),'Back to Focus',icon('arrow'))
     const words='Read from the words of the plans: an open question, or a step that waits for a yes to prod. The newest plans first.'
     if(q)section(['due','word','run','next','hold','free'].flatMap(g=>of(some,g)),'Search results','search',{tail:press('link end',()=>go(view),'Clear')})
-    else if(view==='focus'){
+    else if(overview){
+      const {drawing,title,more}=circle({can:p=>projects.includes(p.name),words:'Show its steps',box:groups,go(name){$('nowProject').value=name;go('all')}})
+      groups.append(drawing,node('p',title+'. Select a project to list its steps.'+(more?' '+more+' more with less time are on the Hours page.':''),'note'))
+    }else if(view==='focus'){
       const due=of(some,'due'),word=of(some,'word'),late=due.filter(s=>s.late),all=(g,n)=>press('link end',()=>go(g),'View all '+n,icon('arrow'))
       section(late.slice(0,TOP),'Needs attention','alert',{tone:'bad',tail:late.length>TOP?all('due',due.length):undefined})
       section(word.slice(0,TOP),'Top decisions','word',{tone:'word',tail:all('word',word.length)})
@@ -128,7 +137,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
     else if(view==='next')for(const [day,items] of Object.entries(Object.groupBy(of(some,'next'),s=>s.day)))section(items,dayName(day),'next')
     else if(TILES[view])section(ofMode(some,view),TILES[view],view,{tone:view,tail:back(),note:NOTES[view]})
     else section(of(some,view),NAMES[view],view,{tail:back(),note:view==='word'?words:''})
-    if(!list.length)groups.append(el('div','blank',node('h2',q?'No matches':'Nothing here'),
+    if(!list.length&&!overview)groups.append(el('div','blank',node('h2',q?'No matches':'Nothing here'),
       q?'Try another word of the step, the project or the plan.':view==='focus'?'No step is due and no decision waits.':view==='tell'||view==='ask'?'No step is marked '+MODES[view]+'. Choose a step and press '+MODES[view]+' in its card.':'Choose another view to see more steps.',...(view==='focus'&&!q&&!p?[]:[press('link',()=>go('focus',{all:true}),'Show Focus',icon('arrow'))])))
     picked=null
     pick(list.find(x=>x.s===target)?.s??list[0]?.s,false)
@@ -221,7 +230,9 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode}){
     draw(mine?now:steps.find(x=>x.r===picked?.r&&x.title===picked?.title&&x.g===picked?.g))
     if(now)$('step').querySelectorAll('.set button')[nth]?.focus()
   }
-  $('nowProject').onchange=$('nowFind').oninput=()=>{kept=null;draw()}
+  $('nowFind').oninput=()=>{kept=null;draw()}
+  // the circle has all projects, so one chosen from the list shows its steps
+  $('nowProject').onchange=()=>{kept=null;if(view==='home')view='all';draw()}
   document.addEventListener('keydown',e=>{
     if(document.documentElement.dataset.page!=='now'||e.ctrlKey||e.altKey||e.metaKey||e.isComposing||document.querySelector('dialog[open]'))return
     const k=e.key.toLowerCase(),find=$('nowFind')
@@ -263,6 +274,9 @@ export const nowCss=`
   .strip button{display:flex;align-items:center;gap:7px}
   .strip .late span{color:var(--c-bad)}
   #groups{overflow:auto;padding-bottom:20px}
+  .overview{grid-column:1/-1;display:grid;grid-template-rows:minmax(0,1fr) auto;padding:12px 16px 0}
+  .overview .around{height:100%}
+  .overview .note{padding:8px 0;text-align:center}
   .head{display:flex;align-items:center;gap:8px;height:34px;padding:0 16px}
   .head h2{font-size:12px}
   section{padding-top:6px}

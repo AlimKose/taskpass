@@ -260,7 +260,7 @@ with `board/board.cmd` in the plugin's folder, `~/.claude/plugins/marketplaces/t
   <img src="docs/board-home-light.webp" width="860" alt="The Hours page of the board: you in the middle, four example projects around it, larger the more hours they took, and a heat map of the hours by project and day">
 </picture>
 
-- **Now**, the first page: the steps whose day has come, the decisions that wait for you, what comes next and the chats that write now.
+- **Now**, the first page: you with your projects around, and from the side bar the steps whose day has come, the decisions that wait for you, what comes next and the chats that write now.
   Four buttons list all open steps by their mode, and in the card of a step you set it: **Do**, **Tell** or **Ask**.
 - **Hours**: the hours you and Claude spent on each project, counted from the time stamps of Claude Code's transcripts.
 - **Work**: every open plan with its next step, and under **Needs me** the ones that wait for your answer. Pins, statuses and private notes

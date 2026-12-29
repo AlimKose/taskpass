@@ -21,7 +21,8 @@ All notable changes to this project are listed here. The format follows
 
 - The whole board looks and works like a code editor, light or dark. One menu bar at the top of every page leads to Now, Plans, Hours, Work and the
   plan map, with Export, Import and the look beside them, and a status bar below says what is due, what waits for you and whether your edits are
-  saved. The plan map is a page between the two bars too, no longer a window over all of it. The pictures behind the pages and the radar of the Work page are gone; the project list there filters the same rows.
+  saved. The plan map is a page between the two bars too, no longer a window over all of it. The first page opens on
+  you with your projects around, a press on one lists its steps, and on Hours that circle stands at the left of the heat map. The pictures behind the pages and the radar of the Work page are gone; the project list there filters the same rows.
 - One meaning has one colour on every page of the board: violet waits for you, green goes on without you, amber is on hold, red is late, blocked or
   ships. On the plan map a dot that waits for you has a question mark too, one on hold is hollow, and a dot you select keeps its colour. The status
   on the Work page is a coloured word, no longer a filled box, and the hours go through one blue.
