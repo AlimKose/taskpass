@@ -69,7 +69,7 @@ test('the heads of the days name the month, and mark those a narrow table leaves
 test('a project pointed at or focused lights up in the circle and in the table',async()=>{
   const p=await page([],{hours,now,hash:'#hours'})
   const lit=()=>p.$('home').querySelectorAll('.lit').map(e=>e.tagName+' '+e.dataset.name)
-  const dot=p.$('around').querySelectorAll('.project').find(g=>g.dataset.name==='shop'),row=p.$('home').querySelectorAll('tbody tr').find(r=>r.dataset.name==='shop')
+  const dot=p.$('home').querySelector('.around').querySelectorAll('.project').find(g=>g.dataset.name==='shop'),row=p.$('home').querySelectorAll('tbody tr').find(r=>r.dataset.name==='shop')
   for(const [on,go,leave] of [[dot,'onmouseenter','onmouseleave'],[dot,'onfocusin','onfocusout'],[row,'onmouseenter','onmouseleave'],[row,'onfocusin','onfocusout']]){
     on[go]();assert.deepEqual(lit().sort(),['g shop','tr shop'],go)
     on[leave]();assert.deepEqual(lit(),[],leave)

@@ -232,6 +232,33 @@ test('the card says what a plan with no free step waits for, never as its next s
   assert.deepEqual(await facts({wait:'a key',next:'go'},{hold:'from 2026-12-26'}),['Waiting for: from 2026-12-26','Next step of the plan: go'])
   assert.deepEqual(await facts({step:'2. b'},{hold:'from 2026-12-26'}),['Waiting for: from 2026-12-26','Next step of the plan: 2. b'])
 })
+const hours={zone:'UTC',since:'2026-11-21',projects:[
+  {name:'shop',plans:true,days:{'2026-12-26':[180,0]}},{name:'other',plans:true,days:{'2026-12-27':[60,0]}},{name:'elsewhere',plans:false,days:{'2026-12-20':[30,0]}},{name:'claude only',plans:true,days:{'2026-12-20':[0,60]}}]}
+const circle=p=>p.$('groups').querySelector('.around'),dots=p=>circle(p).querySelectorAll('.project')
+test('the first page opens on the person in the middle and the projects around, and a button of the side bar goes to its list',async()=>{
+  const p=await page(some(),{now:NOON,hash:'',hours}),marked=()=>p.$('now').querySelector('.left').querySelectorAll('button').filter(b=>b.at['aria-pressed']==='true').map(b=>b.textContent)
+  assert.deepEqual(dots(p).map(g=>g.dataset.name),['shop','other','elsewhere'])
+  assert.match(circle(p).textContent,/You/);assert.deepEqual(names(p),[]);assert.equal(p.$('step').hidden,true)
+  assert.deepEqual(marked(),['Overview'])
+  assert.match(p.$('groups').textContent,/your time in 30 days/)
+  press(p,'views','Focus');assert.equal(circle(p),null);assert.equal(names(p).length,4);assert.equal(p.$('step').hidden,false)
+  press(p,'views','Overview');assert.ok(circle(p))
+  press(p,'stats','Decisions');assert.equal(circle(p),null)
+  p.$('toNow').onclick();assert.ok(circle(p))
+  p.type('nowFind','count');assert.deepEqual(names(p),['count it']);p.type('nowFind','');assert.ok(circle(p))
+})
+test('a press on a project of the circle lists its steps, one with no step on this page is no button',async()=>{
+  const p=await page(some(),{now:NOON,hash:'',hours}),dot=name=>dots(p).find(g=>g.dataset.name===name)
+  assert.equal(dot('elsewhere').at.role,undefined);dot('elsewhere').onclick();assert.ok(circle(p))
+  assert.match(dot('other').at['aria-label'],/^other, 1 h\. Show its steps/)
+  dot('other').onclick();assert.equal(p.$('nowProject').value,'other');assert.deepEqual(names(p),['ship it','free chat','count it','wait'])
+  p.$('toNow').onclick();assert.equal(p.$('nowProject').value,'');assert.equal(dots(p).length,3)
+  p.type('nowProject','other','onchange');assert.equal(circle(p),null);assert.equal(names(p).length,4)
+})
+test('with no hours read the first page opens on Focus',async()=>{
+  const p=await open()
+  assert.equal(circle(p),null);assert.deepEqual(p.$('views').querySelectorAll('button').map(b=>b.textContent),['Focus','All steps','Upcoming'])
+})
 test('with nothing to show the page says so',async()=>{
   const p=await open([])
   assert.match(p.$('groups').textContent,/Nothing/)
