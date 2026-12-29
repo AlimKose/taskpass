@@ -58,13 +58,12 @@ ${Object.entries(TONES).map(([t,c])=>`[data-tone=${t}]{--ink:var(--c-${c})}`).jo
 /* the menu bar at the top and the status bar below are the same on every page, one page stands between them */
 #menubar{flex:none;display:flex;align-items:center;gap:2px;height:36px;padding:0 10px;background:var(--c-side);border-bottom:1px solid var(--c-edge)}
 .logo{width:22px;height:22px;flex:none;margin-right:8px;background:center/contain no-repeat url(${logo})}
-.pages{display:flex;height:100%}
+.pages{display:flex;height:100%;margin-right:auto}
 #menubar .pages a{display:grid;place-items:center;padding:0 12px;border-radius:0;color:var(--c-dim)}
 #menubar .pages a:hover{color:var(--c-text)}
 #menubar .pages [aria-current]{color:var(--c-text);box-shadow:inset 0 -2px var(--c-acc)}
-#treeOpen{margin-right:auto}
-:is(#treeOpen,#import,.menu summary,#menubar .theme){color:var(--c-dim)}
-:is(#treeOpen,#import,.menu summary,#menubar .theme):hover{color:var(--c-text)}
+:is(#import,.menu summary,#menubar .theme){color:var(--c-dim)}
+:is(#import,.menu summary,#menubar .theme):hover{color:var(--c-text)}
 .menu{position:relative}
 .menu summary{list-style:none;cursor:pointer;padding:4px 8px;border-radius:3px}
 .menu summary::-webkit-details-marker{display:none}
@@ -81,8 +80,8 @@ ${Object.entries(TONES).map(([t,c])=>`[data-tone=${t}]{--ink:var(--c-${c})}`).jo
 #syncAlert:not([hidden]){flex:none;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:8px;padding:6px 14px;background:var(--c-badbg);color:var(--c-bad);border-bottom:1px solid var(--c-bad)}
 #syncMessage{font-weight:600}
 #syncAlert button{border:1px solid var(--c-bad)}
-:is(#now,#plans,#home,#workPage){flex:1;min-height:0;min-width:0;scrollbar-width:thin;scrollbar-color:var(--c-rim) transparent}
-:root:not([data-page=now]) #now,:root:not([data-page=plans]) #plans,:root:not([data-page=hours]) #home,:root:not([data-page=work]) #workPage{display:none}
+:is(#now,#plans,#home,#workPage,#tree){flex:1;min-height:0;min-width:0;scrollbar-width:thin;scrollbar-color:var(--c-rim) transparent}
+:root:not([data-page=now]) #now,:root:not([data-page=plans]) #plans,:root:not([data-page=hours]) #home,:root:not([data-page=work]) #workPage,:root:not([data-page=map]) #tree{display:none}
 /* the parts Now and Plans share: a side bar, and a desk with tabs over the middle, the details at the right and what runs below */
 :is(#now,#plans){display:grid;grid-template:minmax(0,1fr)/268px minmax(0,1fr);
   *{min-width:0;min-height:0;scrollbar-width:thin;scrollbar-color:var(--c-rim) transparent}
@@ -172,9 +171,9 @@ dialog p{margin:4px 0 10px}
 #choices{display:grid;gap:4px;grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
 #choices button{overflow:hidden;text-overflow:ellipsis;text-align:left;height:30px;border:1px solid var(--c-edge)}
 dialog>#detail select,textarea{width:100%}
-dialog .actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
-dialog .actions>:is(a,button){display:flex;align-items:center;height:30px;padding:0 12px;background-color:var(--c-fill)}
-dialog .actions>.primary{background:var(--c-btn)}
+:is(dialog,#mapSide) .actions{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+:is(dialog,#mapSide) .actions>:is(a,button){display:flex;align-items:center;height:30px;padding:0 12px;background-color:var(--c-fill)}
+:is(dialog,#mapSide) .actions>.primary{background:var(--c-btn)}
 textarea{height:auto;padding:8px 9px;resize:vertical;min-height:80px}
 pre{white-space:pre-wrap;background:var(--c-side);border:1px solid var(--c-edge);font:13px/1.55 "Cascadia Mono",Consolas,monospace;padding:12px;border-radius:3px}
 #toast:not(:empty){position:fixed;bottom:38px;left:50%;transform:translateX(-50%);z-index:9;background:var(--c-toast);color:var(--c-toasttext);border-radius:3px;padding:8px 14px}
@@ -200,7 +199,7 @@ export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},
   const policy="default-src 'none'; img-src data:; style-src "+hash(look)+"; script-src "+hash(early)+" "+hash(script)+"; base-uri 'none'; form-action 'none'; connect-src "+(access?.origin || "'none'")
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><link rel="icon" href="${logo}"><title>Taskpass · Work queue</title><style>${look}</style><script>${early}</script></head>
 <body><div id="syncAlert" hidden><span id="syncMessage" role="alert"></span><button id="saveCopy">Export JSON</button><button id="retry">Retry</button></div>
-<div id="menubar"><span class="logo" aria-hidden="true"></span><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toNow">Now</a><a href="#plans" id="toPlans">Plans</a><a href="#hours" id="toHours">Hours</a><a href="#work" id="toWork">Work</a></div><button id="treeOpen">Plan map</button>
+<div id="menubar"><span class="logo" aria-hidden="true"></span><div class="pages" role="navigation" aria-label="Pages"><a href="#" id="toNow">Now</a><a href="#plans" id="toPlans">Plans</a><a href="#hours" id="toHours">Hours</a><a href="#work" id="toWork">Work</a><a href="#map" id="toMap">Plan map</a></div>
 <details class="menu" id="exports"><summary>Export</summary><div><button id="export" title="Back up all pins, statuses and notes">JSON</button><button id="csv">CSV</button></div></details><button id="import">Import</button><input type="file" id="backup" hidden accept=".json"><button class="theme"></button></div>
 <main id="now"><div class="left"><label class="find"><input type="search" id="nowFind" placeholder="Search steps and plans" aria-label="Search all steps and plans" maxlength="120" autocomplete="off"><kbd>/</kbd></label>
 <select id="nowProject" aria-label="Filter by project"><option value="">All projects</option></select>
@@ -212,13 +211,13 @@ ${editorHtml}
 <main id="workPage"><div id="workHead"><div id="tabs" role="group" aria-label="Lists"></div><div class="filters"><input type="search" id="find" aria-label="Search" maxlength="120" placeholder="Search projects, sessions, plans and notes"><select id="project" aria-label="Project"></select><select id="filter" aria-label="Status"></select><button id="clear">Reset</button></div><div id="projectBar"><button id="pinProject">Pin project</button><div id="shortcuts" role="group" aria-label="Pinned projects"></div></div></div>
 <div id="workList">${warnings.map(w=>'<p class="warning">'+esc(w)+'</p>').join('')}<div class="row h"><span>Pin</span><button id="byDate">Date</button><span>Project</span><span>Session / plan</span><span title="Open steps and findings of all">Open</span><span>Question / next step</span><span>Status</span><span>Private note</span><span>Actions</span></div><div id="list"></div></div>
 <footer><span id="range"></span><button id="prev">Previous</button><button id="next">Next</button></footer></main>
+<main id="tree"><div class="mapbar"><select id="mapProject" aria-label="Project"></select>
+<label><input type="checkbox" id="mapDone"> <span id="mapDoneText"></span></label><input id="mapFind" type="search" maxlength="60" placeholder="Find a plan" aria-label="Find a plan"><button id="mapFit" title="Bring all of the map into view">Fit all</button>
+<div class="key"><span data-tone="ask">waiting for you</span><span data-tone="open">open</span><span data-tone="hold">on hold</span><span data-tone="done">done</span></div></div>
+<div id="mapTree" role="group" aria-label="Plans as a tree"></div><div id="mapMain"><svg id="mapSvg" role="group" aria-label="Plans as a graph"><g id="mapView"><g id="mapLinks"></g><g id="mapNodes"></g></g></svg></div><div id="mapSide" aria-live="polite"></div></main>
 <div id="edBar"><div id="edCounts"></div><span id="sync" role="status" aria-live="polite">Connecting…</span><span title="When the plans and chats were read. Reload the page to read them again" id="edRead">Read ${esc(new Date(now).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}))}</span></div>
 <div id="peek" popover="manual"></div>
 <dialog id="chooser" aria-labelledby="chooserTitle"><button class="close" aria-label="Close">×</button><h2 id="chooserTitle">Pin project</h2><div id="choices"></div></dialog>
-<dialog id="tree" aria-labelledby="treeTitle"><button class="close" aria-label="Close">×</button><div class="mapbar"><h2 id="treeTitle">Plan map</h2><select id="mapProject" aria-label="Project"></select>
-<label><input type="checkbox" id="mapDone"> <span id="mapDoneText"></span></label><input id="mapFind" type="search" maxlength="60" placeholder="Find a plan" aria-label="Find a plan"><button id="mapFit" title="Bring all of the map into view">Fit all</button>
-<div class="key"><span data-tone="ask">waiting for you</span><span data-tone="open">open</span><span data-tone="hold">on hold</span><span data-tone="done">done</span></div><button class="theme"></button></div>
-<div id="mapTree" role="group" aria-label="Plans as a tree"></div><div id="mapMain"><svg id="mapSvg" role="group" aria-label="Plans as a graph"><g id="mapView"><g id="mapLinks"></g><g id="mapNodes"></g></g></svg></div><div id="mapSide" aria-live="polite"></div></dialog>
 <dialog id="panel"><button class="close" aria-label="Close">×</button><div id="detail"></div></dialog>
 <dialog id="copy"><button>Close</button><textarea id="manual" readonly aria-label="Copy manually"></textarea></dialog><div id="toast" role="status"></div>
 <script type="application/json" id="data">${JSON.stringify({rows,access,now,maps,hours}).replaceAll('<','\\u003c')}</script><script>${script}</script></body></html>`

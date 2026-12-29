@@ -35,7 +35,7 @@ test('the look a person chose is set before the page is drawn, by a script the p
   const head=/<script>(.*?)<\/script><\/head>/s.exec(html)?.[1]
   assert.match(head,/taskpass\.theme/)
   assert.ok(html.includes("'sha256-"+createHash('sha256').update(head).digest('base64')+"'"))
-  assert.equal(html.match(/<button class="theme"/g).length,2)
+  assert.equal(html.match(/<button class="theme"/g).length,1)
 })
 // Now, Plans, Hours, Work, the map and the windows are one code editor
 test('every ground and line is a plain grey in both looks',()=>{

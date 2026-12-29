@@ -60,8 +60,8 @@ export function openOf(r){
   return {text:b.open+'/'+b.total,title:'Open: '+[part(b.steps,'step'),part(b.findings,'finding')].filter(Boolean).join(', ')+(m?'. Do '+m.do+', tell '+m.tell+', ask '+m.ask+', on hold '+m.hold:'')}
 }
 
-// which page an address names. The map lies over the Work page
-export function pageOf(hash){return /^#(work$|map=)/.test(hash)?'work':hash==='#hours'?'hours':hash==='#plans'?'plans':'now'}
+// which page an address names. That of the map can name its project too, #map=shop
+export function pageOf(hash){return /^#map(=|$)/.test(hash)?'map':hash==='#work'?'work':hash==='#hours'?'hours':hash==='#plans'?'plans':'now'}
 
 export async function start(){
   const $=id=>document.getElementById(id)
@@ -126,7 +126,7 @@ export async function start(){
   const old={Active:'In progress',Passive:'On hold',Follow:'Follow up'}
   const status=r=>old[meta(r).status] || meta(r).status
   let tab='My work',page=0,oldest=false,active,session
-  const toast=text=>{ ($('panel').open?$('panel'):$('tree').open?$('tree'):document.body).append($('toast')); $('toast').textContent=text;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3600) }
+  const toast=text=>{ ($('panel').open?$('panel'):document.body).append($('toast')); $('toast').textContent=text;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3600) }
   function copy(s,value,cls){
     return btn(s,async()=>{
       try {await navigator.clipboard.writeText(value);toast('Copied')}
@@ -196,9 +196,8 @@ export async function start(){
       return out
     }
   }
-  $('treeOpen').hidden=!maps.length
+  $('toMap').hidden=!maps.length
   const openMap=maps.length?planMap({$,node,btn,maps,actions,graphForces,placeNames}):null
-  $('treeOpen').onclick=()=>openMap(document.documentElement.dataset.page==='plans'?plans.project():$('project').value)
   function shortcuts(){
     const bar=$('shortcuts')
     bar.replaceChildren()
@@ -386,7 +385,7 @@ export async function start(){
     }
     if(!$('panel').open)$('panel').showModal()
   }
-  for(const id of ['panel','copy','tree'])$(id).querySelector('button').onclick=()=>$(id).close()
+  for(const id of ['panel','copy'])$(id).querySelector('button').onclick=()=>$(id).close()
   $('panel').onclick=e=>{if(e.target===$('panel'))$('panel').close()}
   let pendingFilter=false
   $('list').addEventListener('focusout',e=>{
@@ -491,20 +490,20 @@ export async function start(){
     location.hash='work'
   }})
   function turn(){
-    const page=pageOf(location.hash)
+    const from=document.documentElement.dataset.page,named=pageOf(location.hash),page=named==='map'&&!openMap?'work':named
     document.documentElement.dataset.page=page
-    for(const [id,name] of [['toNow','now'],['toPlans','plans'],['toHours','hours'],['toWork','work']])name===page?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
+    for(const [id,name] of [['toNow','now'],['toPlans','plans'],['toHours','hours'],['toWork','work'],['toMap','map']])name===page?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
     if(page==='hours')home()
     else if(page==='now')first()
     else if(page==='plans')plans()
+    else if(page==='map'){
+      // the project its address names, else the one chosen on the page one comes from
+      let name=''
+      try{name=decodeURIComponent(location.hash.slice(5))}catch{}
+      openMap(name||(from==='map'?'':from==='plans'?plans.project():$('project').value))
+    }
   }
   addEventListener('hashchange',turn)
   turn()
-  // the map was open when the page was reloaded
-  if(openMap&&location.hash.startsWith('#map=')){
-    let name=''
-    try{name=decodeURIComponent(location.hash.slice(5))}catch{}
-    openMap(name)
-  }
 }
 

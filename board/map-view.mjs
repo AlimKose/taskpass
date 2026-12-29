@@ -165,9 +165,10 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
     if(whole)look(true)
     if(!frame)frame=requestAnimationFrame(tick)
   }
+  const inSight=()=>document.documentElement.dataset.page==='map'
   function tick(){
     frame=0
-    if(!$('tree').open)return
+    if(!inSight())return
     if(hot){hot=sim.step();move()}
     if(look()||hot)frame=requestAnimationFrame(tick)
   }
@@ -340,29 +341,22 @@ export function planMap({$,node,btn,maps,actions,graphForces,placeNames}){
       if(moved){aim=null;zoom.x=v.clientX-x;zoom.y=v.clientY-y;apply()}
     },()=>{if(!moved&&chosen){chosen=null;light();panel()}})
   }
-  addEventListener('resize',()=>{if($('tree').open&&aim)run(true)})
-  // the page the map was opened from, which its address hides while it is open
-  let back='#work'
-  $('tree').onclose=()=>history.replaceState(null,'',back)
-  // the project the list is filtered to, else the one whose plans changed last
+  addEventListener('resize',()=>{if(inSight()&&aim)run(true)})
+  // the project asked for, else the one that was shown, else the one whose plans changed last
   const newest=m=>Math.max(0,...m.nodes.map(n=>n.at||0))
   return project=>{
     const known=maps.some(m=>m.project===project)
-    back=location.hash.startsWith('#map=')?'#work':location.hash||'#'
-    $('tree').showModal()
     if(!map||known&&project!==map.project)load(known?project:[...maps].sort((a,b)=>newest(b)-newest(a))[0].project)
     else{history.replaceState(null,'','#map='+encodeURIComponent(map.project));run()}
   }
 }
 export const mapCss=`
-#tree{--bg:var(--c-bg);--line:var(--c-edge);--text:var(--c-text);--accent:var(--c-b);background:var(--bg);box-shadow:none;width:100%;height:100%;max-width:none;max-height:none;padding:0;overflow:hidden;border:0;border-radius:0}
-#tree[open]{display:grid;grid-template:auto minmax(0,1fr)/300px minmax(0,1fr) 330px}
+#tree{--bg:var(--c-bg);--line:var(--c-edge);--text:var(--c-text);--accent:var(--c-b);overflow:hidden;overflow-wrap:anywhere}
+:root[data-page=map] #tree{display:grid;grid-template:auto minmax(0,1fr)/300px minmax(0,1fr) 330px}
 #tree [data-tone]{--c:var(--ink)}
 #tree button:hover,#tree a:hover{color:var(--text);background:var(--c-fill)}
 #tree :focus-visible{outline-color:var(--accent)}
-#tree .mapbar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:9px 60px 9px 18px;background:var(--c-side);border-bottom:1px solid var(--line)}
-#tree .close{position:absolute;top:8px;right:14px;z-index:1}
-#treeTitle{margin:0;font-size:16px;font-weight:600}
+#tree .mapbar{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:9px 18px;background:var(--c-side);border-bottom:1px solid var(--line)}
 .mapbar label{display:flex;gap:6px;align-items:center;cursor:pointer}
 #tree .mapbar select{width:auto;max-width:220px;height:28px;padding:0 29px 0 12px}
 #tree #mapDone{accent-color:var(--accent)}
@@ -416,6 +410,7 @@ export const mapCss=`
 #mapTree .fold .line{color:var(--c-dim)}
 #mapSide{background:var(--c-side);border-left:1px solid var(--line);padding:16px 18px;overflow:auto;min-height:0;scrollbar-color:var(--c-rim) transparent}
 #mapSide h2{margin:0 0 8px;font-weight:600}
+#mapSide p{margin:4px 0 10px}
 #mapSide .tag{display:inline-block;padding:2px 9px;border-radius:3px;color:var(--c);background:color-mix(in srgb,var(--c) 11%,transparent);font-size:13px;font-weight:600}
 #tree #mapSide .primary:hover{color:var(--c-onfill);background:var(--c-btn)}
 #mapSide dt{font-size:12px;color:var(--c-dim)}
@@ -423,5 +418,5 @@ export const mapCss=`
 #mapSide .note{font-size:13px;color:var(--c-dim);border-top:1px solid var(--line);padding-top:10px}
 #mapSide .actions .note{border:0;padding:0}
 @media(prefers-reduced-motion:no-preference){#mapTree{interpolate-size:allow-keywords}#mapTree details::details-content{height:0;overflow:clip;transition:height .16s,content-visibility .16s allow-discrete}#mapTree details[open]::details-content{height:auto}}
-@media(max-width:1000px){#tree[open]{grid-template:auto 55vh minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr)}#mapMain{grid-area:2/1/3/3}#mapTree{grid-area:3/1}#mapSide{grid-area:3/2}.key{margin-left:0;flex-wrap:wrap}}
+@media(max-width:1000px){:root[data-page=map] #tree{grid-template:auto 55vh minmax(0,1fr)/minmax(0,1fr) minmax(0,1fr)}#mapMain{grid-area:2/1/3/3}#mapTree{grid-area:3/1}#mapSide{grid-area:3/2}.key{margin-left:0;flex-wrap:wrap}}
 `
