@@ -212,7 +212,7 @@ test('cpu on a system that is not Windows says so and stores nothing; from a plu
   expect([last(w), w.store.cpu, w.looked ?? 0]).toEqual(['taskpass: the CPU figure works on Windows only, and this is macOS', undefined, 0])
 })
 
-test('cpu in the line of a terminal: last, so it is the first to go when there is no room', async ($, on) => {
+test('cpu in the line of a terminal: right after the context figure, before what runs, and the first to go when there is no room', async ($, on) => {
   const w = cpuWorld()
   run(on, w)
   await start($, w)
@@ -225,9 +225,25 @@ test('cpu in the line of a terminal: last, so it is the first to go when there i
     await ui.unmount()
     return line.map((s: { t: string }) => s.t).join('')
   }
+  expect(await at(80)).toMatch(/ 40k\/150k cpu 3\.0%$/)
+  w.agents = [{ id: 'a0', status: 'running' }, { id: 'a1', status: 'running' }]
+  await endTurn($)
   const wide = await at(80)
-  expect(wide).toMatch(/ 40k\/150k cpu 3\.0%$/)
-  expect(await at(wide.length + 2)).toMatch(/ 40k\/150k$/)
+  expect(wide).toMatch(/ 40k\/150k cpu 3\.0% 2█$/)
+  // three cells of the window stay free
+  expect(await at(wide.length + 3)).toBe(wide)
+  expect(await at(wide.length + 2)).toMatch(/ 40k\/150k 2█$/)
+})
+
+test('cpu in the row of VS Code: right after the conversation figure, before the age of the handoff', async ($, on) => {
+  const w = cpuWorld()
+  run(on, w)
+  await start($, w)
+  await type($, 'cpu on')
+  const row = await mount($, 'vscode')
+  const text = String((await row.find({ type: 'Box', key: 'row-now' } as any))?.text).replace(/\s+/g, ' ')
+  await row.unmount()
+  expect(text).toMatch(/c 90k · m 40k · cpu - · h /)
 })
 
 test('cpu: after a /clear the figure goes on under the new session id, with one timer', async ($, on) => {
