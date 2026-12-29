@@ -139,8 +139,8 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 | --- | --- |
 | `c 182k` | Tokens the model reads on each turn. Click to see what fills them. |
 | `m 96k` | Conversation tokens, the part a new chat drops. |
-| `h 12m` | Age of this chat's handoff block. |
 | `cpu 2.1%` | Only after `/taskpass cpu on`, Windows only: the CPU this chat and all it started took of the whole machine in about the last 30 seconds. Yellow at 25% in three looks in a row, red at 50%. A dash: not known yet. |
+| `h 12m` | Age of this chat's handoff block. |
 | **Save handoff** | Stands in place of `h` past the threshold when the block is older than the last commit, or there is none: ask for one now. |
 | **On / Off** | This chat's mode, [explained below](#settings). |
 | `300k` | The threshold in conversation tokens, 50k to 400k. |
