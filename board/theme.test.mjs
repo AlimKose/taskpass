@@ -19,7 +19,7 @@ const light=hex=>{const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255
 const ratio=(a,b)=>{const [x,y]=[light(a),light(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05)}
 test('text is readable in both looks',()=>{
   const on={text:'bg card field hover pinned ground chosen',dim:'bg card pinned ground',b:'bg card pinned hover',onfill:'n-go n-go2 e-btn',ok:'bg card',busy:'bg card',warn:'warnbg',bad:'badbg field',termtext:'term',toasttext:'toast',accent:'ground chosen',
-    ask:'card field e-bg e-side e-fill e-sel',open:'card field e-bg e-side e-fill e-sel',hold:'card field e-bg e-side e-fill e-sel',done:'card field','e-ink':'e-bg e-side e-fill e-sel','e-dim':'e-bg e-side e-fill e-sel','green-ink':'card field','red-ink':'card field e-bg e-side e-fill e-sel','orange-ink':'card field','blue-ink':'card field e-bg e-side e-fill e-sel','violet-ink':'card field','gray-ink':'card field','neutral-ink':'card field'}
+    ask:'card field',open:'card field',hold:'card field',done:'card field',...Object.fromEntries('ink dim ask late go tell hold'.split(' ').map(n=>['e-'+n,'e-bg e-side e-fill'])),'green-ink':'card field','red-ink':'card field','orange-ink':'card field','blue-ink':'card field','violet-ink':'card field','gray-ink':'card field','neutral-ink':'card field'}
   for(const [ink,grounds] of Object.entries(on))for(const ground of grounds.split(' '))for(const i of [0,1]){
     const r=ratio(colours.get('c-'+ink)[i],colours.get('c-'+ground)[i])
     assert.ok(r>=4.5,`${ink} on ${ground}, ${i?'dark':'light'}: ${r.toFixed(2)}`)

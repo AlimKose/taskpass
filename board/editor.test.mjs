@@ -1,4 +1,4 @@
-// The Plans page: the tree of the plans at the left, the chosen plan with its open steps at the right
+// The Plans page: a rail, the lists and the tree of the plans, the chosen plan as text, the chosen step beside it, the running chats below
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { page } from './testpage.mjs'
@@ -17,19 +17,75 @@ const some=()=>[
   plan('old',{at:NOON-31*DAY}),
   plan('other',{project:'farm',at:NOON-3*DAY})
 ]
+const TEXT='# About s1\n\n- [x] 1. a\n- [ ] 2. paint it\n  and once more\n- [ ] 3. sell it\n- [ ] 4. ship it\n\n## Findings\n- [ ] F1 a gap <b>\n'
+const OPEN=[{line:4,end:5,key:2},{line:6,end:6,key:3},{line:7,end:7,key:4},{line:10,end:10,key:5}]
+const texts=msg=>msg.file==='s1.md'?{text:TEXT,open:OPEN}:{text:'# '+msg.file+'\r\n\r\n- [ ] go on',open:[]}
 const open=(rows=some(),more={})=>page(rows,{now:NOON,hash:'#plans',maps,...more})
-const tree=p=>p.$('edTree').querySelectorAll('.node')
-const names=p=>tree(p).map(n=>n.at['aria-level']+' '+n.querySelector('.name').textContent)
-const press=(p,name)=>tree(p).find(n=>n.querySelector('.name').textContent===name).onclick({target:{}})
-const only=(p,name)=>p.$('edOnly').kids.find(b=>b.textContent.startsWith(name))
-const steps=p=>p.$('edPlan').querySelectorAll('.line')
+// with a helper that gives the texts
+const live=(rows,more={})=>open(rows,{call:texts,...more})
+async function until(fits,what){for(let i=0;i<200;i++){if(fits())return;await new Promise(ok=>setTimeout(ok,5))}assert.fail('never: '+what)}
+const nodes=p=>p.$('edTree').querySelectorAll('.node')
+const nameOf=n=>n.querySelector('.name').textContent
+const names=p=>nodes(p).map(n=>n.at['aria-level']+' '+nameOf(n))
+const press=(p,name)=>nodes(p).find(n=>nameOf(n)===name).onclick()
+const list=(p,g)=>p.$('edLists').querySelectorAll('.list').find(l=>l.dataset.list===g)
+const tasks=box=>box.querySelectorAll('.task').map(b=>b.querySelector('.name').textContent)
+const title=p=>p.$('edStep').querySelector('h2')?.textContent
+const lines=p=>p.$('edText').querySelectorAll('.ln')
+const on=p=>lines(p).filter(l=>l.className.split(' ').includes('on')).map(l=>l.dataset.n)
+const chosen=p=>nodes(p).filter(n=>n.at['aria-selected']==='true').map(nameOf)
+async function s1(p){press(p,'repricer');press(p,'s1');await until(()=>lines(p).length===11,'the text of s1')}
+const pressLine=(p,n)=>p.$('edText').onclick({target:lines(p)[n-1]})
 
-test('the address #plans names the page, and both looks have a way to the other one',async()=>{
+test('the address #plans names the page, and the rail leads to every other one',async()=>{
   assert.equal(pageOf('#plans'),'plans')
-  const p=await open()
+  const p=await open(),links=p.$('plans').querySelector('.rail').querySelectorAll('a')
   assert.equal(p.root.dataset.page,'plans')
   assert.equal(p.$('toPlans').at.href,'#plans')
-  assert.ok(p.$('plans').querySelectorAll('a').some(a=>a.at.href==='#'&&/Old look/.test(a.textContent)))
+  assert.deepEqual(links.map(a=>[a.at.href,a.at['aria-label']]),[['#','Now, the old look'],['#plans','Plans'],['#hours','Hours'],['#work','Work']])
+  assert.deepEqual(links.filter(a=>a.at['aria-current']).map(a=>a.at.href),['#plans'])
+  for(const b of p.$('plans').querySelector('.rail').querySelectorAll('button'))assert.ok(b.at['aria-label'],b.id||b.className)
+})
+test('the map opens from the rail and goes back to this page when it closes',async()=>{
+  const p=await open()
+  p.$('edMap').onclick();assert.ok(p.$('tree').open);assert.match(p.location.hash,/^#map=shop/)
+  p.$('tree').close();assert.equal(p.location.hash,'#plans')
+  const w=await page(some(),{now:NOON,maps})
+  w.$('treeOpen').onclick();w.$('tree').close();assert.equal(w.location.hash,'#work')
+  assert.equal((await open(some(),{maps:[]})).$('edMap').hidden,true)
+})
+test('three lists stand over the tree: what is due, what waits for the person, and what comes, which is folded',async()=>{
+  const p=await open([...some(),plan('soon',{items:[{g:'next',title:'look again',m:'hold',day:'2026-12-30',key:9},{g:'next',title:'much later',m:'hold',day:'2027-02-01',key:8}]})])
+  assert.deepEqual(p.$('edLists').querySelectorAll('.list').map(l=>l.dataset.list),['due','word','next'])
+  assert.deepEqual(tasks(list(p,'due')),['count it'])
+  assert.deepEqual(tasks(list(p,'word')),['which colour?','ship it'])
+  assert.deepEqual(tasks(list(p,'next')),[])
+  const fold=()=>list(p,'next').querySelector('.fold')
+  assert.equal(fold().at['aria-expanded'],'false')
+  fold().onclick();assert.equal(fold().at['aria-expanded'],'true');assert.deepEqual(tasks(list(p,'next')),['look again','much later'])
+})
+test('a list shows its first rows, what came last first, and all of them on a press, with a way back',async()=>{
+  const due=Array.from({length:5},(_,i)=>plan('d'+i,{items:[{g:'due',title:'due '+i,m:'hold',day:'2026-12-2'+i,key:i}]})),p=await open(due,{maps:[]})
+  assert.deepEqual(tasks(list(p,'due')),['due 4','due 3','due 2'])
+  const all=list(p,'due').querySelector('.all');assert.match(all.textContent,/3 of 5/)
+  all.onclick();assert.equal(tasks(p.$('edLists')).length,5);assert.equal(p.$('edTree').hidden,true)
+  p.type('edFind','due 1');assert.deepEqual(tasks(p.$('edLists')),['due 1'])
+  p.$('edLists').querySelector('.back').onclick()
+  assert.equal(p.$('edTree').hidden,false);assert.equal(p.$('edFind').value,'');assert.equal(tasks(list(p,'due')).length,3)
+})
+test('what waits is in the order pinned plans, questions, newest, and nothing of a plan put away stands in a list',async()=>{
+  const word=(n,more={})=>plan(n,{items:[{g:'word',title:'say '+n,m:'ask',mode:'ask',key:1,...more}]})
+  const p=await open([word('a'),{...word('b'),at:NOON},{...word('q',{ask:true}),at:NOON-9*DAY}],{maps:[]}),row=n=>p.rows().find(r=>r.textContent.includes(n+'.md'))
+  assert.deepEqual(tasks(list(p,'word')),['say q','say b','say a'])
+  row('a').querySelector('.star').onclick();p.turn();assert.deepEqual(tasks(list(p,'word')),['say a','say q','say b'])
+  const status=row('b').querySelector('select');status.value='Snoozed';status.onchange();p.turn();assert.deepEqual(tasks(list(p,'word')),['say a','say q'])
+})
+test('a press on a row of a list chooses its plan and its step, and marks the row',async()=>{
+  const p=await live()
+  list(p,'due').querySelector('.task').onclick()
+  assert.equal(title(p),'count it');assert.deepEqual(chosen(p),['s2'])
+  assert.equal(list(p,'due').querySelector('.task').at['aria-pressed'],'true')
+  assert.match(p.$('edStep').textContent,/Overdue 26 Dec/)
 })
 test('the tree has project, branch, plan and the plan under it, and only where something is open',async()=>{
   const p=await open()
@@ -39,81 +95,28 @@ test('the tree has project, branch, plan and the plan under it, and only where s
   assert.ok(!names(p).some(n=>/catalog|gone/.test(n)))
 })
 test('a press on a project folds it and leaves the chosen plan, one on a plan chooses it',async()=>{
-  const p=await open(),title=()=>p.$('edPlan').querySelector('h1').textContent
-  const was=title()
-  press(p,'shop');assert.deepEqual(names(p),['1 shop','1 farm']);assert.equal(title(),was)
-  press(p,'farm');press(p,'other');assert.equal(title(),'About other')
-  assert.deepEqual(tree(p).filter(n=>n.at['aria-selected']==='true').map(n=>n.querySelector('.name').textContent),['other'])
+  const p=await open()
+  assert.equal(p.$('edStep').querySelector('.way').textContent,'shop / loose.md')
+  press(p,'shop');assert.deepEqual(names(p),['1 shop','1 farm']);assert.match(p.$('edStep').textContent,/loose\.md/)
+  press(p,'farm');press(p,'other');assert.equal(p.$('edStep').querySelector('.way').textContent,'farm / other.md')
+  assert.deepEqual(chosen(p),['other'])
 })
 test('a plan of no map stands under its project, one not touched for 30 days or put away under Older',async()=>{
   const p=await open()
   press(p,'Older');assert.deepEqual(names(p).slice(3,5),['2 Older','3 old'])
 })
-test('a filter keeps the plans that fit with the way to them, all open, and shows the first one with its step',async()=>{
-  const p=await open()
-  assert.deepEqual(p.$('edOnly').kids.map(b=>b.textContent),['All5','Waits for you1','Due1','Running1'])
-  only(p,'Waits').onclick();assert.deepEqual(names(p),['1 shop','2 repricer','3 s1'])
-  only(p,'Due').onclick();assert.deepEqual(names(p),['1 shop','2 repricer','3 s1','4 s2'])
-  assert.equal(p.$('edPlan').querySelector('h1').textContent,'About s2')
-  assert.equal(steps(p).find(l=>l.at['aria-expanded']==='true').querySelector('.said').textContent,'count it')
-  only(p,'Running').onclick();assert.deepEqual(names(p),['1 shop','2 loose'])
-  only(p,'All').onclick();assert.equal(names(p).at(-1),'1 farm')
-})
-test('the search reads names, titles, chats and steps, and says when nothing fits',async()=>{
+test('the search reads names, titles, chats and steps, in the lists too, and says when nothing fits',async()=>{
   const p=await open()
   p.type('edFind','BLUE whale');assert.deepEqual(names(p),['1 shop','2 loose'])
-  p.type('edFind','count it');assert.deepEqual(names(p).at(-1),'4 s2')
+  p.type('edFind','count it');assert.deepEqual(names(p).at(-1),'4 s2');assert.deepEqual(tasks(list(p,'due')),['count it']);assert.deepEqual(tasks(list(p,'word')),[])
   p.type('edFind','nowhere');assert.match(p.$('edTree').textContent,/No plan/)
-})
-test('the plan shows its question first, then its steps, its findings and how many are done',async()=>{
-  const p=await open()
-  press(p,'repricer');press(p,'s1')
-  const text=p.$('edPlan').textContent
-  assert.match(p.$('edPlan').querySelector('.question').textContent,/which colour\?/)
-  assert.deepEqual(steps(p).map(l=>l.querySelector('.said').textContent),['paint it','sell it','ship it','a gap'])
-  assert.deepEqual(steps(p).map(l=>l.querySelector('.state').textContent),['Next','On hold','Prod','Do'])
-  assert.deepEqual(p.$('edPlan').querySelectorAll('h2').map(h=>h.textContent),['Open steps3','Findings1'])
-  assert.match(text,/2 done/)
-  assert.doesNotMatch(text,/Twice/)
-})
-test('a step opens in place and closes again, and one waiting for prod has no mode to press',async()=>{
-  const p=await open()
-  press(p,'repricer');press(p,'s1')
-  steps(p)[0].onclick();assert.match(p.$('edPlan').querySelector('.more').textContent,/Twice\..*it is dry/)
-  assert.deepEqual(p.$('edPlan').querySelectorAll('.set button').map(b=>[b.textContent,b.at['aria-pressed']]),[['Do','true'],['Tell','false'],['Ask','false']])
-  steps(p)[2].onclick();assert.equal(p.$('edPlan').querySelectorAll('.more').length,1)
-  assert.equal(p.$('edPlan').querySelectorAll('.set').length,0)
-  steps(p)[2].onclick();assert.equal(p.$('edPlan').querySelectorAll('.more').length,0)
-})
-test('a long step that is cut in the list has its text once when it is open, and the words of a handoff stand apart from the steps',async()=>{
-  const long='word '.repeat(40).trim(),p=await open([plan('one',{items:[{g:'free',title:'word word…',full:long,m:'do',key:1},{g:'word',title:'deploy it',live:true,step:true}]})],{maps:[]})
-  assert.deepEqual(p.$('edPlan').querySelectorAll('h2').map(h=>h.textContent),['Next step by the last handoff1','Open steps1'])
-  steps(p)[1].onclick()
-  assert.equal(p.$('edPlan').textContent.split(long).length,2);assert.doesNotMatch(p.$('edPlan').textContent,/word…/)
+  p.$('edFind').onkeydown({key:'Escape',preventDefault(){}});assert.equal(names(p).length,5)
 })
 test('a name in the tree goes without its date',async()=>{
   assert.deepEqual(names(await open([plan('fees-2026-10-22')],{maps:[]})),['1 shop','2 fees'])
 })
-test('a press on Ask writes the mode of that step, and the step stays open',async()=>{
-  const sent=[]
-  const p=await open(some(),{call(msg){sent.push(msg);return {key:9,row:{boxes:some()[0].boxes,items:[{g:'word',title:'paint it',id:'2',m:'ask',mode:'ask',key:9}]}}}})
-  press(p,'repricer');press(p,'s1');steps(p)[0].onclick()
-  await p.$('edPlan').querySelectorAll('.set button')[2].onclick()
-  assert.deepEqual(sent.map(({action,file,step,mode})=>({action,file,step,mode})),[{action:'mode',file:'s1.md',step:2,mode:'ask'}])
-  assert.equal(steps(p)[0].querySelector('.state').textContent,'Ask')
-  assert.equal(p.$('edPlan').querySelectorAll('.set button')[2].at['aria-pressed'],'true')
-})
-test('a plan has the buttons it can do, and none to start it while a chat has it open',async()=>{
-  const p=await open(),buttons=()=>p.$('edPlan').querySelector('.actions').kids.map(b=>b.textContent)
-  press(p,'farm');press(p,'other');assert.deepEqual(buttons(),['Continue in terminal','Open plan','Copy line','Details'])
-  press(p,'loose');assert.deepEqual(buttons(),['Open plan','Copy line','Details'])
-})
-test('with no open plan the page says so',async()=>{
-  const p=await open([],{maps:[]})
-  assert.match(p.$('edPlan').textContent,/No plan/)
-})
 test('the arrow keys walk the tree and fold it',async()=>{
-  const p=await open(),key=k=>p.$('edTree').onkeydown({key:k,preventDefault(){}}),at=()=>tree(p).find(n=>n.tabIndex===0).querySelector('.name').textContent
+  const p=await open(),key=k=>p.$('edTree').onkeydown({key:k,preventDefault(){}}),at=()=>nameOf(nodes(p).find(n=>n.tabIndex===0))
   press(p,'shop');press(p,'shop');assert.equal(at(),'shop')
   key('ArrowDown');assert.equal(at(),'repricer')
   key('ArrowRight');assert.equal(names(p)[2],'3 s1');assert.equal(at(),'repricer')
@@ -121,4 +124,104 @@ test('the arrow keys walk the tree and fold it',async()=>{
   key('ArrowLeft');assert.equal(at(),'repricer')
   key('ArrowLeft');assert.equal(names(p)[2],'2 loose')
   key('End');assert.equal(at(),'farm');key('Home');assert.equal(at(),'shop')
+})
+test('the plan stands as its own text, each line with its number, a done step dim',async()=>{
+  const p=await live();await s1(p)
+  assert.deepEqual(lines(p).map(l=>l.textContent),TEXT.split('\n'))
+  assert.deepEqual(lines(p).map(l=>l.dataset.n),TEXT.split('\n').map((_,i)=>String(i+1)))
+  assert.deepEqual(lines(p).filter(l=>/\bdone\b/.test(l.className)).map(l=>l.dataset.n),['3'])
+  press(p,'loose');await until(()=>lines(p)[0]?.textContent==='# loose.md','the other text');assert.equal(lines(p).length,3)
+})
+test('a press on a line picks its step, its wrapped line too, and a step picks its lines',async()=>{
+  const p=await live();await s1(p)
+  assert.equal(title(p),'which colour?');assert.deepEqual(on(p),[])
+  pressLine(p,5);assert.equal(title(p),'paint it');assert.deepEqual(on(p),['4','5'])
+  pressLine(p,10);assert.equal(title(p),'a gap');assert.deepEqual(on(p),['10'])
+  pressLine(p,1);assert.equal(title(p),'a gap')
+  list(p,'word').querySelectorAll('.task')[1].onclick();assert.equal(title(p),'ship it');assert.deepEqual(on(p),['7'])
+  p.$('edStep').querySelector('.before').onclick();assert.equal(title(p),'sell it');assert.deepEqual(on(p),['6'])
+})
+test('an answer that comes after another plan was chosen is dropped',async()=>{
+  let give
+  const p=await live(some(),{call:msg=>msg.file==='s1.md'?new Promise(ok=>{give=()=>ok(texts(msg))}):texts(msg)})
+  press(p,'repricer');press(p,'s1');await until(()=>give,'the question for s1')
+  press(p,'loose');await until(()=>lines(p)[0]?.textContent==='# loose.md','the text of loose')
+  give();await new Promise(ok=>setTimeout(ok,20));assert.equal(lines(p)[0].textContent,'# loose.md')
+})
+test('a step that is not in the text any more: the page says the plan changed',async()=>{
+  const p=await live(some(),{call:msg=>({...texts(msg),open:OPEN.slice(1)})});await s1(p)
+  assert.match(p.$('edNote').textContent,/changed.*Reload/);assert.equal(p.$('edNote').hidden,false)
+  pressLine(p,6);assert.equal(title(p),'sell it')
+  assert.equal((await live()).$('edNote').hidden,true)
+})
+test('with no helper the open steps stand as a list, with the reason, and Retry asks again',async()=>{
+  let down=true
+  const p=await live(some(),{call(msg){if(down)throw Error('503');return texts(msg)}})
+  press(p,'repricer');press(p,'s1')
+  await until(()=>/could not be read/.test(p.$('edNote').textContent),'the reason')
+  const steps=p.$('edText').querySelectorAll('.task')
+  assert.deepEqual(steps.map(b=>b.querySelector('.name').textContent),['which colour?','paint it','sell it','ship it','a gap'])
+  steps[1].onclick();assert.equal(title(p),'paint it')
+  down=false;p.$('edNote').querySelector('button').onclick();await until(()=>lines(p).length===11,'the text')
+  assert.equal(p.$('edNote').hidden,true)
+  const off=await open();await until(()=>/board\.cmd/.test(off.$('edNote').textContent),'not connected')
+})
+test('the step has its text, what it waits for, when it is done and the next step of its plan',async()=>{
+  const p=await live([plan('s1',{...some()[0],step:'2. paint it'})]);press(p,'s1');await until(()=>lines(p).length===11,'text')
+  assert.match(p.$('edStep').textContent,/Waits for.*your answer.*Next step of the plan.*2\. paint it/)
+  pressLine(p,4);assert.match(p.$('edStep').textContent,/Twice\..*Done when.*it is dry/);assert.doesNotMatch(p.$('edStep').textContent,/Next step of the plan/)
+  assert.deepEqual(p.$('edStep').querySelectorAll('.set button').map(b=>[b.textContent,b.at['aria-pressed']]),[['Do','true'],['Tell','false'],['Ask','false']])
+  pressLine(p,7);assert.equal(p.$('edStep').querySelectorAll('.set').length,0);assert.match(p.$('edStep').textContent,/a yes to prod/)
+})
+test('a long step that was cut has its text once',async()=>{
+  const long='word '.repeat(40).trim(),p=await open([plan('one',{items:[{g:'free',title:'word word…',full:long,m:'do',key:1}]})],{maps:[]})
+  assert.equal(p.$('edStep').textContent.split(long).length,2);assert.doesNotMatch(p.$('edStep').textContent,/word…/)
+})
+test('a press on Ask writes the mode of that step, reads the text again and keeps the step',async()=>{
+  const sent=[]
+  const p=await live(some(),{call(msg){sent.push(msg);return msg.action==='text'?(sent.some(m=>m.action==='mode')?{text:TEXT.replace('paint it','paint it [ask]'),open:[{line:4,end:5,key:9}]}:texts(msg)):{key:9,row:{boxes:some()[0].boxes,items:[{g:'word',title:'paint it',id:'2',m:'ask',mode:'ask',key:9}]}}}})
+  await s1(p);pressLine(p,4)
+  await p.$('edStep').querySelectorAll('.set button')[2].onclick()
+  assert.deepEqual(sent.filter(m=>m.action==='mode').map(({file,step,mode})=>({file,step,mode})),[{file:'s1.md',step:2,mode:'ask'}])
+  await until(()=>/\[ask\]/.test(lines(p)[3].textContent),'the new text')
+  assert.equal(title(p),'paint it');assert.deepEqual(on(p),['4','5'])
+  assert.equal(p.$('edStep').querySelectorAll('.set button')[2].at['aria-pressed'],'true')
+  assert.deepEqual(tasks(list(p,'word')),['paint it'])
+})
+test('a plan has the buttons it can do, and none to start it while a chat has it open',async()=>{
+  const p=await open(),buttons=()=>p.$('edStep').querySelector('.actions').kids.map(b=>b.textContent)
+  press(p,'farm');press(p,'other');assert.deepEqual(buttons(),['Continue in terminal','Open plan','Copy line','Details'])
+  press(p,'loose');assert.deepEqual(buttons(),['Open plan','Copy line','Details'])
+})
+test('the last plans stand as tabs, each once, and a tab goes back to its plan',async()=>{
+  const p=await open([...some(),...'abcdef'.split('').map(n=>plan(n))],{maps:[]}),tabs=()=>p.$('edTabs').kids.map(b=>b.textContent)
+  assert.deepEqual(tabs(),['loose.md'])
+  for(const n of 'abcdef')press(p,n)
+  assert.deepEqual(tabs(),['f.md','e.md','d.md','c.md','b.md'])
+  p.$('edTabs').kids[2].onclick();assert.deepEqual(tabs(),['f.md','e.md','d.md','c.md','b.md'])
+  assert.deepEqual(chosen(p),['d']);assert.deepEqual(p.$('edTabs').kids.map(b=>b.at['aria-pressed']),['false','false','true','false','false'])
+})
+test('two plans of one name have their project on the tab',async()=>{
+  const p=await open([plan('a'),plan('a',{id:'plan:farm-a',project:'farm'})],{maps:[]})
+  press(p,'farm');for(const n of nodes(p).filter(n=>nameOf(n)==='a'))n.onclick()
+  assert.deepEqual(p.$('edTabs').kids.map(b=>b.textContent).sort(),['farm / a.md','shop / a.md'])
+})
+test('the running chats stand below, those of no plan too, and only the heading when none runs',async()=>{
+  const p=await open([...some(),{id:'chat:x',title:'free chat',project:'shop',dir:'C:/shop',at:NOON,chats:[{id:'x',name:'free chat',at:NOON,busy:true,open:true}]}])
+  const cells=p.$('edRun').querySelectorAll('tr').slice(1).map(tr=>tr.kids.slice(0,3).map(td=>td.textContent))
+  assert.deepEqual(cells,[['shop','no plan','free chat'],['shop','loose.md','blue whale']])
+  press(p,'farm');p.$('edRun').querySelectorAll('tr')[2].querySelectorAll('button')[0].onclick();assert.deepEqual(chosen(p),['loose'])
+  p.$('edRun').querySelectorAll('tr')[1].querySelector('button').onclick();assert.ok(p.$('panel').open);assert.match(p.$('detail').textContent,/free chat/)
+  const none=await open([plan('a')],{maps:[]});assert.equal(none.$('edRun').querySelectorAll('table').length,0);assert.match(none.$('edRun').textContent,/Running chats/)
+})
+test('the bar below counts steps and chats and says whether the edits are saved',async()=>{
+  const p=await live()
+  assert.deepEqual(p.$('edBar').querySelectorAll('button').map(b=>b.textContent),['1 due','2 wait for you'])
+  assert.match(p.$('edBar').textContent,/1 running/)
+  assert.equal(p.$('edSync').textContent,p.$('sync').textContent);assert.match(p.$('edSync').textContent,/Connected/)
+  p.$('edBar').querySelectorAll('button')[1].onclick();assert.equal(p.$('edTree').hidden,true);assert.deepEqual(tasks(p.$('edLists')),['which colour?','ship it'])
+})
+test('with no open plan the page says so',async()=>{
+  const p=await open([],{maps:[]})
+  assert.match(p.$('edText').textContent,/No plan/)
 })

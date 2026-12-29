@@ -246,13 +246,13 @@ test('only a local capability and a fixed tool in a listed project can launch',a
 })
 // lines: 1 title, 3 a closed step, 4 an open one of two lines, 6 its sub-step, 8 to 10 a fence, 11 and 12 twice the same, 15 a finding
 const TEXT='# a <b>ü</b>\n\n- [x] 1. a\n- [ ] 2. b\n  more of b\n  - [ ] 2a. c\n\n'+'~~~\n- [ ] no step\n~~~\n- [ ] 3. d\n- [ ] 3. d\n\n## Findings\n- [ ] F-1. e (on hold: from 2026-12-26)\n\n## HANDOFF 2026-12-29T09:20Z\n- [ ] quoted\n'
-test('the text of a plan comes as it is, with the line of each open step and the key its mark is set by',t=>{
+test('the text of a plan comes as it is, with the lines of each open step and the key its mark is set by',t=>{
   const dir=project(t),file=path.join(dir,'.task','a-plan.md')
   for(const text of [TEXT,TEXT.replaceAll('\n','\r\n')]){
     fs.writeFileSync(file,text)
     const said=planText(dir,'a-plan.md'),keys=openBoxes(text).map(b=>b.key)
     assert.equal(said.text,text)
-    assert.deepEqual(said.open,[{line:4,key:keys[0]},{line:11},{line:12},{line:15,key:keys[3]}])
+    assert.deepEqual(said.open,[{line:4,end:5,key:keys[0]},{line:11,end:11},{line:12,end:12},{line:15,end:15,key:keys[3]}])
     assert.ok(Number.isInteger(keys[0]) && Number.isInteger(keys[3]))
     for(const {line} of said.open)assert.match(text.split(/\r?\n/)[line-1],/^- \[ \] /)
   }
