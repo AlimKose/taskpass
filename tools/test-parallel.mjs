@@ -16,10 +16,13 @@ if (files.length === 0) {
 }
 // the long form: a short Windows name (RUNNER~1) has a ~, which the tests take for an unexpanded home folder
 const work = mkdtempSync(path.join(realpathSync.native(tmpdir()), 'plugin-test-'))
-// a third of the cores, {1..4}: some tests time out at 5 s on a loaded machine
+// a third of the cores, {1..4}: more of them side by side stall each other
 const lanes = Math.min(4, Math.max(1, Math.floor(availableParallelism() / 3)))
 // a file is cut into shares of about this many tests; every test lands in exactly one share, by its registration order
 const SHARE = 35
+// ms a test may take, unless it names its own `timeoutMs`. The kit gives 5000, and a stall of a loaded machine ate that whole in tests
+// that take 0.4 s; one that hangs still fails
+const LIMIT = 15_000
 const KIT = /^import \{ expect, test \} from 'claude-code\/testing'$/m
 const jobs = files.flatMap(file => {
   const text = readFileSync(path.join(root, 'tests', file), 'utf8')
@@ -33,11 +36,10 @@ function run({ file, k, of, name }) {
   for (const d of ['.claude-plugin', 'hooks', 'src', 'scripts', 'types', 'sounds'])
     if (existsSync(path.join(root, d))) cpSync(path.join(root, d), path.join(dir, d), { recursive: true, filter: s => !/\.test\.\w+$/.test(s) })
   cpSync(path.join(root, 'tests'), path.join(dir, 'tests'), { recursive: true, filter: s => !/\.test\.tsx?$/.test(s) || path.basename(s) === file })
-  if (of > 1) {
-    const p = path.join(dir, 'tests', file)
-    const wrap = `import { expect, test as kitTest } from 'claude-code/testing'; let kitN = 0; const test: any = (...a: any[]) => { if (kitN++ % ${of} === ${k}) (kitTest as any)(...a) }`
-    writeFileSync(p, readFileSync(p, 'utf8').replace(KIT, () => wrap))
-  }
+  // on one line, so the line numbers of a failure stay those of the file
+  const p = path.join(dir, 'tests', file)
+  const wrap = `import { expect, test as kitTest } from 'claude-code/testing'; let kitN = 0; const test: any = (name: string, ...a: any[]) => { if (kitN++ % ${of} === ${k}) (kitTest as any)(name, { timeoutMs: ${LIMIT}, ...(a.length > 1 ? a[0] : {}) }, a.at(-1)) }`
+  writeFileSync(p, readFileSync(p, 'utf8').replace(KIT, () => wrap))
   return new Promise(done => {
     const t0 = Date.now()
     const child = process.platform === 'win32' ? spawn('claude plugin test .', { cwd: dir, shell: true }) : spawn('claude', ['plugin', 'test', '.'], { cwd: dir })

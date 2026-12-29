@@ -17,7 +17,7 @@ claude --plugin-dir ./taskpass
 
 ```sh
 node tools/test-parallel.mjs            # all plugin tests; add a name part to run some: ... title lease
-node --test "tests/*.node.mjs"          # the parts that run in plain Node.js
+node --test "tests/*.node.mjs"          # the parts that run in plain Node.js, and the test of the runner, which needs claude
 node --test "board/*.test.mjs"          # the board, on Windows
 node scripts/handoff.test.mjs scripts/handoff-inject.mjs scripts/handoff-write.mjs <new temp folder>
 node scripts/handoff-check.test.mjs scripts/handoff-check.mjs <new temp folder>

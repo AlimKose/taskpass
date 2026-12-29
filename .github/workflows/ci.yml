@@ -40,6 +40,8 @@ jobs:
       - run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE_VERSION"
       - run: claude plugin validate .
       - run: node tools/test-parallel.mjs
+      # here and not with the script tests: it needs claude
+      - run: node --test tests/runner.node.mjs
 
   scripts:
     name: script tests (${{ matrix.os }})
