@@ -1,7 +1,7 @@
 // One chat drives a plan: the lease, its token and its loss.
 import { expect, test } from 'claude-code/testing'
 import type { World } from './world.ts'
-import { asChat, block, engine, LEASE, lineFor, mount, nl, PLAN, runWorld, saves, sent, settle, start, STEP, stopWith, turn, typedPrompt, work, world } from './world.ts'
+import { asChat, block, cleared, engine, LEASE, lineFor, mount, nl, PLAN, runWorld, saves, sent, settle, start, STEP, stopWith, turn, typedPrompt, work, world } from './world.ts'
 
 type Lease = { session: string; token: number; at: number }
 const lease = (w: World) => w.store[LEASE] as Lease | undefined
@@ -221,6 +221,70 @@ test('a session end frees the lease; the next chat to bind takes it with a highe
   await settle()
   expect(lease(w)?.session).toBe('s2')
   expect(lease(w)!.token).toBe(first!.token + 1)
+})
+
+// session.end is cut after 1.5 s (measured on 2.1.358): on a loaded machine the ended chat's own write does not land
+test('a /clear whose session end could not free the lease: the chat after it frees it, and any chat may take the plan', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  on('session.end', (_: unknown, e: { sessionId: string }) => ({ sessionId: e.sessionId }))
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  const first = lease(w)
+  expect(first?.session).toBe('s1')
+  w.refuse = LEASE
+  await $.session.end({ reason: 'clear', sessionId: 's1', resume: { id: 's1' } } as any)
+  delete w.refuse
+  expect(lease(w)?.at).toBeGreaterThan(0)
+  w.now += 6_000
+  await cleared($, w)
+  expect(lease(w)).toEqual({ session: 's1', token: first!.token, at: 0 })
+  await $.prompt.submit({ text: 'continue from .task/w.md' })
+  await settle()
+  expect(lease(w)?.session).toBe('s2')
+  expect(lease(w)!.token).toBe(first!.token + 1)
+})
+
+test('a /clear leaves the lease of a plan another chat drives as it is', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  const other = { session: 's9', token: 7, at: w.now }
+  w.store[LEASE] = { ...other }
+  await cleared($, w)
+  expect(lease(w)).toEqual(other)
+})
+
+test('a chat told to continue a plan its folder does not hold keeps no lease on it once the bond is gone', async ($, on) => {
+  const w = world({ msg: 40_000, files: { 'w.md': PLAN } })
+  delete w.store['bond:s1']
+  engine(on, w)
+  await start($, w)
+  await $.prompt.submit({ text: 'continue from .task/far.md' })
+  await settle()
+  await $.turn.complete(turn)
+  await settle()
+  expect(w.store['bond:s1']).toBeUndefined()
+  expect((w.store['lease:c:/repo#far.md'] as Lease | undefined)?.at ?? 0).toBe(0)
+})
+
+test('a plan file away for more than a minute lets the lease go with the bond', async ($, on) => {
+  const w = world({ msg: 40_000, files: { 'w.md': PLAN } })
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(lease(w)?.session).toBe('s1')
+  delete w.files!['w.md']
+  await $.turn.complete(turn)
+  await settle()
+  expect(lease(w)?.at).toBeGreaterThan(0)
+  w.now += 61_000
+  await $.turn.complete(turn)
+  await settle()
+  expect(w.store['bond:s1']).toBeUndefined()
+  expect(lease(w)?.at).toBe(0)
 })
 
 test('a store that refuses the lease write counts as not held: no send, no save; the next turn end that gets it sends', async ($, on) => {
