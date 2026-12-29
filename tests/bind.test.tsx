@@ -384,6 +384,20 @@ test('a pasted saved label names the saved file, not the file the old chat stays
   expect(await fileLine($)).toBe('b.md')
 })
 
+test('a pasted answer that names a handoff archive beside its one plan binds that plan', async ($, on) => {
+  const w = world({ files: { 'a.md': older, 'b.md': newer, 'handoff-archive.md': '# a' } })
+  w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
+  engine(on, w)
+  await start($, w)
+  expect(namedFile('old notes in .task/handoff-archive.md\nsaved: .task/b.md')).toBe('b.md')
+  expect(namedFile('old notes in .task/handoff-archive.md')).toBeNull()
+  expect(namedFile('.task/handoff-archive.md, .task/a.md and .task/b.md')).toBeNull()
+  await $.prompt.submit({ text: '<pasted_content>\nold notes in .task/handoff-archive.md\n\nsaved: .task/b.md\n</pasted_content>' })
+  await settle()
+  await $.turn.complete(turn)
+  expect(await fileLine($)).toBe('b.md')
+})
+
 // a plan written by a command is as much the chat's as one written by Write
 const shell = async ($: any, w: World, command: string, does: () => void, more: object = {}) => {
   w.tool = () => {

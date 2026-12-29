@@ -136,6 +136,10 @@ ok('prompt: no block for a long prompt without the word, two files, an archive, 
   assert.equal(run({ hook_event_name: 'UserPromptSubmit', session_id: fresh(), prompt: 'continue .task/missing.md' }), null);
 });
 
+ok('prompt: an archive named beside the one plan does not hide the plan', () => {
+  assert.match(run({ hook_event_name: 'UserPromptSubmit', session_id: fresh(), prompt: 'notes in .task/handoff-archive.md, saved: .task/b.md' }), /b state/);
+});
+
 ok('copied lines stop at their bounds', () => {
   const many = ['# C', '', ...Array.from({ length: 30 }, (_, i) => `Decision: d${i} ${'y'.repeat(280)}`), ...Array.from({ length: 15 }, (_, i) => `- [ ] ${i}. s`), '', '## HANDOFF 2026-11-01T10:00Z · c', 'Where: c', 'Next: c', ''].join('\n');
   fs.writeFileSync(path.join(work, '.task', 'c.md'), many);
