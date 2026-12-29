@@ -7,6 +7,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Added
 
+- `/taskpass cpu on` shows on each chat's row how much of the machine's CPU that chat and all it started takes, `cpu off` hides it. Point at it for
+  its memory and its processes. One look at the process list each 30 seconds serves all open chats. It is off until you type it, and works on
+  Windows only.
 - A mark in a plan's box says how you want that step done. `[ask]`: Auto never sends it and goes on with the next free step. `[tell]`: Auto sends it
   and Claude is told to say what it did. `[do]`, or no mark, is as before. The board's first page lists the `[ask]` steps under Decisions.
 - The board's first page has four buttons, Do, Tell, Ask and On hold, that count all open steps by their mode and list them. In the card of a

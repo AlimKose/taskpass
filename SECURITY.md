@@ -14,7 +14,9 @@ Like every Claude Code plugin with hooks, it runs code with your user's permissi
 
 - reads and writes `.md` files in your project's `.task` folder,
 - runs `git` to read status and history. It commits only when `handoff-write.mjs` is called with `--commit`,
-- runs `node` for its own scripts, and on Windows `powershell` (sound, finding the VS Code window) and `cmd` (opening a tab),
+- runs `node` for its own scripts, and on Windows `powershell` (sound, finding the VS Code window, the CPU figure) and `cmd` (opening a tab),
+- reads the list of running processes and the small `sessions/<pid>.json` files in your Claude Code config folder **only while you have
+  `/taskpass cpu on`**, to tell which process belongs to which chat,
 - sends prompts and `/clear` by itself **only when you turned Auto on** for that plan,
 - edits the VS Code extension's files **only when you turned `font_patch` on**.
 

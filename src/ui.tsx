@@ -3,11 +3,12 @@ import { runningCount } from './running.ts'
 import { atom, read, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { Above, AutoChat, AutoLog, BandSettings, Check, CtxView, Folds, Hold, Mode, Reading, Renew, Running, SoundCfg, Steps, TaskItem } from '../types'
+import type { Above, AutoChat, AutoLog, BandSettings, Check, CpuView, CtxView, Folds, Hold, Mode, Reading, Renew, Running, SoundCfg, Steps, TaskItem } from '../types'
 import { answerFresh, pressFree, setLimit, toggleAuto } from './auto.ts'
 import { askKind, fresh } from './block.ts'
 import { CHECK_PCT, CHECK_TEXT, checkWait, planFault, planReady } from './check.ts'
 import { countUse, num, showContext, USE_DAYS } from './context.ts'
+import { cpuColor, cpuText } from './cpu.ts'
 import { HANDOFF_TEXT } from './handoff.ts'
 import { BADGE_H, checkMark, HELP_BLUE, LOGO, LOGO_H, LOGO_W, RING, RING_H, RING_W, runBadge, tasksAlarm } from './icons.ts'
 import { autoLastText, holdText, stopText } from './log.ts'
@@ -23,6 +24,7 @@ import { age, cutWords, k, since } from './text.ts'
 const reading = atom({ plugin: 'taskpass', key: 'reading' } as const, null)
 const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
 const soundCfg: Atom<SoundCfg> = atom({ plugin: 'taskpass', key: 'sound' } as const, SOUND_DEFAULTS)
+const cpu: Atom<CpuView | null> = atom({ plugin: 'taskpass', key: 'cpu' } as const, null)
 const soundFail: Atom<boolean> = atom({ plugin: 'taskpass', key: 'soundFail' } as const, false)
 const ringing: Atom<boolean> = atom({ plugin: 'taskpass', key: 'ringing' } as const, false)
 const autoChat: Atom<AutoChat> = atom({ plugin: 'taskpass', key: 'autoChat' } as const, AUTO_DEFAULTS)
@@ -61,13 +63,14 @@ const RENEW_LABEL: Record<Renew, string> = { tab: 'New tab', clear: 'Clear' }
 export const TASKS_PANE = 'tasks'
 export const HELP_PANE = 'help'
 // the words of /taskpass (command.ts)
-export const USAGE = `Usage: /taskpass auto on|off · limit ${MAX_PICKS.join('|')} · threshold ${STEPS.map(n => n / 1000).join('|')} · accept on|off · on|off · plan · sound · help`
+export const USAGE = `Usage: /taskpass auto on|off · limit ${MAX_PICKS.join('|')} · threshold ${STEPS.map(n => n / 1000).join('|')} · accept on|off · cpu on|off · on|off · plan · sound · help`
 // one line per item of taskpass: the hover row and the [?] pane read this table
 const HELP = [
   { id: 'logo', name: 'Logo', text: 'taskpass: works through a plan step by step, across as many chats as it takes. Start: turn the mode On, ask for the work, read the plan Claude writes, then press Auto.' },
   { id: 'ctx', name: 'c', text: 'Tokens the model reads on every turn: the whole context. Click to see what fills it, item by item, and what could be cut; the list is read when you click and is not sent to Claude.' },
   { id: 'msg', name: 'm', text: 'Conversation tokens. A new chat drops these; the colour warns at the threshold.' },
   { id: 'age', name: 'h', text: 'Age of the newest handoff block of this chat\'s .task file. Claude saves one at the end of an answer; past the threshold, with none newer than the last commit, Save handoff stands here.' },
+  { id: 'cpu', name: 'cpu', text: 'CPU this chat and all it started took of the whole machine between the last two looks, about 30 seconds apart. One look serves every open chat. Yellow: 25% or more in three looks in a row; red: 50%. A dash: not known yet. A command that starts and ends between two looks is not counted. /taskpass cpu on and /taskpass cpu off switch it for every chat; off until you do. Windows only.' },
   { id: 'handoff', name: 'Save handoff', text: 'Click to ask this chat to write its handoff block now. Shows in place of h past the threshold, while the newest block is older than the last commit or there is none.' },
   { id: 'mode', name: 'On / Off', text: "This chat's mode; a click changes no other chat. Off, the default after an install: taskpass says and starts nothing, no plan rule, no notes, no buttons, no Auto; it still keeps the chat's record, its plan file, title and saved handoff. On, the first thing to press: Claude writes work of more than one step as a plan file, and the buttons are here." },
   { id: 'step', name: '300k', text: "This chat's threshold in conversation tokens. Click to change it, 50k to 400k. A new chat in this folder starts from the last value clicked here; a chat Auto or a button hands over to keeps this one." },
@@ -85,7 +88,7 @@ const HELP = [
   { id: 'sound', name: '♪', text: 'Opens the Sound pane: turn the turn-end sound on or off and pick its tone; a pick plays once. A subagent that reports while others still work plays nothing; the last one does. Off until you turn it on; one value for every chat, whatever the mode. Windows only.' },
   { id: 'ring', name: 'Alarm clock ×', text: "Rings when a turn ends or Claude waits for you, in every mode; turns taskpass sent itself under Auto raise none. Press × or send your next prompt to stop it." },
   { id: 'help', name: '?', text: 'Shows this list.' },
-  { id: 'command', name: '/taskpass', text: 'The same by typing, at any width and while Claude works: auto on, auto off, limit 5 to 100, threshold 50 to 400, accept on, accept off, on, off, plan, sound, help. The answer is a short message on the screen; nothing is sent to Claude.' },
+  { id: 'command', name: '/taskpass', text: 'The same by typing, at any width and while Claude works: auto on, auto off, limit 5 to 100, threshold 50 to 400, accept on, accept off, cpu on, cpu off, on, off, plan, sound, help. The answer is a short message on the screen; nothing is sent to Claude.' },
 ] as const
 // the API sizes space in whole cells and VS Code refuses Text size; a thin space is the narrowest gap it can draw
 const GAP = '\u2009'
@@ -134,6 +137,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
   if (e.props.hasSurvey || r === null) return next(e)
   const s = await read($, settings)
   const snd = await read($, soundCfg)
+  const load = await read($, cpu)
   const ring = await read($, ringing)
   const a = await read($, autoChat)
   const g = await read($, goalNote)
@@ -266,7 +270,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
     <Box flexDirection="column">
       {(vscode ? HELP : []).map(item => (
         <Box key={`hint-${item.id}`} display="none" hover={{ scope: `tip-${item.id}`, display: 'flex' }}>
-          <Text dimColor>{item.id === 'mode' ? `Now ${MODE_LABEL[s.mode]}. ${item.text}` : item.id === 'handoff' && r.blockAt !== null ? `Now ${handoffAge}. ${item.text}` : item.id === 'busy' ? busyHint : item.id === 'oto' ? autoHint : item.id === 'tasks' ? `${tasksHint}${item.text}` : item.text}</Text>
+          <Text dimColor>{item.id === 'mode' ? `Now ${MODE_LABEL[s.mode]}. ${item.text}` : item.id === 'handoff' && r.blockAt !== null ? `Now ${handoffAge}. ${item.text}` : item.id === 'cpu' && load !== null && load.n !== null ? `Now ${load.n} ${load.n === 1 ? 'process' : 'processes'}, ${load.mb} MB of memory. ${item.text}` : item.id === 'busy' ? busyHint : item.id === 'oto' ? autoHint : item.id === 'tasks' ? `${tasksHint}${item.text}` : item.text}</Text>
         </Box>
       ))}
       <Box key="row" flexWrap="wrap" alignItems="center" columnGap={ROW_GAP} rowGap={ROW_LINE_GAP}>
@@ -292,6 +296,8 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
           ) : (
             tip('age', <Text dimColor>{handoffAge}</Text>)
           )}
+          {load !== null ? <Text dimColor> · </Text> : null}
+          {load !== null ? tip('cpu', <Text color={cpuColor(load)} dimColor={cpuColor(load) === undefined}>{cpuText(load)}</Text>) : null}
         </Box>
         <Box key="row-mode" {...framed}>
           {tip(

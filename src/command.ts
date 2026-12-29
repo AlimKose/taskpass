@@ -5,6 +5,7 @@ import type { Atom } from 'claude-code'
 
 import type { Above, BandSettings, Check } from '../types'
 import { setLimit } from './auto.ts'
+import { setCpu } from './cpu.ts'
 import { boundFile } from './place.ts'
 import { loadPlans } from './plans-pane.tsx'
 import { boundAuto, setSettings } from './settings.ts'
@@ -81,6 +82,7 @@ export async function runWords($: any, args: string, shown?: { isFullscreen: boo
   }
   if (words.length === 2 && word === 'auto' && on !== null) return void $.clock.after(AFTER_MS, () => void wantAuto($, on).catch(() => {}))
   if (words.length === 2 && word === 'accept' && on !== null) return setPlan($, a => ((a.accept === true) === on ? a : flipAccept(a)), file => `Accept is ${is} for .task/${file}`)
+  if (words.length === 2 && word === 'cpu' && on !== null) return void $.ui.toast(`taskpass: ${await setCpu($, on)}`)
   const max = words.length === 2 && word === 'limit' ? MAX_PICKS.find(n => String(n) === value) : undefined
   if (max !== undefined) return setPlan($, a => ({ ...a, max }), file => `limit ${max} for .task/${file}`)
   // in thousands, with or without the k the row shows
