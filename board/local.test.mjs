@@ -280,6 +280,23 @@ test('the text of a plan comes with the line of its open question, of the newest
   const text=head+block('2026-12-28',long);fs.writeFileSync(file,text)
   assert.equal(planText(dir,'a-plan.md').ask.title,itemsOf(readPlan('a-plan.md',text,fs.statSync(file)),'2026-12-29').find(i=>i.ask).title)
 })
+test('the text of a plan comes with the line of the next step its newest handoff names, and its title as the page lists it',t=>{
+  const dir=project(t),file=path.join(dir,'.task','a-plan.md')
+  const block=(day,next)=>'\n## HANDOFF '+day+'T10:00Z · abc\nWhere: here\nNext: '+next+'\nPitfall: -\nOpen question: -\n'
+  const said=text=>{fs.writeFileSync(file,text);return planText(dir,'a-plan.md')}
+  const head='# a\n- [ ] 1. a\nNext: not in a handoff\n',own='**Ali** says the word, then prod\'a deploy. More of it.'
+  for(const end of ['\n','\r\n']){
+    const as=s=>s.replaceAll('\n',end)
+    // lines: 1 to 3 the head, 5 the block, 7 its next step; the next block starts 6 lines further
+    assert.deepEqual(said(as(head+block('2026-12-28',own))).next,{line:7,title:"Ali says the word, then prod'a deploy."})
+    assert.deepEqual(said(as(head+block('2026-12-27','old')+block('2026-12-28','new')+'\n## Notes\nNext: later\n')).next,{line:13,title:'new'})
+  }
+  for(const none of ['-',''])assert.equal(said(head+block('2026-12-27','old')+block('2026-12-28',none)).next,undefined,none)
+  assert.equal(said(head).next,undefined)
+  // the same title as the row of the page, which has no key
+  const text=head+block('2026-12-28',own),row=itemsOf(readPlan('a-plan.md',text,(fs.writeFileSync(file,text),fs.statSync(file))),'2026-12-29').find(i=>i.step)
+  assert.equal(row.key,undefined);assert.equal(row.m,undefined);assert.equal(said(text).next.title,row.title)
+})
 test('no text of another file, of one behind a link or of one that is too large',t=>{
   const dir=project(t),far=project(t),task=path.join(dir,'.task')
   for(const bad of ['gone.md','../a-plan.md','.task/a-plan.md','a.txt','',null,7])assert.throws(()=>planText(dir,bad),String(bad))

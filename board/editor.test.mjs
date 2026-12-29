@@ -169,6 +169,22 @@ test('the open question is marked in the text from a list and from its line, and
     pressLine(q,4);pressLine(q,16);assert.equal(title(q),'paint it')
   }
 })
+test('a next step in words of its own is marked on the line of its handoff, a newer one is not taken for it, and one that is a step stays with its box',async()=>{
+  const text='# n\n- [ ] 1. go on\n\n## HANDOFF 2026-12-28T09:00Z\nWhere: here\nNext: Ali says the word\nPitfall: -\nOpen question: -\n'
+  const mine={g:'word',title:'Ali says the word',live:true,step:true},box={g:'free',title:'go on',id:'1',m:'do',key:1}
+  const see=async(items,next)=>{const p=await live([plan('n',{items})],{maps:[],call:()=>({text,open:[{line:2,end:2,key:1}],...(next?{next}:{})})});await until(()=>lines(p).length===9,'the text');return p}
+  const todo=(p,n)=>lines(p)[n-1].className.split(' ').includes('todo')
+  const p=await see([mine,box],{line:6,title:'Ali says the word'})
+  assert.equal(title(p),'Ali says the word');assert.deepEqual(on(p),['6']);assert.ok(todo(p,6));assert.equal(p.$('edNote').hidden,true)
+  pressLine(p,2);assert.deepEqual(on(p),['2']);pressLine(p,6);assert.equal(title(p),'Ali says the word');assert.deepEqual(on(p),['6'])
+  for(const next of [{line:6,title:'another'},undefined]){
+    const q=await see([mine,box],next);assert.deepEqual(on(q),[]);assert.ok(!todo(q,6));assert.match(q.$('edNote').textContent,/changed.*Reload/)
+  }
+  // the next step is the box itself, or a box of two alike, which has no key: no line of the handoff is one to press, and nothing changed
+  for(const same of [{...box,step:true},{g:'free',title:'go on',m:'do',step:true}]){
+    const q=await see([same],{line:6,title:'go on'});assert.ok(!todo(q,6));assert.equal(q.$('edNote').hidden,true)
+  }
+})
 test('with no helper the open steps stand as a list, with the reason, and Retry asks again',async()=>{
   let down=true
   const p=await live(some(),{call(msg){if(down)throw Error('503');return texts(msg)}})
