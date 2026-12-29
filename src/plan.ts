@@ -310,6 +310,11 @@ export function openBoxes(text: string): OpenBox[] {
     }
   })
 }
+// where each box of openBoxes stands, in the same order: its line, from 1, and its key
+export function openLines(text: string): { line: number; key?: number }[] {
+  const at = openTop(scanPlan(text))
+  return openBoxes(text).map(({ key }, i) => ({ line: (at[i]?.b as PlanBox).at + 1, ...(key !== undefined ? { key } : {}) }))
+}
 // the open outermost boxes with their place i in the list they stand in
 const openTop = ({ boxes, found }: Pick<ReturnType<typeof scanPlan>, 'boxes' | 'found'>) => [boxes, found].flatMap(all => {
   const top = outermost(all)[0]?.indent
