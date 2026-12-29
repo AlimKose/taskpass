@@ -192,10 +192,12 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     }))
   }
 
-  // the text on the page: { lines, open }, null while there is none. open = where the steps stand, and the question with its title.
+  // the text on the page: { lines, open }, null while there is none. open = where the steps stand, and what the handoff names, by its title.
   // asked = which question an answer is for
   let doc=null,asked=0,lit=[]
-  const stands=(o,i)=>i.ask?o.ask===i.title:i.key!==undefined&&o.key===i.key
+  // what an item of the page is found by in the text: its key, or its title for what only the handoff says. A box of two alike has neither
+  const by=i=>i.key!==undefined?['key',i.key]:i.ask?['ask',i.title]:i.step&&i.m===undefined?['next',i.title]:null
+  const stands=(o,i)=>{const b=by(i);return !!b&&o[b[0]]===b[1]}
   function say(words,name,fn){
     $('edNote').hidden=!words
     $('edNote').replaceChildren(...(words?[node('span',words),...(name?[btn(name,fn)]:[])]:[]))
@@ -215,7 +217,8 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
       drawn=drawn.filter(({b})=>!box.contains(b))
       return box.replaceChildren(el('div','steps',...(r.items??[]).map(i=>task({r,i},stateOf(i)[1]))))
     }
-    const places=[...got.open,...(got.ask?[{line:got.ask.line,end:got.ask.line,ask:got.ask.title}]:[])],first=new Set(places.map(o=>o.line))
+    const items=r.items??[],named=['ask','next'].filter(k=>got[k]).map(k=>({line:got[k].line,end:got[k].line,[k]:got[k].title})).filter(o=>items.some(i=>stands(o,i)))
+    const places=[...got.open,...named],first=new Set(places.map(o=>o.line))
     // a done step is dim with its wrapped lines
     let done=false
     doc={open:places,lines:got.text.split(/\r?\n/).map((s,i)=>{
@@ -228,7 +231,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
     const parts=[]
     for(let i=0;i<doc.lines.length;i+=PART){const some=doc.lines.slice(i,i+PART),p=el('div','part',...some);p.style.containIntrinsicSize='auto '+some.length*22+'px';parts.push(p)}
     box.replaceChildren(...parts)
-    if((r.items??[]).some(i=>(i.ask||i.key!==undefined)&&!places.some(o=>stands(o,i))))say('The plan changed since this page was made.','Reload the page',()=>location.reload())
+    if(items.some(i=>by(i)&&!places.some(o=>stands(o,i))))say('The plan changed since this page was made.','Reload the page',()=>location.reload())
     else say('')
     mark(same?null:'center')
     if(same)box.scrollTop=top

@@ -343,14 +343,23 @@ export function boxRenewal(text: string, block: Block, steps: Steps | null): Rea
 
 // the question the newest block leaves open, as written; null for an empty field and one that says there is none. For what is shown and
 // listed: Auto goes on at a bare '-' alone (newestBlock)
-export const openAsk = (text: string): string | null => askAt(text)?.ask ?? null
+export const openAsk = (text: string): string | null => askAt(text)?.said ?? null
 // the same with the line it stands on, from 1
-export function askAt(text: string): { ask: string; line: number } | null {
+export function askAt(text: string): Said | null {
+  const at = fieldAt(text, QUESTION_FIELD)
+  return at === null || NO_QUESTION.test(at.said) ? null : at
+}
+// the next step the newest block names, and its line
+export function nextAt(text: string): Said | null {
+  const at = fieldAt(text, NEXT_FIELD)
+  return at?.said === '-' ? null : at
+}
+type Said = { said: string; line: number }
+function fieldAt(text: string, field: RegExp): Said | null {
   const latest = newestBody(text)
-  const m = latest && QUESTION_FIELD.exec(latest.body)
-  const ask = m?.[1]?.trim() ?? ''
-  if (!m || ask === '' || NO_QUESTION.test(ask)) return null
-  return { ask, line: text.slice(0, latest.from + m.index).split('\n').length }
+  const m = latest && field.exec(latest.body)
+  const said = m?.[1]?.trim() ?? ''
+  return m && said !== '' ? { said, line: text.slice(0, latest.from + m.index).split('\n').length } : null
 }
 
 export function withItems(text: string, latest: Block): Block {
