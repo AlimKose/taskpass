@@ -2,7 +2,7 @@
 // buttons are the ones the board has for a plan, and the mode of a step. It is put into the page as text, so it uses nothing from outside its own body but
 // what it is given: pinned and away say what the person set for a row, acts(r) gives the buttons a row can have,
 // setMode(r,key,mode) writes a mark into the plan and gives the step's new key. Overview has a circle when hours are known.
-export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
+export function nowPage({$,node,btn,working,rows,now,pinned,away,acts,setMode,circle}){
   const DAY=86400000,SHOWN=200,TOP=3
   const PATHS={
     due:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM12 6v6l4 2',
@@ -81,7 +81,7 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
     return m?span('mode '+m,icon(m),MODES[m]):span('mode')
   }
   function when(s){
-    if(s.g==='run')return span('when do','Writing')
+    if(s.g==='run')return span('when run',working(),'Writing')
     if(s.day)return span('when'+(s.late?' bad':''),dayName(s.day))
     const w=span('when',s.r.at===undefined?'':date(s.r.at));w.title='Last activity of the plan'
     return w
@@ -194,11 +194,11 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
     if(area.hidden)return
     const links=el('div','chats')
     for(const s of chats.slice(0,SHOWN)){
-      const chat=press('chat',()=>go('run',{target:s}),span('project',s.r.project),span('dim',s.title))
+      const chat=press('chat',()=>go('run',{target:s}),working(),span('project',s.r.project),span('dim',s.title))
       chat.title=s.r.project+' · '+s.title
       links.append(chat)
     }
-    area.append(el('div','head',span('do',icon('run')),node('h2','Running'),span('count',String(chats.length))),links,press('link',()=>go('run'),'View all',icon('arrow')))
+    area.append(el('div','head',span('dim',icon('run')),node('h2','Running'),span('count',String(chats.length))),links,press('link',()=>go('run'),'View all',icon('arrow')))
   }
   function detail(){
     const d=$('step'),s=picked
@@ -282,84 +282,87 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
 // what Now and Plans share stands in taskpass.mjs
 export const nowCss=`
 #now{
+  gap:0;padding:0 16px 0 4px;
   .find{display:flex;align-items:center;margin:10px 12px 6px;position:relative}
   .find input{flex:1;padding-right:30px}
   .find kbd{position:absolute;right:6px}
   #nowProject{margin:0 12px 8px}
-  .left{overflow:auto}
-  .left h3{margin:10px 14px 2px;font-weight:600}
+  .left{overflow:auto;border:0}
+  .left h3{margin:10px 14px 2px;font-weight:500}
   .lists{padding:4px 0}
-  .lists+.lists{border-top:1px solid var(--c-edge)}
-  .lists button{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 14px;text-align:left}
+  .lists+.lists{margin-top:6px}
+  .lists button{display:flex;align-items:center;gap:9px;width:calc(100% - 16px);height:30px;margin:0 8px;padding:0 8px;border-radius:var(--r);text-align:left}
   .lists .label{flex:1}
-  .lists button:not(.due,.word,.run,.do,.tell,.ask,.hold) svg{color:var(--c-dim)}
-  .lists .due svg{color:var(--c-bad)}.lists .run svg{color:var(--c-go)}
+  .lists svg{color:var(--c-dim)}.lists [aria-pressed=true] svg{color:var(--c-text)}
   .lists :is(.label,strong){color:var(--c-text)}
   .lists strong{font-weight:400;color:var(--c-dim)}
-  .lists [aria-pressed=true]{background:var(--c-fill);box-shadow:inset 2px 0 var(--c-acc)}
+  .lists [aria-pressed=true]{background:var(--c-bg);box-shadow:var(--lift);font-weight:500}
   .hints{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:auto;padding:12px 14px;font-size:12px;color:var(--c-dim)}
   .hints span{display:flex;gap:4px}
-  .desk{grid-template-rows:36px auto minmax(0,1fr)}
-  .strip button{display:flex;flex:none;align-items:center;gap:7px}
+  .desk{grid-template-rows:auto auto minmax(0,1fr);column-gap:12px}
+  .strip{gap:6px;padding:2px 1px 10px;border:0}
+  .strip button{display:flex;flex:none;align-items:center;gap:7px;height:30px;padding:0 12px;border:0;border-radius:var(--r)}
+  .strip [aria-pressed=true]{box-shadow:var(--lift)}
   .strip .late span{color:var(--c-bad)}
   #groups,.side{grid-row:3}
-  #groups{overflow:auto;padding-bottom:20px}
+  #groups{overflow:auto;padding:4px 6px 12px}
+  .side{border:0}
+  :is(#groups,.side){margin:1px 1px 12px;background:var(--c-bg);border-radius:var(--card);box-shadow:var(--lift)}
   .overview{grid-column:1/-1;display:grid;grid-template-rows:minmax(0,1fr) auto;padding:12px 16px 0}
   .overview .around{height:100%}
   .overview .note{padding:8px 0;text-align:center}
-  .head{display:flex;align-items:center;gap:8px;height:34px;padding:0 16px}
-  .head h2{font-size:14px;font-weight:600}
-  .head .count{padding:1px 6px;border-radius:6px;background:var(--c-fill);font-size:12px}
-  section{padding-top:6px}
-  section+section{margin-top:8px;border-top:1px solid var(--c-edge)}
+  .head{display:flex;align-items:center;gap:8px;height:36px;padding:0 10px}
+  .head h2{font-size:13px}
+  .head svg{color:var(--c-dim)}
+  .head .count{font-size:12px}
+  section+section{margin-top:8px}
   .link{color:var(--c-b);display:flex;align-items:center;gap:2px}
   .link:hover{background:none;text-decoration:underline}
   .link svg{width:14px;height:14px}
   .end{margin-left:auto}
-  .note{padding:0 16px 8px;color:var(--c-dim)}
-  .step{display:grid;grid-template-columns:minmax(0,1fr) 78px 58px;align-items:center;gap:12px;width:100%;padding:6px 16px;text-align:left;white-space:normal}
-  .step[aria-selected=true]{background:color-mix(in srgb,var(--c-b) 9%,var(--c-bg));box-shadow:inset 3px 0 var(--c-acc)}
-  .step[aria-selected=true] .name{font-weight:600}
-  .name{display:block;overflow-wrap:anywhere;line-height:1.38}
+  .note{padding:0 10px 8px;color:var(--c-dim)}
+  .step{display:grid;grid-template-columns:minmax(0,1fr) 88px 70px;align-items:center;gap:12px;width:100%;min-height:40px;padding:8px 10px;border-radius:var(--r);text-align:left;white-space:normal}
+  .step:hover:not([aria-selected=true]){background:var(--c-side)}
+  .step[aria-selected=true]{background:var(--c-fill)}
+  /* the plan stands beside the step, and below it where the line is too short for both: nothing is cut */
+  .text{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
+  .name{font-weight:500;overflow-wrap:anywhere;line-height:20px}
   .meta{display:flex;flex-wrap:wrap;gap:0 6px;font-size:12px;color:var(--c-dim);overflow-wrap:anywhere}
   .meta i:before{content:"·"}.meta i{font-style:normal}
-  .mode{display:flex;align-items:center;gap:6px}
-  .when{text-align:right;color:var(--c-dim);white-space:nowrap}.when.bad{color:var(--c-bad)}.when.do{color:var(--c-go)}
-  .reason,.open{margin-top:12px}.open{color:var(--c-go)}
+  .mode{display:flex;align-items:center;justify-self:start;gap:5px;font-size:12px;font-weight:500}
+  .mode:not(:empty){padding:2px 7px 2px 5px;border-radius:5px;background:color-mix(in srgb,currentColor 10%,var(--c-bg))}
+  .mode svg{width:13px;height:13px}
+  .when{text-align:right;color:var(--c-dim);white-space:nowrap}.when.bad{color:var(--c-bad)}.when.run{display:flex;align-items:center;justify-content:flex-end;gap:6px;color:var(--c-run)}
+  .reason,.open{margin-top:12px}.open{color:var(--c-dim)}
   .blank{padding:42px 16px;text-align:center;color:var(--c-dim)}
   .blank h2{color:var(--c-text);margin-bottom:6px}
   .blank .link{margin:12px auto 0}
-  #running{grid-column:1/-1;grid-row:2;display:flex;align-items:center;border-bottom:1px solid var(--c-edge);padding:5px 14px;gap:14px}
+  #running{grid-column:1/-1;grid-row:2;display:flex;align-items:center;margin:0 1px 10px;padding:0 0 0 10px;gap:12px}
   #running .head,#running .link{flex:none;height:34px;padding:0}
   #running h2{font-size:13px}
-  .chats{flex:1;display:flex;gap:6px;overflow:auto hidden}
-  .chat{flex:none;display:flex;align-items:center;gap:7px;max-width:min(100%,280px);height:32px;padding:0 10px;border:1px solid var(--c-edge);border-radius:5px}
-  .chat:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--c-go)}
+  .chats{flex:1;display:flex;gap:8px;padding:2px;overflow:auto hidden}
+  .chat{flex:none;display:flex;align-items:center;gap:7px;max-width:min(100%,280px);height:28px;padding:0 10px;border-radius:var(--r);background:var(--c-bg);box-shadow:var(--lift)}
   .chat span{overflow:hidden;text-overflow:ellipsis}
-  .chat .project{flex-shrink:0;max-width:48%;font-weight:600}
-  @media(max-width:1120px){
-    .step{grid-template-columns:minmax(0,1fr) auto;gap:4px 8px}
-    .text{grid-column:1/-1}
-  }
+  .chat .project{flex-shrink:0;max-width:48%;font-weight:500}
   @media(min-width:801px) and (max-width:1120px){
     grid-template-columns:204px minmax(0,1fr);
     .desk{grid-template-columns:minmax(0,1fr) 264px}
   }
   @media(max-width:800px){
-    grid-template-rows:auto minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);padding:0 8px;
     .left{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:6px;max-height:30vh}
     .find,#nowProject{margin:0}
     .lists{grid-column:1/-1;display:flex;gap:2px;overflow:auto;padding:0}
-    .lists+.lists{border:0}
-    .lists button{flex:auto;width:auto;justify-content:center;gap:5px;padding:0 6px}
+    .lists+.lists{margin:0}
+    .lists button{flex:auto;width:auto;margin:0;justify-content:center;gap:5px;padding:0 6px}
     .lists .label{flex:none}
     .left h3,.hints,#views svg,#modes svg,.find kbd{display:none}
     .find input{padding-right:6px}
-    .desk{grid-template-rows:36px auto minmax(0,1fr) minmax(0,38%)}
+    .desk{grid-template-rows:auto auto minmax(0,1fr) minmax(0,38%)}
     .desk:has(.side[hidden]) #groups{grid-row:3/-1;grid-column:1/-1}
     .side{grid-row:4;padding:10px 12px}
-    .step{padding:8px 12px}
-    .head{padding:0 12px}
+    .step{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}
+    .text{grid-column:1/-1}
     #running{flex-wrap:wrap;padding:4px 10px 6px;gap:0 8px}
     #running .head,#running .link{height:26px}
     #running .link{margin-left:auto}

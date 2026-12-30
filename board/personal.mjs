@@ -74,6 +74,13 @@ export async function start(){
     return x
   }
   const btn=(s,fn,cls)=>{const b=node('button',s,cls);b.onclick=fn;return b}
+  // the mark of a chat that writes; with words where no text beside it says so
+  const working=words=>{
+    const m=node('span',null,'works')
+    for(let i=0;i<9;i++)m.append(node('i'))
+    if(words){m.title=words;m.setAttribute('role','img');m.setAttribute('aria-label',words)}else m.setAttribute('aria-hidden','true')
+    return m
+  }
   const link=(s,url,cls)=>{const a=node('a',s,cls);a.href=url;a.title=url;return a}
   const fmt=n=>new Date(n).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
   const {rows,access,now,maps,hours}=JSON.parse($('data').textContent)
@@ -439,7 +446,8 @@ export async function start(){
       const title=r.chats[0]?.name || r.title
       const pick=btn(title,()=>detail(r),'pick')
       pick.title=title+' · '+(r.next || r.left || 'View details')
-      if(r.open)pick.prepend(node('i',null,'dot'))
+      if(r.chats.some(c=>c.busy))pick.prepend(working('A chat writes now'))
+      else if(r.open)pick.prepend(node('i',null,'dot'))
       if(r.chats[0]?.warning)pick.prepend(node('span','Check','flag check'))
       const who=node('div',null,'who')
       who.append(pick,r.file?viewPlan(r,null,'.task/'+r.file,'file'):node('span','Unlinked','file'))
@@ -477,7 +485,13 @@ export async function start(){
       if(location.hash)location.hash=''
       first.show(g)
     });b.title='View all';return b}
-    $('edCounts').replaceChildren(count('due','due'),count('word',of('word')===1?'waits for you':'wait for you'),node('span',rows.reduce((n,r)=>n+r.chats.filter(c=>c.busy).length,0)+' running'))
+    const writing=rows.reduce((n,r)=>n+r.chats.filter(c=>c.busy).length,0),root=document.documentElement
+    // motion that does not end needs a way to stop it (WCAG 2.2, 2.2.2)
+    const still=btn('still' in root.dataset?'Play motion':'Pause motion',()=>{
+      if('still' in root.dataset)delete root.dataset.still;else root.dataset.still=''
+      still.textContent='still' in root.dataset?'Play motion':'Pause motion'
+    },'still')
+    $('edCounts').replaceChildren(count('due','due'),count('word',of('word')===1?'waits for you':'wait for you'),node('span',writing+' running'),...(writing?[still]:[]))
   }
   draw()
   const away=r=>putAway(status(r))
@@ -493,12 +507,12 @@ export async function start(){
     if(next!==undefined)first.refresh(r,key,next)
     return next
   }
-  const plans=editorPage({$,node,btn,rows,maps,now,pinned:r=>meta(r).pin,away,acts,setMode:setFromPlan,text:r=>db.call({action:'text',project:r.project,file:r.file}),details:detail})
+  const plans=editorPage({$,node,btn,working,rows,maps,now,pinned:r=>meta(r).pin,away,acts,setMode:setFromPlan,text:r=>db.call({action:'text',project:r.project,file:r.file}),details:detail})
   const home=homePage({$,node,btn,hours,now,placesAround,open(project){
     $('project').value=project;$('find').value='';$('filter').value='';tab='All';reset()
     location.hash='work'
   }})
-  const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away,setMode,acts,circle:home.circle})
+  const first=nowPage({$,node,btn,working,rows,now,pinned:r=>meta(r).pin,away,setMode,acts,circle:home.circle})
   function turn(){
     const from=document.documentElement.dataset.page,named=pageOf(location.hash),page=named==='map'&&!openMap?'work':named
     $('peek').hidePopover?.()

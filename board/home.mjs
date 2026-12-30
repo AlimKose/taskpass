@@ -167,9 +167,9 @@ export const homeCss=`
 :root[data-page=hours] #home{display:grid;grid-template:auto minmax(0,1fr)/268px minmax(0,1fr)}
 .homebar{grid-area:1/1;display:grid;gap:12px;padding:14px}
 .homebar h2{line-height:1.3;margin-bottom:4px;text-wrap:pretty}
-.choice{display:flex;gap:4px}
-.choice button{flex:1;height:28px;border:1px solid var(--c-edge)}
-.choice [aria-pressed=true]{border-color:var(--c-acc);font-weight:600}
+.choice{display:flex;gap:2px;padding:2px;background:var(--c-fill);border-radius:8px}
+.choice button{flex:1;height:28px;border-radius:6px}
+.choice [aria-pressed=true]{background:var(--c-bg);box-shadow:var(--lift);font-weight:600}
 #home .note{padding:14px;font-size:12px;color:var(--c-dim)}
 #home>.note{grid-area:2/1}
 #home:before{content:"";grid-area:1/1/3/2;background:var(--c-side);border-right:1px solid var(--c-edge)}

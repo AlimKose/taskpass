@@ -2,7 +2,7 @@
 // It is put into the page as text, so it uses nothing from outside its own body but what
 // it is given, the same as nowPage in now.mjs: text(r) asks the helper for the text of a plan, details(r,chat) opens the window with the
 // chats and the note of a row
-export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,text,details}){
+export function editorPage({$,node,btn,working,rows,maps,now,pinned,away,acts,setMode,text,details}){
   const DAY=86400000,OLD=30,TABS=5,PART=100
   const PATHS={
     fold:'m9 6 6 6-6 6',back:'m15 6-6 6 6 6',
@@ -150,7 +150,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
       arrow.onclick=e=>{e.stopPropagation?.();at=n;fold(n);drawTree();focus()}
       const own=on?(n.row?[n.row]:[]):plans,sign=signOf(own)
       const open=plans.reduce((s,r)=>s+(r.boxes?.open??0),0)
-      b.append(arrow,...(n.code?[span('code',n.code)]:[]),span('name',short(n.name)),...(own.some(r=>r.chats.some(c=>c.busy))?[Object.assign(span('live'),{title:'A chat writes now'})]:[]),...(sign?[span('sign '+sign,icon(sign))]:[]),span('count',String(open)))
+      b.append(arrow,...(n.code?[span('code',n.code)]:[]),span('name',short(n.name)),...(own.some(r=>r.chats.some(c=>c.busy))?[working('A chat writes now')]:[]),...(sign?[span('sign '+sign,icon(sign))]:[]),span('count',String(open)))
       b.title=[n.row?.title??n.title??n.name,open+' open '+(open===1?'step':'steps')+(n.row&&!n.kids.length?'':', '+plans.length+(plans.length===1?' plan':' plans')),sign==='late'?'due':sign?'waits for you':''].filter(Boolean).join(' · ')
       b.style.paddingLeft=10+(level-1)*14+'px'
       b.tabIndex=-1
@@ -349,7 +349,7 @@ export function editorPage({$,node,btn,rows,maps,now,pinned,away,acts,setMode,te
       const project=r.file?btn(r.project,()=>choose(r),'chatPlan'):span('dim',r.project)
       project.title=r.file?'Show plan · '+r.project+' / '+r.file:'No linked plan'
       if(r.file)project.setAttribute('aria-label',project.title)
-      chats.append(el('div','chat',project,name))
+      chats.append(el('div','chat',working(),project,name))
     }
     bar.replaceChildren(el('h2','','Running ',span('count',String(list.length))),chats)
   }
@@ -426,7 +426,7 @@ export const editorCss=`
   #edListsToggle,#edStepToggle{flex:none;height:28px;padding:0 8px;border-radius:4px;font-weight:500;color:var(--c-b)}
   #edLists{flex:1;overflow:auto;padding-bottom:6px}
   .top{display:flex;align-items:center;justify-content:space-between;height:28px;margin-top:4px;padding-right:14px}
-  :is(.fold,.back){display:flex;align-items:center;gap:4px;flex:1;height:26px;padding-left:10px;font-size:12px;font-weight:600;text-align:left}
+  :is(.fold,.back){display:flex;align-items:center;gap:4px;flex:1;height:26px;padding-left:10px;font-size:12px;font-weight:500;text-align:left}
   .back{padding-left:8px}
   .all{display:flex;align-items:center;height:26px;padding-left:8px;color:var(--c-dim)}
   .all svg{width:14px;height:14px;margin-right:-5px}
@@ -436,29 +436,28 @@ export const editorCss=`
   #edLists .task{display:grid;grid-template-columns:16px 1fr;align-items:start;gap:2px 7px}
   #edLists .task .sign{margin-top:2px}
   .where{grid-column:2;overflow:hidden;text-overflow:ellipsis;color:var(--c-dim);font-size:12px}
-  .task[aria-pressed=true],.node[aria-selected=true]{background:color-mix(in srgb,var(--c-b) 10%,var(--c-bg));box-shadow:inset 3px 0 var(--c-acc);color:var(--c-b);font-weight:600}
+  .task[aria-pressed=true],.node[aria-selected=true]{background:color-mix(in srgb,var(--c-b) 10%,var(--c-bg));box-shadow:inset 3px 0 var(--c-acc);color:var(--c-b);font-weight:500}
   #edTree{flex:1;overflow:auto;padding:6px 0 20px}
   .node{display:flex;align-items:center;gap:5px;width:100%;height:29px;padding:0 12px 0 10px;text-align:left}
-  .node.root{font-weight:600}
+  .node.root{font-weight:500}
   .arrow{display:flex;width:14px;height:26px;align-items:center;flex:none;color:var(--c-dim)}
   .arrow svg{width:14px;height:14px}
   [aria-expanded=true]>.arrow svg{transform:rotate(90deg)}
   .code{font:12px "Cascadia Mono",Consolas,monospace;color:var(--c-dim)}
   .node .count{min-width:20px;text-align:right;font-size:12px;font-weight:400}
-  .live{width:7px;height:7px;border-radius:50%;background:var(--c-go);flex:none}
   .planBar{grid-column:1/-1;background:var(--c-side);padding-right:8px}
   #edTabs{flex:1;border:0;height:100%}
   #edTabs button{max-width:min(230px,100%);flex:none}
   #edStepToggle[aria-expanded=true]{background:var(--c-fill);color:var(--c-text)}
   .doc{display:flex;flex-direction:column;grid-column:1/-1}
   .desk:has(#edStep:not([hidden])) .doc{grid-column:1}
-  #edNote:not([hidden]){display:flex;align-items:center;gap:12px;padding:7px 16px;color:var(--c-hold);border-bottom:1px solid var(--c-edge)}
+  #edNote:not([hidden]){display:flex;align-items:center;gap:12px;padding:7px 16px;color:var(--c-ask);border-bottom:1px solid var(--c-edge)}
   #edNote button{flex:none;height:26px;padding:0 12px;border-radius:3px;color:var(--c-text);background:var(--c-fill)}
   #edText{flex:1;overflow:auto;padding:16px 0 40px;font-size:14px;line-height:22px}
   .part{content-visibility:auto;max-width:1000px;margin:auto}
   .ln{position:relative;min-height:22px;padding:0 24px 0 64px;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
   .ln:before{content:attr(data-n);position:absolute;left:0;width:42px;text-align:right;color:var(--c-dim);font:12px/22px "Cascadia Mono",Consolas,monospace}
-  .ln.head{font-size:16px;font-weight:600;padding-block:5px}
+  .ln.head{font-size:16px;font-weight:500;padding-block:5px}
   .ln.done{color:var(--c-dim)}.ln.todo{cursor:pointer}
   .ln.todo:hover{background:var(--c-side)}
   .ln.on,.ln.on:hover{background:color-mix(in srgb,var(--c-b) 9%,var(--c-bg));box-shadow:inset 3px 0 var(--c-acc)}
@@ -473,9 +472,8 @@ export const editorCss=`
   #edRun .count{margin-left:4px}
   .chats{display:flex;gap:6px;overflow:auto hidden}
   .chat{display:flex;align-items:center;flex:none;max-width:min(100%,310px);padding:0 5px 0 9px;border:1px solid var(--c-edge);border-radius:5px;background:var(--c-bg)}
-  .chat:before{content:"";flex:none;width:6px;height:6px;border-radius:50%;background:var(--c-go)}
   .chat>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 5px;line-height:28px}
-  .chat>:first-child{max-width:min(138px,32vw);font-weight:600}
+  .chat>:first-child{max-width:min(138px,32vw);font-weight:500}
   .chatName{color:var(--c-dim)}
   .chat button:hover{color:var(--c-b);text-decoration:underline}
   @media(min-width:801px) and (max-width:1080px){

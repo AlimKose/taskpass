@@ -16,6 +16,8 @@ All notable changes to this project are listed here. The format follows
   step you set its mode with a press, and the board writes the mark into the plan. A step that changed meanwhile is left alone.
 - The board has a page **Plans**: what is due and what waits for you over a tree of all open plans, the chosen plan as its own text, and beside it the
   chosen step.
+- A chat that was writing when the board read it has a mark of nine blue squares that twinkle: on the first page, on Work and in the plan window.
+  **Pause motion** in the bar below stops them, and they stand still where the system asks for less motion.
 
 ### Changed
 
@@ -24,13 +26,14 @@ All notable changes to this project are listed here. The format follows
 - **Status** on the Work page has five words where it had fourteen: In progress, In review, Blocked, On hold, Done. A mark set before stays on disk and
   reads as one of them. An older version of the board cannot read a file that holds In review.
 - The pop-up of a day on the first page no longer stays at the top left of another page after the browser's Back.
-- The whole board looks and works like a code editor, light or dark. One menu bar at the top of every page leads to Now, Plans, Hours, Work and the
+- The whole board has one quiet look, light or dark: white panels on a gray ground, black and gray text, colour only where it says a state. One menu bar at the top of every page leads to Now, Plans, Hours, Work and the
   plan map, with Export, Import and the look beside them, and a status bar below says what is due, what waits for you and whether your edits are
   saved. The plan map is a page between the two bars too, no longer a window over all of it. The first page opens on
   you with your projects around, a press on one lists its steps, and on Hours that circle stands at the left of the heat map. The pictures behind the pages and the radar of the Work page are gone; the project list there filters the same rows.
-- One meaning has one colour on every page of the board: violet waits for you, green goes on without you, amber is on hold, red is late, blocked or
-  ships. On the plan map a dot that waits for you has a question mark too, one on hold is hollow, and a dot you select keeps its colour. The status
-  on the Work page is a coloured word, no longer a filled box, and the hours go through one blue.
+- One meaning has one colour on every page of the board: amber waits for you, green goes on without you, blue is a chat that writes, gray is on hold,
+  red is late, blocked or ships. On the plan map a dot that waits for you has a question mark too, one on hold is hollow, and a dot you select keeps its colour. The status
+  on the Work page is a coloured word on a light tint, and the hours go through one blue.
+- The first page lists its steps in one panel, a step on one line where it fits, with its plan beside it.
 - Buttons, lists, tabs and search fields have the same sizes on every page. **Continue in terminal** is the main button in the details and on the
   map, as on the first page. The details show the open question and the next step first.
 - On the Work page the head of the table stays in sight while you scroll, and a long next step has two lines.

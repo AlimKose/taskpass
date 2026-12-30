@@ -366,7 +366,7 @@ test('the running strip opens plans and individual chats, including unlinked cha
 })
 test('the bar below counts steps and chats and says whether the edits are saved',async()=>{
   const p=await live()
-  assert.deepEqual(p.$('edBar').querySelectorAll('button').map(b=>b.textContent),['1 due','2 wait for you'])
+  assert.deepEqual(p.$('edBar').querySelectorAll('button').map(b=>b.textContent),['1 due','2 wait for you','Pause motion'])
   assert.match(p.$('edBar').textContent,/1 running/)
   assert.ok(p.$('edBar').contains(p.$('sync')));assert.match(p.$('sync').textContent,/Connected/)
   p.$('edListsToggle').click();assert.equal(p.$('edTree').hidden,true);assert.deepEqual(tasks(list(p,'word')),['which colour?','ship it'])
@@ -375,13 +375,13 @@ test('the bar below counts steps and chats and says whether the edits are saved'
 })
 test('the bar below is there on every page, and a press on a count shows that list on the first page',async()=>{
   const p=await open(some(),{hash:'#work'}),counts=()=>p.$('edBar').querySelectorAll('button').map(b=>b.textContent)
-  assert.deepEqual(counts(),['1 due','2 wait for you'])
+  assert.deepEqual(counts(),['1 due','2 wait for you','Pause motion'])
   p.$('edBar').querySelectorAll('button')[1].onclick();p.turn()
   assert.equal(p.root.dataset.page,'now')
   assert.deepEqual(p.$('groups').querySelectorAll('.name').map(n=>n.textContent),['which colour?','ship it'])
   p.tab('All').onclick()
   const state=p.rows().find(r=>r.textContent.includes('.task/s1.md')).querySelectorAll('select')[0]
-  state.value='On hold';state.onchange();assert.deepEqual(counts(),['1 due','0 wait for you'])
+  state.value='On hold';state.onchange();assert.deepEqual(counts(),['1 due','0 wait for you','Pause motion'])
 })
 test('with no open plan the page says so',async()=>{
   const p=await open([],{maps:[]})

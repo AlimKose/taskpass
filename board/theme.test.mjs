@@ -18,7 +18,7 @@ test('every colour stands in the palette, with a light and a dark value',()=>{
 const light=hex=>{const [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b}
 const ratio=(a,b)=>{const [x,y]=[light(a),light(b)].sort((p,q)=>q-p);return (x+.05)/(y+.05)}
 test('text is readable in both looks',()=>{
-  const on={...Object.fromEntries('text dim b ask go tell hold bad'.split(' ').map(n=>[n,'bg side fill'])),onfill:'btn',bad:'badbg bg side fill',done:'bg side',toasttext:'toast'}
+  const on={...Object.fromEntries('text dim b ask go tell run hold bad'.split(' ').map(n=>[n,'bg side fill'])),onfill:'btn',bad:'badbg bg side fill',done:'bg side',toasttext:'toast'}
   for(const [ink,grounds] of Object.entries(on))for(const ground of grounds.split(' '))for(const i of [0,1]){
     const r=ratio(colours.get('c-'+ink)[i],colours.get('c-'+ground)[i])
     assert.ok(r>=4.5,`${ink} on ${ground}, ${i?'dark':'light'}: ${r.toFixed(2)}`)
@@ -51,8 +51,8 @@ test('nothing of the old look is left: no picture, no glass, no run of colours, 
 // one meaning has one colour, wherever it stands
 test('what waits for the person, what goes on, what is on hold and what is late have one colour on every page',()=>{
   const all=[...colours.entries()].filter(([name])=>!/heat|toast/.test(name)),same=name=>all.filter(([,v])=>String(v)===String(colours.get('c-'+name))).map(([n])=>n)
-  for(const name of ['ask','go','tell','hold','bad'])assert.deepEqual(same(name),['c-'+name])
-  for(const [tone,name] of Object.entries({green:'go',red:'bad',orange:'hold',blue:'tell',violet:'ask',open:'go',ask:'ask',hold:'hold'}))assert.match(css,new RegExp('\\[data-tone='+tone+'\\]\\{--ink:var\\(--c-'+name+'\\)'),tone)
+  for(const name of ['ask','go','tell','run','hold','bad'])assert.deepEqual(same(name),['c-'+name])
+  for(const [tone,name] of Object.entries({green:'go',red:'bad',orange:'hold',blue:'run',violet:'ask',open:'go',ask:'ask',hold:'hold'}))assert.match(css,new RegExp('\\[data-tone='+tone+'\\]\\{--ink:var\\(--c-'+name+'\\)'),tone)
 })
 test('the hours go through one blue in both looks',()=>{
   for(let n=1;n<6;n++)for(const i of [0,1]){
