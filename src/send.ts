@@ -4,7 +4,8 @@ import type { Atom } from 'claude-code'
 
 import type { Reading } from '../types'
 import { askKind } from './block.ts'
-import { boundFile, inOrder, inPlace } from './place.ts'
+import { STEP } from './legacy.mjs'
+import { boundFile, inOrder, inPlace, pastHeld } from './place.ts'
 import { headOf } from './plan.ts'
 import { openChat } from './platform.ts'
 import { plain, SAFE_FILE } from './text.ts'
@@ -37,13 +38,19 @@ function sameWork(next: string, box: string): boolean {
 }
 // the step that goes out: the answer's own Next (said) in the plan's order, else the plan's. A Next that is held for prod in a name alone goes in
 // the words of the plan's box, when that is the same step and names no prod: the run stood still on a local tool in
-// tools/prod-pending (2026-12-23). A bare prod, an act or another step still waits
+// tools/prod-pending (2026-12-23). A bare prod, an act or another step still waits.
+// The same when prod stands only in a clause that names a step on hold ("16: red test first; with the prod go step 15"): that clause
+// is about the held step, whose hold stands in the plan, and without it the Next names the plan's box and no prod. The run stood
+// still on such a Next after a plan check (2026-12-23). Prod in any other clause still waits
+const STEP_LEAD = new RegExp(`^(?:${STEP})[ \\t]+`, 'iu')
 export async function stepOut($: any, file: string | null, said: string | null, box: string | null): Promise<string | null> {
   const next = await inOrder($, file, said, box)
   if (next === null || box === null || next === box || !namesProd(next, file) || namesProd(box, file)) return next
   const id = headOf(box).ids[0]
-  const same = id !== undefined ? next.startsWith(id) && !OTHER_ID.test(next.slice(id.length)) : sameWork(next, box)
-  return same && !ACTS.test(next.replace(TO_WRITE, ' ').replace(DOC, (doc: string) => (RUN_PROD.test(doc) ? doc : ' '))) && !namesProd(next.replace(IN_NAME, ' '), file) ? box : next
+  const same = (t: string) => (id !== undefined ? t.startsWith(id) && !OTHER_ID.test(t.slice(id.length)) : sameWork(t, box))
+  if (same(next) && !ACTS.test(next.replace(TO_WRITE, ' ').replace(DOC, (doc: string) => (RUN_PROD.test(doc) ? doc : ' '))) && !namesProd(next.replace(IN_NAME, ' '), file)) return box
+  const rest = file === null ? null : await pastHeld($, file, next)
+  return rest !== null && !namesProd(rest, file) && same(rest.replace(STEP_LEAD, '')) ? box : next
 }
 // every goal taskpass sets ends by itself: https://code.claude.com/docs/en/goal
 const GOAL_TURNS = 20

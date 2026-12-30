@@ -5,7 +5,7 @@ import type { Atom } from 'claude-code'
 import type { AutoChat, Bond, Home, Reading, Run, Steps } from '../types'
 import { allHeld, boxRenewal, handoffNext, newestBlock, nextDone, saidOf, withItems } from './block.ts'
 import type { Block } from './block.ts'
-import { aheadOf, modeOf, readSteps, sigOf } from './plan.ts'
+import { aheadOf, modeOf, readSteps, sigOf, withoutHeld } from './plan.ts'
 import { planLinks, whyBlocked } from './plans.ts'
 import { rootOf } from './text.ts'
 import { AUTO_DEFAULTS, autoKey, bondKey, freeLease, runKey, saneAuto, saneBond, saneRun, touchedKey } from './store.ts'
@@ -117,6 +117,18 @@ async function taskDirUp($: any, from: string): Promise<string | null> {
     dir = up
   }
   return null
+}
+
+// the Next without the clauses that name a step on hold (withoutHeld in plan.ts); null when no clause does or the plan cannot be
+// read. One more read of the plan, only for a Next that is held while the plan's own box is free
+export async function pastHeld($: any, file: string, said: string): Promise<string | null> {
+  try {
+    const dir = await findTaskDir($)
+    const text = dir === null ? null : await planText($, dir, file)
+    return text === null ? null : withoutHeld(text, said)
+  } catch {
+    return null
+  }
 }
 
 // a plan's text; null when it is gone, a link, unreadable or too big

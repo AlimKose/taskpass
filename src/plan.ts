@@ -427,6 +427,53 @@ export function aheadOf(text: string, said: string): string | null {
   return null
 }
 
+// said = the Next of an answer. What is left of it without the clauses that name an open box on hold by its id: "step 15", "15." or
+// a letter id (F-2, X-S14) at the clause's start, "step 15" or the letter id inside it. A number alone is a count, and an id that a
+// free open box carries too names no held step. A clause ends at "; ", ". " or "then"; the dot after an id ends none.
+// null = no clause names one, or nothing is left. The hold of that box stands in the plan: only what the Next says of it goes
+const CLAUSE_END = /[.;]\s+(?:then\s+)?|,?\s+then\s+/gi
+const ID_ALONE = new RegExp(`^(?:(?:${STEP})[ \\t]+)?(?=\\S*\\d)[\\p{L}\\p{N}-]{1,${MAX_STEP_ID}}$`, 'iu')
+const ID_END = '(?![\\p{L}\\p{N}_/-]|\\.\\d)'
+export function withoutHeld(text: string, said: string): string | null {
+  const scan = scanPlan(text)
+  const held = new Set<string>()
+  const free = new Set<string>()
+  for (const b of [...scan.boxes, ...scan.found]) {
+    if (!b.open) continue
+    const ids = idsOf(b.text)
+    if (ids.length === 0) continue
+    const to = whyHeld(scan.lines, b) !== null ? held : free
+    for (const id of ids) to.add(id)
+  }
+  const ids = [...held].filter(id => !free.has(id) && said.includes(id))
+  if (ids.length === 0) return null
+  const inside = ids.map(id => {
+    const name = id.replace(/\./g, '\\.')
+    const byWord = new RegExp(`(?<![\\p{L}\\p{N}_-])(?:${STEP})[ \\t]+${name}${ID_END}`, 'iu')
+    const byLetters = /^[A-Z]/.test(id) ? new RegExp(`(?<![\\p{L}\\p{N}_./\\\\-])${name}${ID_END}`, 'u') : null
+    return (clause: string) => byWord.test(clause) || byLetters?.test(clause) === true
+  })
+  const names = (clause: string) => {
+    const lead = idsOf(clause)
+    return ids.some(id => lead.includes(id)) || inside.some(has => has(clause))
+  }
+  const parts: { sep: string; text: string }[] = []
+  let at = 0
+  let sep = ''
+  for (const m of said.matchAll(CLAUSE_END)) {
+    const piece = said.slice(at, m.index)
+    if (m[0].startsWith('.') && ID_ALONE.test(piece.trim())) continue
+    parts.push({ sep, text: piece })
+    sep = m[0]
+    at = m.index + m[0].length
+  }
+  parts.push({ sep, text: said.slice(at) })
+  const kept = parts.filter(p => !names(p.text))
+  if (kept.length === parts.length || kept.length === 0) return null
+  const out = kept.map((p, i) => (i === 0 ? '' : p.sep) + p.text).join('').trim()
+  return out === '' ? null : out
+}
+
 export function readSteps(file: string, text: string): Steps | null {
   if (!SAFE_FILE.test(file) || ARCHIVE_NAME.test(file)) return null
   const scan = scanPlan(text)

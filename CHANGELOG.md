@@ -57,6 +57,8 @@ All notable changes to this project are listed here. The format follows
   it still waits was not measured.
 - A chat that waits out the ten minutes between two renewals renews also when another chat commits in the same repository meanwhile. Until now
   that commit made its handoff look old, and Auto stood still.
+- Auto stood still when an answer named its next step and then, in a later clause, a step on hold together with the word prod ("step 16: the red
+  test first; with the prod go step 15"). The plan's own box of the next step is sent now. Prod in any other clause still waits for you.
 - Auto goes on after a `/clear` that a background job's report got in front of. That turn's own answer and next step are handed over. Until now
   the new chat got the older answer, stood empty with nothing on record, or Auto went off. If that turn ends on a question or on wait, the new
   chat has it in its prompt box, not sent.
