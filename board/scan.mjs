@@ -6,6 +6,8 @@ import { isPlanFile, planRow } from '../src/plans.ts'
 import { anyPlan, GOALS_FILE, readGoals } from '../src/tree.ts'
 import { saidCode, SANE_CODE } from '../src/names.mjs'
 import { openAsk } from '../src/block.ts'
+import { openBoxes, openWork } from '../src/plan.ts'
+import { daysIn, asksProd } from '../src/waits.ts'
 import { HEAD, WHERE, NEXT } from '../src/legacy.mjs'
 import { readWindows } from './windows.mjs'
 import { folderOf } from './chats.mjs'
@@ -21,6 +23,25 @@ export function handoff(text) {
     return s && s!=='-' ? s : null
   }
   return { left:get(WHERE), next:get(NEXT), question:openAsk(text)?.slice(0,600) ?? null }
+}
+// one higher when a plan is read in another way, so that no older reading is used
+const VERSION = 10
+const MAX_LIST = 200
+// what a text waits for: live = a yes to prod, days = the days it names. wrote = the day the plan last changed, which gives a day
+// with no year its year
+const waitOf = (text,file,wrote) => ({...(asksProd(text,file) ? {live:true} : {}),days:daysIn(text,wrote)})
+// What a plan waits for by its own words: its question and its next step, and the steps on hold when nothing else can go on.
+// A held step that ships waits for a yes to prod unless its hold names a day or another step
+function waitsOf(name,text,said,next,wrote) {
+  const {steps,findings,modes,held}=openWork(text)
+  const list=openBoxes(text).slice(0,MAX_LIST).map(h=>{
+    if(h.hold===undefined)return h
+    const own=waitOf(h.hold,name,wrote)
+    return {...h,...own,...(!own.live && !own.days.length && !/^after /i.test(h.hold) && asksProd(h.text,name) ? {live:true} : {})}
+  })
+  const step=said.next ?? next
+  return {boxes:{open:steps[0]+findings[0],total:steps[1]+findings[1],steps,findings,modes},list,
+    waits:[...(said.question ? [{from:'the open question',...waitOf(said.question,name,wrote)}] : []),...(step ? [{from:'the next step',...waitOf(step,name,wrote)}] : []),...(held.length===steps[0]+findings[0] ? list.filter(h=>h.hold!==undefined).map(({text,live,days})=>({from:'a step on hold: '+text.slice(0,80),live,days,held:true})) : [])]}
 }
 export const nextAt = text => handoff(text).next ?? null
 function entries(dir) {
@@ -81,6 +102,15 @@ function goalsOf(task) {
   const p=path.join(task,GOALS_FILE)
   try { return planStat(p) ? readGoals(fs.readFileSync(p,'utf8')) : [] } catch { return [] }
 }
+// what the board keeps of a plan file. st = its stat
+export function readPlan(name,text,st) {
+  const row=planRow(name,text,st.mtimeMs)?.row
+  const note=/^Note:[ \t]+(.+)$/m.exec(text.split(/^## /m,1)[0])?.[1]?.slice(0,160)
+  const said=handoff(text)
+  const plan=row ? {title:text.match(/^# (.+)$/m)?.[1].slice(0,160) || name,next:row.next,wait:row.hold,note,...waitsOf(name,text,said,row.next,new Date(st.mtimeMs).toISOString().slice(0,10))} : null
+  const code=saidCode(text)
+  return {m:st.mtimeMs,s:st.size,plan,handoff:said,tree:anyPlan(name,text),...(code!==undefined && SANE_CODE.test(code) ? {code} : {})}
+}
 export function scan(config,root,old) {
   const found=[],files={},failed=[],unread={},chats=[],bonds=new Map()
   for(const d of entries(root)) {
@@ -95,13 +125,8 @@ export function scan(config,root,old) {
         const st=planStat(p)
         if(!st) throw Error()
         const prev=old?.files?.[p]
-        if(prev && prev.s===st.size && prev.m===st.mtimeMs && old.boardVersion===5) {files[p]=prev;continue}
-        const text=fs.readFileSync(p,'utf8')
-        const row=planRow(name,text,st.mtimeMs)?.row
-        const note=/^Note:[ \t]+(.+)$/m.exec(text.split(/^## /m,1)[0])?.[1]?.slice(0,160)
-        const plan=row ? {title:text.match(/^# (.+)$/m)?.[1].slice(0,160) || name,next:row.next ?? row.hold,note} : null
-        const code=saidCode(text)
-        files[p]={m:st.mtimeMs,s:st.size,plan,handoff:handoff(text),tree:anyPlan(name,text),...(code!==undefined && SANE_CODE.test(code) ? {code} : {})}
+        if(prev && prev.s===st.size && prev.m===st.mtimeMs && old.boardVersion===VERSION) {files[p]=prev;continue}
+        files[p]=readPlan(name,fs.readFileSync(p,'utf8'),st)
       } catch {failed.push(name);unread[d.name]=(unread[d.name] ?? 0)+1}
     }
   }
@@ -120,6 +145,6 @@ export function scan(config,root,old) {
   }
   const talks=talksFor(config,found,old?.talks)
   const windows=readWindows(path.join(os.homedir(),'AppData','Roaming','Code'))
-  return {found,chats,bonds,windows,stats:{failed,unread,talks:Object.keys(talks).length},cache:{boardVersion:5,files,talks}}
+  return {found,chats,bonds,windows,stats:{failed,unread,talks:Object.keys(talks).length},cache:{boardVersion:VERSION,files,talks}}
 }
 

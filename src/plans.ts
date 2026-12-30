@@ -20,7 +20,7 @@ const shown = (t: string) => cutWords(plain(t), MAX_TASK_CHARS)
 // an ID as plans and goals name each other: {1..64} characters that need no escaping
 export const PLAN_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/
 // other plans one plan waits for {0..10}
-const MAX_WAITS = 10
+export const MAX_WAITS = 10
 export type PlanLinks = { id?: string; parent?: string; waits: string[]; bad: string[] }
 // the lines that tie a plan to the others, from the head of the file: before its first ## section. bad = the lines there that hold no
 // ID, so a typing error is said and not taken for a line that is not there
@@ -41,6 +41,14 @@ export function planLinks(text: string): PlanLinks {
   const waits = listed.filter(x => PLAN_ID.test(x)).slice(0, MAX_WAITS)
   if (waits.length !== listed.length) bad.push('Blocked-by')
   return { ...(id !== undefined ? { id } : {}), ...(parent !== undefined ? { parent } : {}), waits, bad }
+}
+
+// why a plan waits by its Blocked-by line, null when it does not. left = what blockers (tree.ts) says of those plans, null when nobody could
+// look. A line or a plan that cannot be read holds too: a step that runs too early is worse than one that waits
+export function whyBlocked({ waits, bad }: Pick<PlanLinks, 'waits' | 'bad'>, left: string[] | null): string | null {
+  if (bad.includes('Blocked-by')) return 'its Blocked-by line cannot be read'
+  if (waits.length === 0 || left?.length === 0) return null
+  return cutWords(left === null ? `Blocked-by ${waits.join(', ')}, which could not be checked` : `Blocked-by ${left.join(', ')}`, MAX_TASK_CHARS)
 }
 
 // A plan's own note: one line in its head, above the first "## " heading, `Note: [YYYY-MM-DD ·] <text>`. The person writes it to

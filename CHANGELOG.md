@@ -10,6 +10,14 @@ All notable changes to this project are listed here. The format follows
 - `/taskpass cpu on` shows on each chat's row how much of the machine's CPU that chat and all it started takes, `cpu off` hides it. Point at it for
   its memory and its processes. One look at the process list each 30 seconds serves all open chats. It is off until you type it, and works on
   Windows only.
+- A mark in a plan's box says how you want that step done. `[ask]`: Auto never sends it and goes on with the next free step. `[tell]`: Auto sends it
+  and Claude is told to say what it did. `[do]`, or no mark, is as before. The board's first page lists the `[ask]` steps under Decisions.
+- The board's first page has four rows, Do, Tell, Ask and On hold, that count all open steps by their mode and list them. In the card of a
+  step you set its mode with a press, and the board writes the mark into the plan. A step that changed meanwhile is left alone.
+- The board has a page **Plans**: what is due and what waits for you over a tree of all open plans, the chosen plan as its own text, and beside it the
+  chosen step.
+- A chat that was writing when the board read it has a mark of nine blue squares that twinkle: on the first page, on Work and in the plan window.
+  **Pause motion** in the bar below stops them, and they stand still where the system asks for less motion.
 
 ### Changed
 
@@ -25,6 +33,22 @@ All notable changes to this project are listed here. The format follows
   agreed work that has no box a step. How often Claude does so was not measured.
 - While Auto is on but waits, the row says **HOLD** and for what in a word or two, such as `HOLD: question` or `HOLD: draft`, where it said AUTO.
   In VS Code the button says the same. AUTO is back as soon as it goes on.
+- On the Work page what the plan says of itself stands as a badge beside **Open**: **Done**, **Waiting prod**, **Next 10 Jan**, **Due today**. It was red text
+  at the start of the next step, and a closed plan said only "No open steps".
+- **Status** on the Work page has five words where it had fourteen: In progress, In review, Blocked, On hold, Done. A mark set before stays on disk and
+  reads as one of them. An older version of the board cannot read a file that holds In review.
+- The pop-up of a day on the first page no longer stays at the top left of another page after the browser's Back.
+- The whole board has one quiet look, light or dark: white panels on a gray ground, black and gray text, colour only where it says a state. One menu bar at the top of every page leads to Now, Plans, Hours, Work and the
+  plan map, with Export, Import and the look beside them, and a status bar below says what is due, what waits for you and whether your edits are
+  saved. The plan map is a page between the two bars too, no longer a window over all of it. The first page opens on
+  you with your projects around, a press on one lists its steps, and on Hours that circle stands at the left of the heat map. The pictures behind the pages and the radar of the Work page are gone; the project list there filters the same rows.
+- One meaning has one colour on every page of the board: amber waits for you, green goes on without you, blue is a chat that writes, gray is on hold,
+  red is late, blocked or ships. On the plan map a dot that waits for you has a question mark too, one on hold is hollow, and a dot you select keeps its colour. The status
+  on the Work page is a coloured word on a light tint, and the hours go through one blue.
+- The first page lists its steps in one panel, a step on one line with its plan beside it. A long title is cut there and whole in the card.
+- Buttons, lists, tabs and search fields have the same sizes on every page. **Continue in terminal** is the main button in the details and on the
+  map, as on the first page. The details show the open question and the next step first.
+- On the Work page the head of the table stays in sight while you scroll, and a long next step has two lines.
 
 ### Fixed
 
@@ -39,6 +63,16 @@ All notable changes to this project are listed here. The format follows
 - A draft in the prompt box of a terminal no longer holds Auto past its own end: after ten minutes it is looked at each 5 minutes for 12 hours. Until
   now Auto gave up after ten minutes and needed `/reload-plugins`.
 - A hand-over that a cleared chat could not take is on record as well as in a toast.
+- A plan that waits for another one by its `Blocked-by:` line shows no next step any more, but what it waits for: in the Open plans window, in
+  the Tasks pane, where it has no red dot, and on the board. Auto sent none of its steps before either.
+- When no step of a plan is free, the board says what the plan waits for. Until now it showed the reason of the hold, such as `a key`, as the next
+  step, on the Work page, in the details and in the CSV.
+- The board reads a day with no year, such as `from 30 December`, where the plan waits for it. Its year is the one nearest to the last change
+  of the plan. A day that is only named, such as `asked 3 May`, still gives nothing.
+- Auto obeys the `Blocked-by:` line of a plan: it sends no step while a plan named there has an open step, and says which one. Until now only
+  the plan tree showed the line. An ID no plan has, or a line that cannot be read, holds the plan too. The look needs Node.js 22.18 or newer.
+- A step stays on hold also when its reason breaks the form: over 80 characters, with brackets in it, or empty. Until now such a marker was read
+  as no hold, and Auto sent a step you had put off. A long reason is shown cut.
 - A chat that waits because its plan opened as many new chats today as its number allows goes on a few seconds after you raise the number,
   with **+**, in the corner of a terminal or with `/taskpass limit`. Until now it stood still until the UTC day changed. Raised in another
   window, it goes on within about 30 minutes.

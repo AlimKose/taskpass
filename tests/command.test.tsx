@@ -123,22 +123,36 @@ test('limit takes 5, 10, 25, 50 and 100 and no other number', async ($, on) => {
   expect(auto(w).on).toBe(true)
 })
 
-test('threshold takes the sizes a click steps through, as 50 or as 50k, and no other number', async ($, on) => {
-  const w = runWorld()
-  run(on, w)
-  await start($, w)
-  const saved = () => (w.store[PROJECT] as { threshold: number }).threshold
-  for (const n of [50, 100, 150, 200, 250, 300, 400]) for (const word of [`${n}`, `${n}k`, `${n}K`]) {
-    await type($, 'threshold 100')
-    await type($, `threshold ${word}`)
-    expect([word, saved(), last(w)]).toEqual([word, n * 1000, `taskpass: threshold ${n}k in this chat`])
-  }
-  const before = JSON.stringify(w.store)
-  for (const bad of ['', '0', '49', '75', '350', '401', '500', '-50', '50000', '5e1', '50.0', '050', '50kk', 'k', 'on', '50 100']) {
-    await type($, `threshold ${bad}`)
-    expect([bad, JSON.stringify(w.store) === before, last(w).startsWith('Usage: /taskpass ')]).toEqual([bad, true, true])
-  }
-})
+// in parts: over 50 commands in one test ran into its 5 s on a loaded machine
+const threshold = (w: World) => (w.store[PROJECT] as { threshold: number }).threshold
+for (const [form, k] of [['50', ''], ['50k', 'k'], ['50K', 'K']] as const) {
+  test(`threshold takes the sizes a click steps through, written as ${form}`, async ($, on) => {
+    const w = runWorld()
+    run(on, w)
+    await start($, w)
+    for (const n of [50, 100, 150, 200, 250, 300, 400]) {
+      await type($, 'threshold 100')
+      await type($, `threshold ${n}${k}`)
+      expect([n, threshold(w), last(w)]).toEqual([n, n * 1000, `taskpass: threshold ${n}k in this chat`])
+    }
+  })
+}
+for (const [what, words] of [
+  ['number', ['', '0', '49', '75', '350', '401', '500', '-50']],
+  ['form', ['50000', '5e1', '50.0', '050', '50kk', 'k', 'on', '50 100']],
+] as const) {
+  test(`threshold takes no other ${what}`, async ($, on) => {
+    const w = runWorld()
+    run(on, w)
+    await start($, w)
+    await type($, 'threshold 400')
+    const before = JSON.stringify(w.store)
+    for (const bad of words) {
+      await type($, `threshold ${bad}`)
+      expect([bad, JSON.stringify(w.store) === before, last(w).startsWith('Usage: /taskpass ')]).toEqual([bad, true, true])
+    }
+  })
+}
 
 test('threshold needs no plan and leaves the mode and Auto as they are', async ($, on) => {
   const w = unbound()

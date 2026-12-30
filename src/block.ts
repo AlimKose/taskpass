@@ -1,7 +1,7 @@
 // The handoff block and the turn-end line as text: read, cut out of the answer, shown; the questions at an answer's end. Pure.
 import type { Reading, Seen, Steps, TaskItem } from '../types'
 import { GOAL, HEAD, LIVE, NEXT, NO_ASK, PITFALL, QUESTION, TAG } from './legacy.mjs'
-import { FENCE, headOf, holdOf, wholeOf, MAX_STEP_CHARS, MAX_TASK_CHARS, paneList, scanPlan } from './plan.ts'
+import { FENCE, headOf, MAX_STEP_CHARS, MAX_TASK_CHARS, paneList, scanPlan, whyHeld } from './plan.ts'
 import { ARCHIVE_NAME, NAME_CHARS, namesPlan, SAFE_FILE } from './text.ts'
 
 const HEADER = new RegExp(`^## (?:${HEAD}) (\\d{4}-\\d{2}-\\d{2})(?:T(\\d{2}):(\\d{2})Z)?`, 'gm')
@@ -283,8 +283,8 @@ export function isAsk(text: unknown): boolean {
 // nextClosed = next starts with the id of a ticked box
 export type Block = { ts: number | null; clear: boolean; file: string; goal: string | null; items: TaskItem[]; findingRows?: TaskItem[]; hidden?: number; title?: string | null; done: number; total: number; next: string | null; nextClosed?: boolean; anyOpen: boolean }
 
-// the newest block's header time and body; the first of two with the same minute
-function newestBody(text: string): { ts: number; body: string } | null {
+// the newest block's header time, its body and where that starts in the text; the first of two with the same minute
+function newestBody(text: string): { ts: number; from: number; body: string } | null {
   let latest: { ts: number; from: number } | null = null
   for (const m of text.matchAll(HEADER)) {
     const ts = Date.parse(`${m[1]}T${m[2] ? `${m[2]}:${m[3]}` : '23:59'}:00Z`)
@@ -294,7 +294,7 @@ function newestBody(text: string): { ts: number; body: string } | null {
   if (latest === null) return null
   const rest = text.slice(latest.from)
   const end = rest.search(/^#{1,2} /m)
-  return { ts: latest.ts, body: end === -1 ? rest : rest.slice(0, end) }
+  return { ...latest, body: end === -1 ? rest : rest.slice(0, end) }
 }
 
 // clear = the block names a next step and no open question; anything else is a person's call; next = that step's raw text, null when empty or '-'
@@ -334,7 +334,7 @@ export function boxRenewal(text: string, block: Block, steps: Steps | null): Rea
     for (const id of headOf(box.text).ids) {
       if (id === current) matches++
       if (!refs.has(id)) continue
-      if (held.has(id) || !box.open || !(holdOf(box.text) ?? holdOf(wholeOf(lines, box)))) return
+      if (held.has(id) || !box.open || whyHeld(lines, box) === null) return
       held.add(id)
     }
   }
@@ -343,9 +343,23 @@ export function boxRenewal(text: string, block: Block, steps: Steps | null): Rea
 
 // the question the newest block leaves open, as written; null for an empty field and one that says there is none. For what is shown and
 // listed: Auto goes on at a bare '-' alone (newestBlock)
-export function openAsk(text: string): string | null {
-  const ask = QUESTION_FIELD.exec(newestBody(text)?.body ?? '')?.[1]?.trim() ?? ''
-  return ask === '' || NO_QUESTION.test(ask) ? null : ask
+export const openAsk = (text: string): string | null => askAt(text)?.said ?? null
+// the same with the line it stands on, from 1
+export function askAt(text: string): Said | null {
+  const at = fieldAt(text, QUESTION_FIELD)
+  return at === null || NO_QUESTION.test(at.said) ? null : at
+}
+// the next step the newest block names, and its line
+export function nextAt(text: string): Said | null {
+  const at = fieldAt(text, NEXT_FIELD)
+  return at?.said === '-' ? null : at
+}
+type Said = { said: string; line: number }
+function fieldAt(text: string, field: RegExp): Said | null {
+  const latest = newestBody(text)
+  const m = latest && field.exec(latest.body)
+  const said = m?.[1]?.trim() ?? ''
+  return m && said !== '' ? { said, line: text.slice(0, latest.from + m.index).split('\n').length } : null
 }
 
 export function withItems(text: string, latest: Block): Block {
@@ -357,6 +371,12 @@ export function withItems(text: string, latest: Block): Block {
   const ids = latest.next === null || anyOpen ? [] : headOf(latest.next).ids
   const nextClosed = ids.length > 0 && [...boxes, ...found].some(b => !b.open && headOf(b.text).ids.some(id => ids.includes(id)))
   return { ...latest, anyOpen, nextClosed, goal: live ? goal : null, items: pane.steps, findingRows: pane.findings, hidden: pane.hidden, title: pane.title, done: pane.done, total: pane.total }
+}
+
+// the rows of a plan that waits as a whole: none is the current one, and each open one says why, but for a sub-box, which waits with its step
+export function allHeld(block: Block, why: string): Block {
+  const row = ({ now, ...t }: TaskItem): TaskItem => (t.done || t.hold !== undefined || t.depth === 1 ? t : { ...t, hold: why })
+  return { ...block, items: block.items.map(row), ...(block.findingRows !== undefined ? { findingRows: block.findingRows.map(row) } : {}) }
 }
 
 // the same block was read before and its Next was not shown then: a box was open. When it names a box that is ticked now, that tick is

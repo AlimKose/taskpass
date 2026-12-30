@@ -16,6 +16,11 @@ test('a whole filtered set as CSV: a single line per record, quotes and commas k
   assert.equal(rows[1],`Yes,"Test, one",a b,.task/a.md,In progress,'@action line 2,'=1+1,"next step ""now""",file:///a.md,continue from .task/a.md`)
   assert.equal(rows[65],'Yes,,Unlinked,,In progress,\'@action line 2,,,,')
 })
+test('a plan with no free step says in the CSV that it is on hold, not that the reason is its next step',()=>{
+  const line=more=>tableCSV([{project:'p',chats:[],title:'t',url:'u',...more}],()=>({pin:false,note:''}),()=>'').trimEnd().split('\r\n')[1]
+  assert.equal(line({wait:'a key'}),'No,p,t,,,,,On hold: a key,u,')
+  assert.equal(line({wait:'a key',next:'go'}),'No,p,t,,,,,go,u,')
+})
 test('no formula in a spreadsheet that splits at a semicolon either, where quotes in the middle of a field do not hold it together',()=>{
   const left=text=>tableCSV([{project:'p',chats:[],title:'t',left:text,step:'n',url:'u'}],()=>({pin:false,note:''}),()=>'').trimEnd().split('\r\n')[1]
   for(const text of ['a;=1+1;b','a;+1+1;b','a;-1+1;b','a;@SUM(1,1);b','x, y;=1+1;b',';;=1+1;b','"";=1+1;b','a; =1+1;b','a;"=1+1";b','a;＝1+1;b'])
@@ -23,10 +28,10 @@ test('no formula in a spreadsheet that splits at a semicolon either, where quote
   assert.equal(left('a;=1+1;b'),"No,p,t,,,,a;'=1+1;b,n,u,")
   assert.equal(left('one; two;b=1'),'No,p,t,,,,one; two;b=1,n,u,')
 })
-test('one Export menu holds JSON and CSV, and the look button stands last in the top bar',()=>{
+test('one Export menu holds JSON and CSV, and the look button stands last in the menu bar',()=>{
   const html=personalPage({rows:[],warnings:[]},0)
   assert.match(html,/<details class="menu"[^>]*><summary>Export<\/summary><div>(?:<button id="(?:export|csv)"[^>]*>(?:JSON|CSV)<\/button>){2}<\/div><\/details>/)
-  assert.match(html,/<button class="theme"><\/button><\/div>\s*<div id="home"/)
+  assert.match(html,/<button class="theme"><\/button><\/div>\s*<main id="now"/)
 })
 test('uses the red brand asset and only the current board interface',()=>{
   const html=personalPage({rows:[],warnings:[]},0)

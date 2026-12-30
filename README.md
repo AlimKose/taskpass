@@ -64,7 +64,7 @@ taskpass is an unofficial community plugin. It is not made by, affiliated with o
 ## Requirements
 
 - Claude Code. The automated tests run on 2.1.353; it was tried by hand on 2.1.357 and 2.1.358. Older versions were not tested.
-- `node` and `git` on your PATH, and a project that is a git repository. In a folder with no git only the handoffs are known to be saved. The Open plans window needs Node.js 22.18 or newer, the board Node.js 24.
+- `node` and `git` on your PATH, and a project that is a git repository. In a folder with no git only the handoffs are known to be saved. The Open plans window and a plan's `Blocked-by:` line need Node.js 22.18 or newer, the board Node.js 24.
 - Windows with the VS Code extension for everything. See [Tested platforms](#tested-platforms) for the rest.
 
 ## Install
@@ -254,14 +254,16 @@ with `board/board.cmd` in the plugin's folder, `~/.claude/plugins/marketplaces/t
   <img src="docs/board-work-light.webp" width="860" alt="The Work page of the board: 14 open plans of four example projects with the next step of each, two of them marked as a question that waits for you, and a status, a private note and buttons in each row">
 </picture>
 
-**Home** shows where the time went:
+**Hours** shows where the time went:
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/board-home-dark.webp">
-  <img src="docs/board-home-light.webp" width="860" alt="The home page of the board: you in the middle, four example projects around it, larger the more hours they took, and a heat map of the hours by project and day">
+  <img src="docs/board-home-light.webp" width="860" alt="The Hours page of the board: you in the middle, four example projects around it, larger the more hours they took, and a heat map of the hours by project and day">
 </picture>
 
-- **Home**: the hours you and Claude spent on each project, counted from the time stamps of Claude Code's transcripts.
+- **Now**, the first page: you with your projects around, and from the side bar the steps whose day has come, the decisions that wait for you, what comes next and the chats that write now.
+  Four buttons list all open steps by their mode, and in the card of a step you set it: **Do**, **Tell** or **Ask**.
+- **Hours**: the hours you and Claude spent on each project, counted from the time stamps of Claude Code's transcripts.
 - **Work**: every open plan with its next step, and under **Needs me** the ones that wait for your answer. Pins, statuses and private notes
   stay on your disk.
 - **Plan map**: one project as a tree and a graph. A click opens the plan in VS Code or gives you the line to continue it.
@@ -276,6 +278,16 @@ Auto works through the `- [ ]` steps of the bound plan, in the order of the file
 
 **Auto ready** (`auto ready` in a terminal) says that the last answer changed the plan, asked nothing and left a plan taskpass can
 read: a click sends the next step at once. Your next prompt takes the word away until the plan follows it.
+
+A mark in a box says how you want that step done:
+
+- `[do]`, or no mark: Auto sends it in its turn.
+- `[tell]`: the same, and Claude is told to say in its answer what it did. No code checks that it does.
+- `[ask]`: Auto never sends it and goes on with the next free step. Say yes in a chat of the plan to have it done. On a step with
+  sub-steps it counts for all of them.
+
+A mark decides what taskpass sends, not what a tool may do: that is up to your permission settings. Claude is told that only you
+loosen a mark, but it can write the plan file, so no code stops it.
 
 When you turn Auto on without that word in a chat that has already answered, Claude first compares the plan file with what you agreed in the
 chat; a message says so as the check goes out. It also checks the plan itself: whether each open step still fits the code, stands in the right order and has a check that
@@ -319,7 +331,10 @@ It **waits** and says why on the row when:
 - the handoff block is old, or another chat drives the same plan,
 - an `Order:` line in the plan disagrees with the order of its boxes,
 - there are uncommitted files it cannot tell apart from another chat's,
-- every open step and finding ends in `(on hold: <reason>)`,
+- every open step and finding ends in `(on hold: <reason>)` or is marked `[ask]`,
+- the plan has a line `Blocked-by: s4` above its first `##` heading and `s4` still has an open step, or no plan has that ID. Several IDs
+  stand with commas between them. It looks again at the end of the chat's next turn. This needs Node.js 22.18 or newer; where the
+  look fails, the plan waits,
 - the plan file lists its work with no `- [ ]` box; Claude is told the form once, right after it writes such a file,
 - the last fresh chat started less than 10 minutes ago,
 - the plan reached the limit you picked with **+** (10 by default, 100 at most) in the last 24 hours. Raise the number and the chat goes on a few

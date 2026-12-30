@@ -8,8 +8,11 @@ import { createServer as createTcp } from 'node:net'
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
 import { spawn, execFile, fork } from 'node:child_process'
 import { promisify } from 'node:util'
-import { planStat } from '../scripts/guard.mjs'
+import { MAX_PLAN_BYTES, planStat, taskDir } from '../scripts/guard.mjs'
+import { openLines } from '../src/plan.ts'
+import { askAt, nextAt } from '../src/block.ts'
 import { isPlanFile } from '../src/plans.ts'
+import { wordsOf } from './steps.mjs'
 import { validateBackup } from './state.mjs'
 import { door } from './door.mjs'
 
@@ -18,10 +21,12 @@ export const PORT = 4747
 export const originAt = port => 'http://localhost:'+port
 const MAX = 16 * 1024 * 1024
 const BUILD_MS = 60_000
+const MODE_MS = 9000
+const MODES = ['do','tell','ask']
 // from the launcher to the browser it opens, which may have to start first
 const TICKET_MS = 120_000
 // what this process runs. The launcher replaces a helper that runs an older text of it
-export const helperCode = () => ['local.mjs','door.mjs','state.mjs'].reduce((h,f) => h.update(fs.readFileSync(new URL(f,import.meta.url))),createHash('sha256')).digest('hex')
+export const helperCode = () => ['local.mjs','door.mjs','state.mjs','../src/plan.ts'].reduce((h,f) => h.update(fs.readFileSync(new URL(f,import.meta.url))),createHash('sha256')).digest('hex')
 export const ownVersion = () => JSON.parse(fs.readFileSync(new URL('../.claude-plugin/plugin.json',import.meta.url),'utf8')).version
 const exec = promisify(execFile)
 const fresh = () => randomBytes(24).toString('hex')
@@ -99,6 +104,18 @@ export function planFile(dir,file) {
   if (!isPlanFile(file) || !planStat(path.join(dir,'.task',file))) throw Error('Bad plan')
   return file
 }
+// The text of a plan for the page, and where its open steps stand in that very text. A step whose key the page does not find here
+// changed since the page was made. The same for the lines of the last handoff that name its open
+// question and its next step, which have no key: the title tells each from a newer one
+export function planText(dir,file) {
+  const task = taskDir(dir)
+  if (!task) throw Error('Bad plan')
+  const bytes = fs.readFileSync(path.join(task,planFile(dir,file)))
+  if (bytes.length > MAX_PLAN_BYTES) throw Error('Bad plan') // it grew since the look at its size
+  const text = bytes.toString('utf8')
+  const named = (as,at) => at ? {[as]:{line:at.line,title:wordsOf(at.said).title}} : {}
+  return {text,open:openLines(text),...named('ask',askAt(text)),...named('next',nextAt(text))}
+}
 const find = list => list.find(p => p && fs.lstatSync(p,{throwIfNoEntry:false}))
 const claudeExe = () => find([path.join(os.homedir(),'.local','bin','claude.exe'),...(process.env.PATH ?? '').split(';').filter(p => path.isAbsolute(p)).map(p => path.join(p,'claude.exe'))])
 const codeExe = () => find([process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA,'Programs','Microsoft VS Code','Code.exe'),process.env.ProgramFiles && path.join(process.env.ProgramFiles,'Microsoft VS Code','Code.exe')])
@@ -135,21 +152,23 @@ export async function runTool(action,dir,file) {
   return stdout.trim()
 }
 
-// One load of the page: a scan in a process of its own. The helper stays small and answers meanwhile
-export function buildPage(out,access,{file = new URL('./page.mjs',import.meta.url),limit = BUILD_MS} = {}) {
+// A piece of work in a process of its own: one message to it, one back. The helper stays small and answers meanwhile
+export function inChild(file,msg,limit,what) {
   return new Promise((ok,fail) => {
     const child = fork(file,[],{windowsHide:true,stdio:['ignore','ignore','pipe','ipc']})
     let said = ''
-    const timer = setTimeout(() => { fail(Error('The scan took longer than '+limit/1000+' seconds.')); child.kill() },limit)
+    const timer = setTimeout(() => { fail(Error(what+' took longer than '+limit/1000+' seconds.')); child.kill() },limit)
     child.stderr.on('data',d => { said = (said+d).slice(-4000) })
     child.once('error',e => { clearTimeout(timer); fail(e) })
-    child.once('close',code => { clearTimeout(timer); fail(Error(said.trim() || 'The scan stopped with code '+code+'.')) })
-    child.once('message',msg => { clearTimeout(timer); ok(msg) })
-    child.send({out,access},() => {}) // a child that is gone already is told by close
+    child.once('close',code => { clearTimeout(timer); fail(Error(said.trim() || what+' stopped with code '+code+'.')) })
+    child.once('message',answer => { clearTimeout(timer); ok(answer) })
+    child.send(msg,() => {}) // a child that is gone already is told by close
   })
 }
+export const buildPage = (out,access,{file = new URL('./page.mjs',import.meta.url),limit = BUILD_MS} = {}) => inChild(file,{out,access},limit,'The scan')
+const markStep = async (dir,file,step,mode) => (await inChild(new URL('./mode.mjs',import.meta.url),{dir,file,step,mode},MODE_MS,'The write')).done
 
-export async function companion(out,{key,port = PORT,invoke = runTool,build = access => buildPage(out,access)}) {
+export async function companion(out,{key,port = PORT,invoke = runTool,mark = markStep,build = access => buildPage(out,access)}) {
   const db = storage(out)
   const code = helperCode(), version = ownVersion()
   let access, dirs, building, ticket
@@ -207,15 +226,22 @@ export async function companion(out,{key,port = PORT,invoke = runTool,build = ac
         const result = db.write(msg.revision,msg.data)
         return reply(result.conflict ? 409 : 200,result)
       }
-      const onPlan = msg?.action === 'plan' || msg?.action === 'continue'
-      if (!exact(msg,onPlan ? 'action,file,project' : 'action,project') || !(onPlan || commands.has(msg.action) || msg.action === 'terminal')) return reply(400)
+      const marks = msg?.action === 'mode'
+      const onPlan = marks || msg?.action === 'text' || msg?.action === 'plan' || msg?.action === 'continue'
+      if (marks && !(MODES.includes(msg.mode) && Number.isInteger(msg.step) && msg.step >= 0 && msg.step < 2**32)) return reply(400)
+      if (!exact(msg,marks ? 'action,file,mode,project,step' : onPlan ? 'action,file,project' : 'action,project') || !(onPlan || commands.has(msg.action) || msg.action === 'terminal')) return reply(400)
       // a page that was open before this helper started
       if (!dirs) { req.socket.setTimeout(BUILD_MS+5000); await load() }
       if (!dirs.has(msg.project)) return reply(400)
       const dir = dirs.get(msg.project)
       if (onPlan) try { planFile(dir,msg.file) } catch { return reply(400) }
-      if (running || Date.now()-lastTool < 1000) return reply(429)
+      if (msg.action === 'text') return reply(200,planText(dir,msg.file))
+      if (running || (!marks && Date.now()-lastTool < 1000)) return reply(429)
       running = true
+      if (marks) {
+        try { const done = await mark(dir,msg.file,msg.step,msg.mode); return reply(done ? 200 : 409,done ?? {}) }
+        finally { running = false }
+      }
       lastTool = Date.now()
       try { return reply(200,{output:await invoke(msg.action,dir,...(onPlan ? [msg.file] : []))}) }
       finally { running = false }

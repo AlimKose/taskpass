@@ -1,14 +1,14 @@
 // The Tasks pane: the plan's heading and bar, the one bright current step, then Then and Waiting, with Done and Findings closed.
 import { expect, test } from 'claude-code/testing'
 import { paneList } from '../src/plan.ts'
-import { AUTO, block, engine, nl, start, turn, world } from './world.ts'
+import { AUTO, block, engine, nl, start, turn, type World, world } from './world.ts'
 
 const tasksPane = ($: any, bodyColumns = 60) =>
   $.ui.mount({ plugin: 'taskpass', surface: 'vscode', component: 'Pane', requestId: 'tasks', props: { title: 'Tasks', isFocused: false, bodyColumns, placement: 'dock', scroll: { offset: 0, bodyRows: 20 }, view: {} } } as any)
 const textsOf = async (pane: any): Promise<string[]> => (await pane.findAll({ type: 'Text' } as any)).map((x: any) => x.text as string)
 const find = (pane: any, type: string, key: string) => pane.find({ type, key } as any)
-const open = async ($: any, on: any, lines: string[], bodyColumns?: number) => {
-  const w = world({ file: lines.join(nl) })
+const open = async ($: any, on: any, lines: string[], bodyColumns?: number, over: Partial<World> = {}) => {
+  const w = world({ file: lines.join(nl), ...over })
   w.store[AUTO] = { on: false, max: 5, day: '', used: 0, lastAt: 0 }
   engine(on, w)
   await start($, w)
@@ -178,6 +178,24 @@ test('every step on hold: Now says so, all of them wait with their reason, no Th
   expect(await pane.findAll({ type: 'Text', text: /^● $/ })).toHaveLength(0)
   const wait = JSON.stringify(await find(pane, 'Box', 'tasks-waiting'))
   for (const s of ['2. b', 'the owner', '3. c', 'the review']) expect(wait).toContain(s)
+  await pane.unmount()
+})
+
+test('a plan that waits for another plan has no current step: every open one waits and says for which, until that one is closed', async ($, on) => {
+  const plan = ['# w', '', 'Blocked-by: s4', '', '## Steps', box(1, 'a', true), box(2, 'b'), '  - [ ] 2a. sub', box(3, 'c (on hold: the owner)'), '', '## Findings', '- [ ] F1 a crack', '- [x] F2 old'].join(nl)
+  const other = (done: boolean) => ['# s4', box(1, 'x', done)].join(nl)
+  const { w, pane } = await open($, on, [], 60, { files: { 'w.md': plan, 's4·first.md': other(false) } })
+  const texts = await textsOf(pane)
+  expect(texts).toContain('Nothing: every open step is on hold')
+  expect(texts).not.toContain('Then')
+  expect(await pane.findAll({ type: 'Text', text: /^● $/ })).toHaveLength(0)
+  expect(texts.filter(t => t.startsWith(' · on hold: '))).toEqual([' · on hold: Blocked-by s4', ' · on hold: the owner'])
+  await pane.press({ key: 'fold-findings' } as any)
+  expect(JSON.stringify(await find(pane, 'Box', 'tasks-findings'))).toContain('Blocked-by s4')
+  w.files = { 'w.md': plan, 's4·first.md': other(true) }
+  await $.turn.complete(turn)
+  expect(JSON.stringify(await find(pane, 'Box', 'tasks-now'))).toContain('2a. sub')
+  expect(await textsOf(pane)).not.toContain(' · on hold: Blocked-by s4')
   await pane.unmount()
 })
 

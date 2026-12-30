@@ -148,6 +148,24 @@ test('a .task folder that is a link, is missing or is another folder is refused'
   }
 })
 
+test('a plan that waits for another plan says so in place of its next step', () => {
+  const waits = (line, more = '') => `# p\n\n${line}\n\n## Steps\n- [ ] 1. do it\n${more}`
+  const files = {
+    's4·first.md': '# a\n- [ ] 1. x\n', 's5·done.md': '# b\n- [x] 1. x\n\n## Findings\n- [ ] F1. left\n', 'old.md': 'ID: T4\n- [ ] 1. x\n',
+    'w1.md': waits('Blocked-by: s4, s5'), 'w2.md': waits('Blocked-by: s5'), 'w3.md': waits('Blocked-by: T4, s9'), 'w4.md': waits('Blocked-by: the first plan'),
+    'w5.md': waits('Blocked-by: s4', block('which one?')), 'w6.md': '# p\n\nBlocked-by: s4\n\n- [ ] 1. a (on hold: a key)\n',
+  }
+  const said = (caps = {}) => Object.fromEntries(readPlans({ dir: folder(files), ...caps }).rows.filter(r => r.file.startsWith('w')).map(r => [r.file.slice(0, 2), [r.next, r.hold, r.ask]]))
+  const next = ['1. do it', undefined, undefined]
+  assert.deepEqual(said(), {
+    w1: [undefined, 'Blocked-by s4', undefined], w2: next, w3: [undefined, 'Blocked-by T4, s9 (not found)', undefined], w4: [undefined, 'its Blocked-by line cannot be read', undefined],
+    w5: [undefined, 'Blocked-by s4', 'which one?'], w6: [undefined, 'a key', undefined],
+  })
+  // a plan left out by a cap could be the one it waits for: nobody knows, so it waits
+  assert.deepEqual(said({ maxFiles: 5 }).w2, [undefined, 'Blocked-by s5, which could not be checked', undefined])
+  assert.notEqual(sanePlans(readPlans({ dir: folder(files) })), null)
+})
+
 test('the program prints one line the plugin accepts; text from a file is one bounded line', () => {
   const dir = folder({ 'a.md': `# a\n- [ ] ${'long '.repeat(100)}\n${block('`b`\u0007 \u001b[31mred?')}`, 'b.md': open() })
   const r = spawnSync(process.execPath, [SCRIPT, '--dir', dir, '--mine', 'b.md'], { encoding: 'utf8', timeout: 20_000 })

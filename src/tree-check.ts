@@ -4,7 +4,7 @@
 // scripts/plan-tree.mjs --check reads the folder, compares the written page and prints both lists.
 import { STEP } from './legacy.mjs'
 import { saidCode, SANE_CODE } from './names.mjs'
-import { headOf, holdOf, lineKinds, outermost, type PlanBox, scanPlan, wholeOf } from './plan.ts'
+import { headOf, holdOf, lineKinds, outermost, type PlanBox, scanPlan, whyHeld, wholeOf } from './plan.ts'
 import { PLAN_ID, planLinks } from './plans.ts'
 import { cutWords, isNewName, NAME_CHARS, plain, unescapeDots } from './text.ts'
 import { allGoals, idMap, inTree, strayWhy, type Tree, type TreePlan } from './tree.ts'
@@ -71,7 +71,7 @@ export function planFacts(text: string): PlanFacts {
     steps,
     ids,
     holds,
-    loose: outermost(found).filter(b => b.open && hold(b) === null).length,
+    loose: outermost(found).filter(b => b.open && whyHeld(lines, b) === null).length,
     names: new Set(unescapeDots(text).match(FILE_NAME) ?? []),
     low: lowLinks(text, lines),
   }

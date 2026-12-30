@@ -85,7 +85,7 @@ const clean = (s, max) => {
 // Older Node versions cannot load the TypeScript plan reader. Keep their step-only fallback.
 const reader = await import('../src/plan.ts').catch(() => null);
 
-// the first outermost open box outside Findings and handoff blocks whose text carries no (on hold: …) marker; its first line
+// the first outermost open box outside Findings and handoff blocks whose text carries no (on hold: …) marker and no [ask]; its first line
 function nextBox(t) {
   if (reader) {
     const next = reader.nextBoxLine(t);
@@ -104,7 +104,7 @@ function nextBox(t) {
     if (!m) continue;
     let all = m[1];
     for (let j = i + 1; j < lines.length && /^\s+\S/.test(lines[j]); j++) all += ` ${lines[j].trim()}`;
-    if (/\(on hold:/i.test(all)) continue;
+    if (/\(on hold:|\[ask\]/i.test(all)) continue;
     return clean(m[1], MAX_NEXT);
   }
   return null;

@@ -9,7 +9,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isPlanFile, planRow, saneDay, topPlans, waits } from '../src/plans.ts'
+import { isPlanFile, planLinks, planRow, saneDay, topPlans, waits, whyBlocked } from '../src/plans.ts'
+import { anyPlan, blockers, mayBe } from '../src/tree.ts'
 import { planStat } from './guard.mjs'
 
 // about twice the largest folder measured (1,126 plan files, 21 MB): names looked at {1..10,000}, files read {1..2,000}, bytes read
@@ -45,12 +46,12 @@ const localDay = (ms) => {
 }
 
 // hands each plan file's text to each(name, text, at), newest first, so a cap drops the plans nobody touched for longest. Throws when
-// dir is no real .task folder
-export function walkPlans({ dir, maxNames = MAX_NAMES, maxFiles = MAX_FILES, maxBytes = MAX_BYTES, maxMs = MAX_MS, readFile = (p) => fs.readFileSync(p, 'utf8') }, each) {
+// dir is no real .task folder. only = the names to look at
+export function walkPlans({ dir, only = () => true, maxNames = MAX_NAMES, maxFiles = MAX_FILES, maxBytes = MAX_BYTES, maxMs = MAX_MS, readFile = (p) => fs.readFileSync(p, 'utf8') }, each) {
   const at = Date.now()
   const late = () => Date.now() - at > maxMs
   if (path.basename(dir) !== '.task' || !fs.lstatSync(dir).isDirectory()) throw new Error('not a .task folder')
-  const names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && isPlanFile(e.name)).map((e) => e.name)
+  const names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && isPlanFile(e.name) && only(e.name)).map((e) => e.name)
   let cut = names.length > maxNames
   let bad = 0
   const files = []
@@ -85,17 +86,34 @@ export function walkPlans({ dir, maxNames = MAX_NAMES, maxFiles = MAX_FILES, max
   return { at, files: names.length, read, bad, cut }
 }
 
+// A plan that waits for another says so in place of its next step, as Auto reads it. Only a folder with such a line pays for the look.
+// cut = the plan it waits for could be among those left out
+function holdBlocked(rows, texts, cut) {
+  const linked = rows.filter((r) => r.next !== undefined).map((row) => ({ row, links: planLinks(texts.get(row.file)) })).filter((x) => x.links.waits.length > 0 || x.links.bad.includes('Blocked-by'))
+  const ids = linked.flatMap((x) => x.links.waits)
+  const read = ids.length === 0 ? [] : [...texts].filter(([name]) => mayBe(name, ids)).map(([name, text]) => anyPlan(name, text)).filter((p) => p !== null)
+  for (const { row, links } of linked) {
+    const hold = whyBlocked(links, cut ? null : blockers(links.waits, read))
+    if (hold === null) continue
+    delete row.next
+    row.hold = hold
+  }
+}
+
 export function readPlans({ mine = null, today = null, ...from }) {
   const day = today ?? localDay(Date.now())
   if (!saneDay(day)) throw new Error('today is no day')
   let plans = 0
   const rows = []
+  const texts = new Map()
   const { at, files, read, bad, cut } = walkPlans(from, (name, text, changed) => {
+    texts.set(name, text)
     const plan = planRow(name, text, changed, day)
     if (plan === null) return
     plans++
     if (plan.row !== null) rows.push(plan.row)
   })
+  holdBlocked(rows, texts, cut)
   return { at, rows: topPlans(rows, mine, at), open: rows.length, waiting: rows.filter(waits).length, plans, files, read, bad, cut }
 }
 

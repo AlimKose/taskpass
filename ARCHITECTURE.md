@@ -24,7 +24,7 @@ taskpass has two halves that share files, not memory:
 
 | Group | Files | Job |
 | --- | --- | --- |
-| Pure text | `legacy.mjs`, `names.mjs`, `plan-order.mjs`, `text.ts`, `plan.ts`, `gone.ts`, `block.ts`, `title.ts`, `plans.ts`, `tree.ts`, `tree-check.ts`, `sweep.ts` | Read plans, blocks, questions and titles; order the open plans; draw and check the plan tree; pick the closed plans that may go. No engine calls |
+| Pure text | `legacy.mjs`, `names.mjs`, `plan-order.mjs`, `text.ts`, `plan.ts`, `gone.ts`, `block.ts`, `title.ts`, `plans.ts`, `waits.ts`, `tree.ts`, `tree-check.ts`, `sweep.ts` | Read plans, blocks, questions and titles; order the open plans; tell what a text waits for; draw and check the plan tree; pick the closed plans that may go. No engine calls |
 | Records | `store.ts`, `place.ts`, `bind.ts`, `number.ts`, `handoff.ts` | Stored keys and their bounds, the project's folder, bond and lease, a new plan's number, saving a block |
 | Actions | `platform.ts`, `cpu.ts`, `sound.ts`, `settings.ts`, `running.ts`, `own.ts`, `log.ts`, `check.ts`, `send.ts`, `auto.ts` | Windows and VS Code parts, the CPU of each chat, running jobs, this chat's own files, the plan check, Auto |
 | Screen | `context.ts`, `icons.ts`, `plans-pane.tsx`, `ui.tsx`, `corner.tsx`, `command.ts` | The row, the panes, the corner of a terminal's status row and the words of `/taskpass` |
@@ -40,6 +40,7 @@ file has them.
 | `handoff-check.mjs` | `Stop` | The plain block; the running count for the status line |
 | `statusline.mjs` | your `statusLine` setting | One line of figures |
 | `open-plans.mjs` | module, on a press | Lists, reads and orders the open plans of one `.task` folder. It loads `plans.ts`, so it needs Node.js 22.18 or newer |
+| `blocked-by.mjs` | module, at each reading of a bound plan that has a `Blocked-by:` line and a free step | Which of the plans that line names still have an open step or are not there. It needs Node.js 22.18 or newer too |
 | `plan-tree.mjs` | you, by hand | Prints the plan tree of one `.task` folder: the main plan (`s0·shop.md`, its `Goal:` line) and the goals of `goals.md`, the plans whose `Parent:` line hangs them under one, their computed state, what is open below each and what a `Blocked-by:` line waits for, and the open plans outside the tree. `--write` puts it in `plan-tree.md`; `--check` prints what is wrong instead: IDs and links, a plan whose name or link line is not read, waits for closed work or for a box that is not there, waits in a ring, findings with no owner, a written page older than the plans |
 | `top-code.mjs` | module, at the first plan of a project | The plan codes a `.task` folder holds, when the store has no counter for it |
 | `top-number.mjs` | module, at each new plan that asks for a number or has one | Git's common folder, the highest number of each branch and the plan that already has a number, from the file names and the list of closed plans in the `.task` folder of every worktree |

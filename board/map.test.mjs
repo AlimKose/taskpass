@@ -63,8 +63,7 @@ test('a name near the edge stands on the side that is in view, and is not lost w
 const nodes=[{id:'root',kind:'root',label:'s0',name:'shop',tone:'open',state:'open',file:'s0.md',row:'plan:s0',at:1},
   ...['a','b'].flatMap(b=>[{id:b,kind:'branch',parent:'root',name:'branch '+b},{id:b+1,kind:'plan',parent:b,name:'plan '+b,tone:'open',state:'open',file:b+'1.md',done:1,total:2,at:1}])]
 async function opened(){
-  const p=await page([],{maps:[{project:'shop',nodes:structuredClone(nodes),older:0}]})
-  p.$('treeOpen').onclick()
+  const p=await page([],{hash:'#map',maps:[{project:'shop',nodes:structuredClone(nodes),older:0}]})
   const name=text=>p.$('mapNodes').querySelectorAll('text').find(t=>t.textContent===text)
   return {...p,seen:text=>+name(text).at.opacity,press:id=>p.$('mapTree').querySelectorAll('.line').find(l=>l.dataset.id===id).onclick?.()??p.$('mapNodes').kids.find(g=>g.at['aria-label'].startsWith(nodes.find(n=>n.id===id).name)).onclick()}
 }
@@ -94,14 +93,19 @@ test('Fit all brings every dot into view and keeps the selection',async()=>{
 })
 test('the details have one main button',async()=>{
   const p=await opened()
-  assert.deepEqual(p.$('mapSide').querySelectorAll('.primary').map(b=>b.textContent),['Open in VS Code'])
+  assert.deepEqual(p.$('mapSide').querySelectorAll('.primary').map(b=>b.textContent),['Continue in terminal'])
+})
+test('a dot says with a sign too that its plan waits for the person',async()=>{
+  const p=await page([],{hash:'#map',maps:[{project:'shop',nodes:structuredClone(nodes).map(n=>n.id==='b1'?{...n,tone:'ask',state:'waits for an answer'}:n),older:0}]})
+  const g=p.$('mapNodes').kids
+  for(const n of g)if(n.dataset.tone)assert.equal(n.querySelectorAll('.sign').length,n.dataset.tone==='ask'?1:0,n.at['aria-label'])
+  assert.ok(g.some(n=>n.dataset.tone==='ask'))
 })
 // the name a person knows is the chat's, as the Work list shows it. The file's name often differs
 const found=p=>p.$('mapTree').querySelectorAll('.line').filter(l=>{for(let e=l;e;e=e.up)if(e.hidden)return false;return true}).map(l=>l.dataset.id)
 test('the map finds a plan by the name of any of its chats, in the tree and on the graph',async()=>{
   const chats=['Night-Prices-2','night-prices-1'].map((name,i)=>({id:'c'+i,name,at:1}))
-  const p=await page([{id:'plan:a1',project:'shop',title:'t',file:'a1.md',at:1,chats}],{maps:[{project:'shop',nodes:structuredClone(nodes).map(n=>n.id==='a1'?{...n,row:'plan:a1'}:n),older:0}]})
-  p.$('treeOpen').onclick()
+  const p=await page([{id:'plan:a1',project:'shop',title:'t',file:'a1.md',at:1,chats}],{hash:'#map',maps:[{project:'shop',nodes:structuredClone(nodes).map(n=>n.id==='a1'?{...n,row:'plan:a1'}:n),older:0}]})
   for(const q of ['night-prices-2','NIGHT-prices-1']){
     p.type('mapFind',q)
     assert.deepEqual(found(p),['a','a1'],q)
@@ -126,7 +130,7 @@ test('a search with no hit says so, and the words go with the search',async()=>{
   assert.equal(says(),'')
 })
 test('the map says how many plans with open work it leaves out',async()=>{
-  const said=async more=>{const p=await page([],{maps:[{project:'shop',nodes:structuredClone(nodes),older:0,...more}]});p.$('treeOpen').onclick();return p.$('mapSide').textContent}
+  const said=async more=>{const p=await page([],{hash:'#map',maps:[{project:'shop',nodes:structuredClone(nodes),older:0,...more}]});return p.$('mapSide').textContent}
   assert.match(await said({unplaced:3}),/3 plans with open work not shown: they have no Parent line/)
   assert.match(await said({unplaced:1}),/1 plan with open work not shown: it has no Parent line/)
   assert.doesNotMatch(await said({unplaced:0}),/not shown/)

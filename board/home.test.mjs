@@ -47,7 +47,7 @@ const hours={zone:'UTC',since:'2026-11-21',projects:[
 const press=(p,text)=>p.$('home').querySelectorAll('button').find(b=>b.textContent===text).onclick()
 const title=p=>p.$('home').querySelector('h2').textContent
 test('the title says the days there are records for, not the days asked for',async()=>{
-  const p=await page([],{hours,now,hash:''})
+  const p=await page([],{hours,now,hash:'#hours'})
   assert.equal(title(p),'3 h of your time in 30 days')
   press(p,'90 days')
   assert.equal(title(p),'4 h of your time in the 37 days since 21 November')
@@ -55,7 +55,7 @@ test('the title says the days there are records for, not the days asked for',asy
   assert.equal(title(p),'1 h of work by Claude in the 37 days since 21 November')
 })
 test('the heads of the days name the month, and mark those a narrow table leaves out',async()=>{
-  const p=await page([],{hours,now,hash:''})
+  const p=await page([],{hours,now,hash:'#hours'})
   const heads=()=>p.$('home').querySelectorAll('thead th').slice(1,-1)
   const at=text=>heads().find(h=>h.at.title===text||h.title===text)
   assert.equal(heads().length,30)
@@ -67,9 +67,9 @@ test('the heads of the days name the month, and mark those a narrow table leaves
   assert.deepEqual(heads().map(h=>h.textContent).filter(Boolean),['23 Nov','30','7 Dec','14','21'])
 })
 test('a project pointed at or focused lights up in the circle and in the table',async()=>{
-  const p=await page([],{hours,now,hash:''})
+  const p=await page([],{hours,now,hash:'#hours'})
   const lit=()=>p.$('home').querySelectorAll('.lit').map(e=>e.tagName+' '+e.dataset.name)
-  const dot=p.$('around').querySelectorAll('.project').find(g=>g.dataset.name==='shop'),row=p.$('home').querySelectorAll('tbody tr').find(r=>r.dataset.name==='shop')
+  const dot=p.$('home').querySelector('.around').querySelectorAll('.project').find(g=>g.dataset.name==='shop'),row=p.$('home').querySelectorAll('tbody tr').find(r=>r.dataset.name==='shop')
   for(const [on,go,leave] of [[dot,'onmouseenter','onmouseleave'],[dot,'onfocusin','onfocusout'],[row,'onmouseenter','onmouseleave'],[row,'onfocusin','onfocusout']]){
     on[go]();assert.deepEqual(lit().sort(),['g shop','tr shop'],go)
     on[leave]();assert.deepEqual(lit(),[],leave)

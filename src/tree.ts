@@ -74,14 +74,25 @@ const byFile = (a: TreePlan, b: TreePlan) => (a.file < b.file ? -1 : 1)
 const ASKS = 'waits for an answer'
 const findings = (n: number) => `${n} finding${n === 1 ? '' : 's'} open`
 
+// of the plans a Blocked-by line names: each ID with a step still open, and each that no plan has. An open finding holds nothing
+const stillOpen = (ids: string[], byId: Map<string, TreePlan[]>): string[] => ids.flatMap(id => {
+  const them = byId.get(id)
+  if (them === undefined) return [`${id} (not found)`]
+  return them.every(x => x.open === 0 && x.done > 0) ? [] : [id]
+})
+// the same for what has no tree: Auto (scripts/blocked-by.mjs), the Open plans window and the board
+export const blockers = (ids: string[], read: TreePlan[]): string[] => stillOpen(ids, idMap(read.filter(isPart)))
+
+// false = by its name alone the file is none of these plans: a new plan's ID is in its name, an old one's in its ID line
+export function mayBe(file: string, ids: string[]): boolean {
+  const id = nameId(file)
+  return id === null || ids.includes(id)
+}
+
 // what a plan waits for, the reason it cannot remove itself first
 function stateOf(p: TreePlan, byId: Map<string, TreePlan[]>): string {
   if (isClosed(p)) return 'closed'
-  const waits = p.waits.flatMap(id => {
-    const them = byId.get(id)
-    if (them === undefined) return [`${id} (not found)`]
-    return them.every(x => x.open === 0 && x.done > 0) ? [] : [id]
-  })
+  const waits = stillOpen(p.waits, byId)
   if (waits.length > 0) return `waits for ${waits.join(', ')}`
   if (p.ask !== null) return ASKS
   if (p.open === 0) return p.done > 0 ? `steps done, ${findings(p.found)}` : p.found > 0 ? findings(p.found) : 'no steps yet'

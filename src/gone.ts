@@ -1,6 +1,6 @@
 // Which open boxes left a plan between two versions of its text, matched by number and words. Pure.
 import type { KeptBox } from '../types'
-import { headOf, holdOf, ON_HOLD, scanPlan, wholeOf } from './plan.ts'
+import { headOf, holdOf, scanPlan, wholeOf, withoutHold } from './plan.ts'
 import type { PlanBox } from './plan.ts'
 import { cutWords, plain } from './text.ts'
 
@@ -37,7 +37,7 @@ export function boxesOf(text: string): KeptBox[] | null {
     const around: { indent: number; i: number }[] = []
     for (const b of list as PlanBox[]) {
       while (around.length > 0 && around[around.length - 1]!.indent >= b.indent) around.pop()
-      const line = plain((holdOf(b.text) !== null ? b.text.replace(ON_HOLD, '') : b.text).slice(0, MAX_BOX_CHARS))
+      const line = plain((holdOf(b.text) !== null ? withoutHold(b.text) : b.text).slice(0, MAX_BOX_CHARS))
       const { ids, rest } = headOf(line)
       const body = rest.toLowerCase().trim()
       const words = wordsOf(headOf(plain(wholeOf(lines, b).slice(0, MAX_BOX_CHARS))).rest)

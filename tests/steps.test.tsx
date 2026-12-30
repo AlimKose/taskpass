@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { readSteps } from '../src/plan.ts'
+import { openBoxes, openWork, paneList, readSteps, withMode } from '../src/plan.ts'
 import { orderDrift } from '../src/plan-order.mjs'
 
 test('counts the open and done steps and gives the first open step with its wrapped lines', async () => {
@@ -98,17 +98,95 @@ test('a held step is skipped for next and counted; the first held reason is kept
   expect(readSteps('p.md', all)).toEqual({ open: 2, done: 1, next: null, held: 2, hold: 'G1.3' })
 })
 
-test('no marker: empty or over 80 characters, inside inline code, mid-line or on a done box (a wrapped line holds since 2026-12-19)', async () => {
+test('no marker: inside inline code, mid-line, before a bracket that is not its own, or on a done box (a wrapped line holds since 2026-12-19)', async () => {
   const cases = [
-    '- [ ] 2. b (on hold: )',
-    `- [ ] 2. b (on hold: ${'x'.repeat(81)})`,
     '- [ ] 2. write `(on hold: <reason>)` on the line',
     '- [ ] 2. b (on hold: G1.3) and more',
-    '- [ ] 2. b (on hold: a (b))',
+    '- [ ] 2. b (on hold: G1.3) and more (see c)',
   ]
-  for (const c of cases) expect([c, readSteps('p.md', c)?.next?.startsWith('2. b') || readSteps('p.md', c)?.next?.startsWith('2. write')]).toEqual([c, true])
+  for (const c of cases) expect([c, readSteps('p.md', c)?.next]).toEqual([c, c.slice(6)])
   expect(readSteps('p.md', `- [ ] 2. b (on hold: ${'x'.repeat(80)})`)).toEqual({ open: 1, done: 0, next: null, held: 1, hold: 'x'.repeat(80) })
   expect(readSteps('p.md', '- [x] 1. a (on hold: G1.3)\n- [ ] 2. b')).toEqual({ open: 1, done: 1, next: '2. b' })
+})
+
+// a marker that breaks the rules of its form was no hold until 2026-12-28, and Auto sent the step the person had put off
+test('a marker with a long, empty or bracketed reason, or a bracket left open, still holds its step', async () => {
+  const cases: [string, string][] = [
+    [`(on hold: ${'x'.repeat(81)})`, `${'x'.repeat(79)}…`],
+    ['(on hold: )', 'no reason given'],
+    ['(on hold: a (b))', 'a (b)'],
+    ['(on hold: a (b (c)) d)', 'a (b (c)) d'],
+    ['(on hold: a (b)', 'a (b'],
+    ['(see c) (on hold: a (b))', 'a (b)'],
+  ]
+  for (const [mark, hold] of cases) {
+    expect([mark, readSteps('p.md', `- [ ] 2. b ${mark}\n- [ ] 3. c`)]).toEqual([mark, { open: 2, done: 0, next: '3. c', held: 1, hold }])
+    expect([mark, readSteps('p.md', `- [ ] 2. b\n  wrapped ${mark}`)?.next]).toEqual([mark, null])
+  }
+  const [row] = paneList('- [ ] 2. b (see c) (on hold: a (b))').steps
+  expect([row?.text, row?.hold]).toEqual(['2. b (see c)', 'a (b)'])
+})
+
+// the three modes of a step: only [ask] keeps Auto from it
+const ASKS = 'your yes, it is marked [ask]'
+test('a step marked [ask] is not next, wherever the mark stands in the box; [do], [tell] and no mark are', async () => {
+  for (const line of ['2. b [ask]', '2. [ASK] b', '**2. b** [ask]. Check: c', '2. b [do] [ask]', '2. b\n  wrapped [ask]', '2. b [ask] [from=2027-01-05]'])
+    expect([line, readSteps('p.md', `- [ ] ${line}\n- [ ] 3. c`)]).toEqual([line, { open: 2, done: 0, next: '3. c', held: 1, hold: ASKS }])
+  for (const line of ['2. b [do]', '2. b [tell]', '2. write `[ask]` on the line', '2. see [ask](a.md)', '2. b [asks]', '2. b [ ask ]'])
+    expect([line, readSteps('p.md', `- [ ] ${line}`)?.next]).toEqual([line, line])
+})
+test('[ask] counts for all that is in the step, for one sub-step and for a finding; a hold says its own reason', async () => {
+  const next = (...lines: string[]) => [readSteps('p.md', lines.join('\n'))].map(s => [s?.next, s?.hold])[0]
+  expect(next('- [ ] 2. b [ask]', '  - [ ] 2a. x [do]', '- [ ] 3. c')).toEqual(['3. c', ASKS])
+  expect(next('- [ ] 2. b', '  - [ ] 2a. x [ask]', '  - [ ] 2b. y')).toEqual(['2b. y', undefined])
+  expect(next('- [ ] 2. b', '  - [ ] 2a. x [ask]')).toEqual([null, ASKS])
+  expect(next('- [x] 1. a', '## Findings', '- [ ] F1. x [ask]', '- [ ] F2. y')).toEqual(['F2. y', ASKS])
+  expect(next('- [ ] 2. b [ask] (on hold: a date)')).toEqual([null, 'a date'])
+})
+test('the counts of the modes: each open step or finding once, no mark is do, and what is on hold apart', async () => {
+  const text = ['- [x] 1. a [ask]', '- [ ] 2. b', '- [ ] 3. c [do]', '- [ ] 4. d [tell]', '- [ ] 5. e [ask]', '- [ ] 6. f [tell] (on hold: x)', '- [ ] 7. g [ask] (on hold: x)', '- [ ] 8. h', '  - [ ] 8a. i [ask]', '## Findings', '- [ ] F1. j'].join('\n')
+  const { modes, held } = openWork(text)
+  expect(modes).toEqual({ do: 3, tell: 1, ask: 3, hold: 1 })
+  expect(held.map(h => [h.text, h.mode, h.hold])).toEqual([['5. e', 'ask', ASKS], ['6. f', 'tell', 'x'], ['7. g', 'ask', 'x'], ['8. h', 'ask', ASKS]])
+})
+
+// the board lists every open step by its mode, and a press there writes the mark into the plan
+test('every open step and finding is listed once, under the mode that counts it', async () => {
+  const text = ['- [x] 1. a', '- [ ] 2. b', '- [ ] 3. c [tell]', '- [ ] 4. d [ask]', '- [ ] 5. e [tell] (on hold: x)', '- [ ] 6. f', '  - [ ] 6a. g [ask]', '## Findings', '- [ ] F1. h'].join('\n')
+  const list = openBoxes(text)
+  expect(list.map(b => [b.text, b.tile, b.mode, b.hold, b.finding])).toEqual([
+    ['2. b', 'do', undefined, undefined, undefined], ['3. c', 'tell', 'tell', undefined, undefined], ['4. d', 'ask', 'ask', ASKS, undefined],
+    ['5. e', 'hold', 'tell', 'x', undefined], ['6. f', 'ask', 'ask', ASKS, undefined], ['F1. h', 'do', undefined, undefined, true]])
+  // a mark in a sub-step cannot be loosened from the step around it
+  expect(list.map(b => typeof b.key)).toEqual(['number', 'number', 'number', 'number', 'undefined', 'number'])
+})
+test('a step whose lines stand twice in the plan has no key, so no mark is written', async () => {
+  expect(openBoxes('- [ ] a\n- [ ] a\n- [ ] b').map(b => typeof b.key)).toEqual(['undefined', 'undefined', 'number'])
+})
+const set = (text: string, mode: 'do' | 'tell' | 'ask', at = 0) => withMode(text, openBoxes(text)[at]?.key ?? -1, mode)?.text
+test('a mark goes to the end of the step, before its hold; the one that stood there goes, and Do has none', async () => {
+  expect(set('- [ ] 1. a', 'ask')).toBe('- [ ] 1. a [ask]')
+  expect(set('- [ ] 1. a [ask]', 'tell')).toBe('- [ ] 1. a [tell]')
+  expect(set('- [ ] 1. a [ask] b [do]. Check: c', 'do')).toBe('- [ ] 1. a b. Check: c')
+  expect(set('- [ ] 1. a (on hold: after s4 (b))', 'tell')).toBe('- [ ] 1. a [tell] (on hold: after s4 (b))')
+  expect(set('- [ ] 1. a\n  more\n  (on hold: x)\n\ntext', 'ask')).toBe('- [ ] 1. a\n  more [ask]\n  (on hold: x)\n\ntext')
+  expect(set('- [ ] 1. a (on hold: x)\n  more', 'ask')).toBe('- [ ] 1. a [ask] (on hold: x)\n  more')
+  expect(set('- [ ] 1. a\n  [ask]\n  more', 'do')).toBe('- [ ] 1. a\n  more')
+  expect(set('- [ ] 1. write `[ask]`, see [ask](a.md)', 'tell')).toBe('- [ ] 1. write `[ask]`, see [ask](a.md) [tell]')
+})
+test('nothing else of the plan changes, line ends included, and the new key takes the mark back', async () => {
+  const text = '\ufeff# p\r\n\r\n- [x] 1. a\r\n- [ ] 2. b  \r\n  more\r\n  - [ ] 2a. c\r\n\r\n## Findings\r\n- [ ] F1. d\r\n\r\n## HANDOFF 2026-12-27T10:00Z · abc\r\nNext: - [ ] 2. b'
+  const out = withMode(text, openBoxes(text)[0]?.key ?? -1, 'ask')
+  expect(out?.text).toBe(text.replace('  more\r', '  more [ask]\r'))
+  expect(withMode(out?.text ?? '', out?.key ?? -1, 'do')?.text).toBe(text)
+  expect(set(text, 'tell', 1)).toBe(text.replace('F1. d', 'F1. d [tell]'))
+})
+test('a mark is refused when the step is closed, changed or gone, when it stands twice, and when the plan would read it otherwise', async () => {
+  const key = openBoxes('- [ ] 1. a')[0]?.key ?? -1
+  for (const now of ['- [x] 1. a', '- [ ] 1. a b', '- [ ] 1. a\n  more', '- [ ] 1. a\n- [ ] 1. a', '- [ ] 1. a\n  - [ ] x [ask]', '', '```\n- [ ] 1. a\n```']) expect([now, withMode(now, key, 'ask')]).toEqual([now, null])
+  // no text would be left; and a mark behind an open `, which the rest of the line closes, is code
+  expect(set('- [ ] [ask]', 'do')).toBeUndefined()
+  expect(set('- [ ] a\n- [ ] a [ask]', 'do', 1)).toBeUndefined()
 })
 
 // the first open box is the run order, so a prose line that disagrees with the boxes is a file error

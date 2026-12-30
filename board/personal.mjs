@@ -1,6 +1,8 @@
 import {placeNames,planMap} from './map-view.mjs'
 import {graphForces} from './graph.mjs'
 import {homePage,placesAround} from './home.mjs'
+import {nowPage} from './now.mjs'
+import {editorPage} from './editor.mjs'
 export {validateBackup} from './state.mjs'
 
 // One physical line per item, even when pasted notes contain tabs or newlines.
@@ -17,7 +19,7 @@ export function tableCSV(rows,meta,status) {
   for(const r of rows){
     const m=meta(r)
     lines.push([m.pin?'Yes':'No',r.project,r.chats[0]?.name || r.title,r.file?'.task/'+r.file:'',
-      status(r),m.note,r.left,r.next || r.step,r.url,r.file?'continue from .task/'+r.file:''].map(cell).join(','))
+      status(r),m.note,r.left,nextOf(r),r.url,r.file?'continue from .task/'+r.file:''].map(cell).join(','))
   }
   return '\ufeff'+lines.join('\r\n')+'\r\n'
 }
@@ -28,13 +30,40 @@ export function byDate(meta,oldest) {
 }
 
 // What the person put away by hand asks nothing of them
-export function putAway(said){return ['Snoozed','Done','Deployed','On hold'].includes(said)}
+export function putAway(said){return ['On hold','Done'].includes(said)}
 export function needsMe(r,said){return Boolean(r.pending&&r.question)&&!putAway(said)}
+// its next step, or why it has none: then every open step is on hold
+export function nextOf(r){return r.next||r.step||(r.wait?'On hold: '+r.wait:'')}
 // what a row says of its plan; pending = the plan has open steps
 export function saysNow(r){
   const ask=Boolean(r.pending&&r.question)
-  return {ask,text:(ask?r.question:r.pending&&(r.next||r.step))||''}
+  return {ask,text:(ask?r.question:r.pending&&nextOf(r))||''}
 }
+
+// The badges beside Open: what the plan says of itself, by its boxes and its own words. today and day = YYYY-MM-DD
+export function badgesOf(r,today){
+  if(r.closed)return [{text:'Done',tone:'green',title:'Every step and finding of the plan is closed'}]
+  if(!r.pending)return []
+  const by=what=>r.from?.[what]?', by '+r.from[what]:''
+  const out=[]
+  if(r.prod)out.push({text:'Waiting prod',tone:'red',title:'Waits for your yes to go to prod'+by('prod')})
+  if(r.day){
+    const [,m,d]=r.day.split('-'),day=Number(d)+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]
+    out.push({text:r.day===today?'Due today':(r.day<today?'Due ':'Next ')+day,tone:r.day>today?'orange':'red',title:'Waits for '+r.day+by('day')})
+  }
+  return out
+}
+// open of all boxes of the plan, 34/67
+export function openOf(r){
+  const b=r.boxes
+  if(!b||!b.total)return {text:'–',title:''}
+  const part=([open,total],one)=>total?open+' of '+total+' '+one+(total===1?'':'s'):''
+  const m=b.modes
+  return {text:b.open+'/'+b.total,title:'Open: '+[part(b.steps,'step'),part(b.findings,'finding')].filter(Boolean).join(', ')+(m?'. Do '+m.do+', tell '+m.tell+', ask '+m.ask+', on hold '+m.hold:'')}
+}
+
+// which page an address names. That of the map can name its project too, #map=shop
+export function pageOf(hash){return /^#map(=|$)/.test(hash)?'map':hash==='#work'?'work':hash==='#hours'?'hours':'now'}
 
 export async function start(){
   const $=id=>document.getElementById(id)
@@ -45,6 +74,13 @@ export async function start(){
     return x
   }
   const btn=(s,fn,cls)=>{const b=node('button',s,cls);b.onclick=fn;return b}
+  // the mark of a chat that writes; with words where no text beside it says so
+  const working=words=>{
+    const m=node('span',null,'works')
+    for(let i=0;i<9;i++)m.append(node('i'))
+    if(words){m.title=words;m.setAttribute('role','img');m.setAttribute('aria-label',words)}else m.setAttribute('aria-hidden','true')
+    return m
+  }
   const link=(s,url,cls)=>{const a=node('a',s,cls);a.href=url;a.title=url;return a}
   const fmt=n=>new Date(n).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
   const {rows,access,now,maps,hours}=JSON.parse($('data').textContent)
@@ -53,14 +89,19 @@ export async function start(){
   const system=matchMedia('(prefers-color-scheme: dark)')
   const dark=()=>document.documentElement.dataset.theme?document.documentElement.dataset.theme==='dark':system.matches
   function look(){
-    for(const b of document.querySelectorAll('.theme')){b.textContent=dark()?'☀ Light':'☾ Dark';b.title='Change to the '+(dark()?'light':'dark')+' look'}
+    for(const b of document.querySelectorAll('.theme')){b.textContent=dark()?'☀ Light':'☾ Dark';b.title='Change to the '+(dark()?'light':'dark')+' look';b.setAttribute('aria-label',b.title)}
   }
   for(const b of document.querySelectorAll('.theme'))b.onclick=()=>{
-    const next=dark()?'light':'dark'
-    document.documentElement.dataset.theme=next
+    const next=dark()?'light':'dark',root=document.documentElement
+    const change=()=>{root.dataset.theme=next;look()}
     // with no storage the choice lasts until the next load
     try{localStorage.setItem('taskpass.theme',next)}catch{}
-    look()
+    if(!document.startViewTransition||matchMedia('(prefers-reduced-motion: reduce)').matches)return change()
+    // the new look opens as a circle from the button
+    const at=b.getBoundingClientRect()
+    root.style.setProperty('--tx',at.x+at.width/2+'px');root.style.setProperty('--ty',at.y+at.height/2+'px');root.dataset.turn=''
+    const turning=document.startViewTransition(change)
+    turning.ready.catch(()=>{});turning.finished.finally(()=>delete root.dataset.turn)
   }
   system.addEventListener('change',look)
   look()
@@ -91,10 +132,10 @@ export async function start(){
     catch{toast('Disk unavailable. Restart board.cmd.')}
   }
   const meta=r=>db.items.get(r.id) ?? {id:r.id,note:'',status:'',pin:false}
-  const old={Active:'In progress',Passive:'On hold',Follow:'Follow up'}
-  const status=r=>old[meta(r).status] || meta(r).status
+  const status=r=>oldStatuses[meta(r).status] || meta(r).status
+  const local=new Date(now),today=[local.getFullYear(),local.getMonth()+1,local.getDate()].map(n=>String(n).padStart(2,'0')).join('-')
   let tab='My work',page=0,oldest=false,active,session
-  const toast=text=>{ ($('panel').open?$('panel'):$('tree').open?$('tree'):document.body).append($('toast')); $('toast').textContent=text;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3600) }
+  const toast=text=>{ ($('panel').open?$('panel'):$('plans').open?$('plans'):document.body).append($('toast')); $('toast').textContent=text;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3600) }
   function copy(s,value,cls){
     return btn(s,async()=>{
       try {await navigator.clipboard.writeText(value);toast('Copied')}
@@ -120,11 +161,7 @@ export async function start(){
   }
   recover()
   if(!rows.some(filters[tab]))tab='All'
-  const tone={
-    'Continue':'green','In progress':'blue','Follow up':'violet',Blocked:'red','On hold':'gray',
-    Snoozed:'gray','Ready for deployment':'red','Awaiting prod approval':'red',Prod:'red',
-    'Code freeze':'orange','Deployment freeze':'orange','Release hold':'orange',Deployed:'green',Done:'green'
-  }
+  const tone={'In progress':'blue','In review':'violet',Blocked:'red','On hold':'orange',Done:'green'}
   function states(empty,select=node('select')){
     for(const value of statuses){
       const option=new Option(value||empty,value)
@@ -158,15 +195,14 @@ export async function start(){
     project:(project,main)=>[btn('Open terminal',()=>act({action:'terminal',project}),main?'primary':'')],
     plan(project,n){
       const r=rows.find(r=>r.id===n.row),chat=r?.chats.find(c=>c.open)
-      const out=[openPlan({project,file:n.file,code:n.code},'Open in VS Code','primary'),...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project,file:n.file}))]),copy('Copy line','continue from .task/'+n.file)]
+      const out=[...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project,file:n.file}),'primary')]),openPlan({project,file:n.file,code:n.code},chat?'primary':''),copy('Copy line','continue from .task/'+n.file)]
       if(r)out.push(btn('Details',()=>detail(r)))
       if(chat)out.push(node('p','Open now in the chat '+chat.name+'.','note'))
       return out
     }
   }
-  $('treeOpen').hidden=!maps.length
+  $('toMap').hidden=!maps.length
   const openMap=maps.length?planMap({$,node,btn,maps,actions,graphForces,placeNames}):null
-  $('treeOpen').onclick=()=>openMap($('project').value)
   function shortcuts(){
     const bar=$('shortcuts')
     bar.replaceChildren()
@@ -196,6 +232,8 @@ export async function start(){
     const field=document.activeElement
     const id=field?.dataset.noteId
     recover();draw()
+    if(document.documentElement.dataset.page==='now')first()
+    if($('plans').open)plans.refresh()
     if(id){
       const next=[...$('list').querySelectorAll('.inline-note')].find(el=>el.dataset.noteId===id)
       if(next && next.value===field.value){
@@ -257,11 +295,29 @@ export async function start(){
       else toast(e.message==='503'?'It could not be opened.':'Not connected. Run board.cmd again.')
     }
   }
-  function openPlan(r,label,cls){
-    const a=link(label,r.code,cls)
+  // the mode of a step, written into its plan by the helper. Gives the step's new key, or nothing when it was not written
+  async function setMode(r,step,mode){
+    try{
+      const {key,row}=await db.call({action:'mode',project:r.project,file:r.file,step,mode})
+      for(const k of ['left','next','question','step','wait','boxes','prod','day','from','items'])delete r[k]
+      Object.assign(r,row);draw()
+      toast('Saved in the plan')
+      return key
+    }catch(e){
+      toast({400:'This plan or project is gone. Reload the page.',409:'The step changed meanwhile, nothing was written. Reload the page.',429:'Wait a moment and try again.',503:'It could not be saved. Reload the page to see what the plan says.'}[e.message]??'Not connected. Run board.cmd again.')
+    }
+  }
+  function openPlan(r,cls){
+    const a=link('Open in VS Code',r.code,cls)
     a.title='Open .task/'+r.file+' in VS Code'
     a.onclick=e=>{e.preventDefault();void act({action:'plan',project:r.project,file:r.file},r.code)}
     return a
+  }
+  function viewPlan(r,item,label,cls){
+    const b=btn(label,()=>plans.present(r,item),cls)
+    b.title='View '+r.project+' / '+r.file+' in Taskpass'
+    b.setAttribute('aria-haspopup','dialog')
+    return b
   }
   function compact(control,label,description=control.title||control.textContent){
     control.textContent=label
@@ -305,10 +361,13 @@ export async function start(){
     d.append(node('small',r.project),node('h2',r.title))
     const group=node('div',null,'actions')
     if(r.file){
-      group.append(copy('Copy full prompt',r.prompt,'primary'),openPlan(r,'Open plan'),...(r.open?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}))]),copy('Copy URL',r.url))
+      group.append(...(r.open?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),openPlan(r,r.open?'primary':''),copy('Copy full prompt',r.prompt),copy('Copy URL',r.url))
     }
     if(r.dir)group.append(editor(r),terminal(r))
     d.append(group)
+    for(const [name,value] of [['Open question',r.question],['Next step',r.next||r.step],['The plan waits for',!(r.next||r.step)&&r.wait],['Last handoff',r.left||'No handoff found.'],['Plan note',r.note]]){
+      if(value)d.append(node('h3',name),node('p',value))
+    }
     if(c){
       const sel=node('select')
       sel.setAttribute('aria-label','Chat history')
@@ -328,9 +387,6 @@ export async function start(){
     watch.observe($('sync'),{childList:true,attributes:true})
     $('panel').onclose=()=>watch.disconnect()
     d.append(node('h3','Private note'),note,receipt)
-    for(const [name,value] of [['Open question',r.question],['Last handoff',r.left||'No handoff found.'],['Next step',r.next||r.step],['Plan note',r.note]]){
-      if(value)d.append(node('h3',name),node('p',value))
-    }
     if(r.file && !r.pending)d.append(node('small','No open checklist items. Verify before resuming.'))
     if(r.dir){
       const tools=node('div',null,'actions')
@@ -340,7 +396,7 @@ export async function start(){
     }
     if(!$('panel').open)$('panel').showModal()
   }
-  for(const id of ['panel','copy','tree'])$(id).querySelector('button').onclick=()=>$(id).close()
+  for(const id of ['panel','copy'])$(id).querySelector('button').onclick=()=>$(id).close()
   $('panel').onclick=e=>{if(e.target===$('panel'))$('panel').close()}
   let pendingFilter=false
   $('list').addEventListener('focusout',e=>{
@@ -351,6 +407,7 @@ export async function start(){
   function draw(keepRows=false){
     const q=$('find').value.toLowerCase().trim(),p=$('project').value,s=$('filter').value
     $('filter').dataset.tone=tone[s]||'neutral'
+    bar()
     if(!keepRows)shortcuts()
     const base=rows.filter(r=>(!p || r.project===p) && (!s || status(r)===s) && (!q || r.search.includes(q) || meta(r).note.toLowerCase().includes(q)))
     $('tabs').replaceChildren()
@@ -389,13 +446,22 @@ export async function start(){
       const title=r.chats[0]?.name || r.title
       const pick=btn(title,()=>detail(r),'pick')
       pick.title=title+' · '+(r.next || r.left || 'View details')
-      if(r.open)pick.prepend(node('i',null,'dot'))
-      if(r.chats[0]?.warning)pick.prepend(node('span','Check','flag'))
+      if(r.chats.some(c=>c.busy))pick.prepend(working('A chat writes now'))
+      else if(r.open)pick.prepend(node('i',null,'dot'))
+      if(r.chats[0]?.warning)pick.prepend(node('span','Check','flag check'))
       const who=node('div',null,'who')
-      who.append(pick,r.file?openPlan(r,'.task/'+r.file,'file'):node('span','Unlinked','file'))
+      who.append(pick,r.file?viewPlan(r,null,'.task/'+r.file,'file'):node('span','Unlinked','file'))
       const say=saysNow(r),now=node('span',say.text||(r.file&&!r.pending?'No open steps':'–'),say.text?'now':'now none')
       now.title=say.text
       if(say.ask)now.prepend(node('span','Question','flag'))
+      const count=openOf(r),open=node('div',null,'open'),number=node('span',count.text,'count'),badges=node('span',null,'badges')
+      number.title=count.title
+      for(const b of badgesOf(r,today)){
+        const badge=node('span',b.text,'badge')
+        badge.dataset.tone=b.tone;badge.title=b.title
+        badges.append(badge)
+      }
+      open.append(number,badges)
       const state=states('Set status');state.value=status(r)
       state.dataset.tone=tone[state.value]||'neutral'
       state.setAttribute('aria-label','Status · '+title)
@@ -406,57 +472,65 @@ export async function start(){
       if(r.dir)actions.append(compact(editor(r),'Code'),compact(terminal(r),'Term','Open Terminal in '+r.project))
       const date=node('span',r.at===undefined?'–':fmt(r.at),'date')
       if(r.at!==undefined)date.title='Last activity · '+new Date(r.at).toLocaleString('en-GB')
-      line.append(pin,date,project,who,now,state,note,actions)
+      line.append(pin,date,project,who,open,now,state,note,actions)
       list.append(line)
     }
     $('range').textContent=view.length?(page*60+1)+'–'+(page*60+view.length)+' of '+hits.length:'0 items'
     $('prev').disabled=!page;$('next').disabled=(page+1)*60>=hits.length
-    for(const dot of document.querySelectorAll('#radar circle[data-name]'))dot.classList.toggle('chosen',p===dot.dataset.name)
   }
-  const recent=new Map()
-  for(const r of rows)if(r.dir)recent.set(r.project,Math.max(recent.get(r.project)||0,r.at))
-  const projects=[...recent].sort((a,b)=>b[1]-a[1]).slice(0,500)
-  const idle=projects.length+' projects · last activity'
-  $('caption').textContent=idle
-  const points=[]
-  projects.forEach(([name,at],i)=>{
-    const days=Math.max(0,(now-at)/86400000)
-    const radius=days<7?14+days*24/7:days<15?38+(days-7)*25/8:63+Math.min(15,days-15)*28/15
-    let x,y
-    for(let j=0;j<60;j++){
-      const angle=2.4*(i+j)
-      x=104+radius*Math.cos(angle);y=104+radius*Math.sin(angle)
-      if(Math.abs(x-104)<12 && y<104)continue
-      if(points.every(([a,b])=>Math.hypot(x-a,y-b)>9))break
-    }
-    points.push([x,y])
-    const dot=document.createElementNS('http://www.w3.org/2000/svg','circle')
-    const label=name+' · '+(days<1?'today':Math.floor(days)+'d ago')
-    for(const [k,v] of Object.entries({cx:x,cy:y,r:4,tabindex:0,role:'button','aria-label':label,'data-name':name}))dot.setAttribute(k,v)
-    dot.onmouseenter=dot.onfocus=()=>$('caption').textContent=label
-    dot.onmouseleave=dot.onblur=()=>$('caption').textContent=idle
-    dot.onclick=()=>{ $('project').value=$('project').value===name?'':name;$('find').value='';$('filter').value='';tab='All';reset() }
-    dot.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();dot.onclick()}}
-    $('radar').append(dot)
-  })
+  // The status bar opens the corresponding list on Now.
+  function bar(){
+    const live=rows.filter(r=>r.file&&r.pending&&!putAway(status(r))).flatMap(r=>r.items??[]),of=g=>live.filter(i=>i.g===g).length
+    const count=(g,words)=>{const b=btn(of(g)+' '+words,()=>{
+      if(location.hash)location.hash=''
+      first.show(g)
+    });b.title='View all';return b}
+    const writing=rows.reduce((n,r)=>n+r.chats.filter(c=>c.busy).length,0),root=document.documentElement
+    // motion that does not end needs a way to stop it (WCAG 2.2, 2.2.2)
+    const still=btn('still' in root.dataset?'Play motion':'Pause motion',()=>{
+      if('still' in root.dataset)delete root.dataset.still;else root.dataset.still=''
+      still.textContent='still' in root.dataset?'Play motion':'Pause motion'
+    },'still')
+    $('edCounts').replaceChildren(count('due','due'),count('word',of('word')===1?'waits for you':'wait for you'),node('span',writing+' running'),...(writing?[still]:[]))
+  }
   draw()
+  const away=r=>putAway(status(r))
+  function acts(r,selection){
+    if(!r.file)return []
+    const chat=r.chats.some(c=>c.open),keyed=(b,key)=>{b.dataset.key=key;return b}
+    const plan=selection?viewPlan(r,selection.item,'Open plan',chat?'viewPlan primary':'viewPlan'):openPlan(r,chat?'primary':'')
+    return [...(chat?[]:[btn('Continue in terminal',()=>act({action:'continue',project:r.project,file:r.file}),'primary')]),
+      keyed(plan,'o'),keyed(copy('Copy line','continue from .task/'+r.file),'c')]
+  }
+  async function setFromPlan(r,key,mode){
+    const next=await setMode(r,key,mode)
+    if(next!==undefined)first.refresh(r,key,next)
+    return next
+  }
+  const plans=editorPage({$,node,btn,working,rows,maps,now,pinned:r=>meta(r).pin,away,acts,setMode:setFromPlan,text:r=>db.call({action:'text',project:r.project,file:r.file}),details:detail})
   const home=homePage({$,node,btn,hours,now,placesAround,open(project){
     $('project').value=project;$('find').value='';$('filter').value='';tab='All';reset()
     location.hash='work'
   }})
+  const first=nowPage({$,node,btn,working,rows,now,pinned:r=>meta(r).pin,away,setMode,acts,circle:home.circle})
   function turn(){
-    const work=/^#(work$|map=)/.test(location.hash)
-    $('home').hidden=work;$('workList').hidden=$('workHead').hidden=!work
-    for(const [id,on] of [['toHome',!work],['toWork',work]])on?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
-    if(!work)home()
+    const from=document.documentElement.dataset.page,named=pageOf(location.hash),page=named==='map'&&!openMap?'work':named
+    $('peek').hidePopover?.()
+    const leaving=$('plans').open&&location.hash!=='#plans'
+    if(leaving)$('plans').close()
+    document.documentElement.dataset.page=page
+    for(const [id,name] of [['toNow','now'],['toWork','work'],['toMap','map'],['toHours','hours']])name===page?$(id).setAttribute('aria-current','page'):$(id).removeAttribute('aria-current')
+    if(page==='hours')home()
+    else if(page==='now')first()
+    else if(page==='map'){
+      // the project its address names, else the one chosen on the page one comes from
+      let name=''
+      try{name=decodeURIComponent(location.hash.slice(5))}catch{}
+      openMap(name||(leaving?plans.project():from==='map'?'':$('project').value))
+    }
+    if(location.hash==='#plans')plans.present()
   }
   addEventListener('hashchange',turn)
   turn()
-  // the map was open when the page was reloaded
-  if(openMap&&location.hash.startsWith('#map=')){
-    let name=''
-    try{name=decodeURIComponent(location.hash.slice(5))}catch{}
-    openMap(name)
-  }
 }
 

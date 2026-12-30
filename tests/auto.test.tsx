@@ -2,7 +2,7 @@
 import { expect, test } from 'claude-code/testing'
 import { focusText } from '../src/auto.ts'
 import { OLD_DOC_READS, OLD_DOC_RUN, OLD_DOC_RUNS } from '../src/legacy.mjs'
-import { namesProd } from '../src/send.ts'
+import { namesProd } from '../src/waits.ts'
 import { autoLastText, saneAutoLog } from '../src/log.ts'
 import * as store from '../src/store.ts'
 import { ASK, AUTO, autoHint, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world, goOn } from './world.ts'
