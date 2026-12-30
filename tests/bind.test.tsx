@@ -68,7 +68,7 @@ test('Auto counts per bound file, the hand-over carries the file and the new cha
   await $.turn.complete(turn)
   expect(w.goals).toEqual(['clear: '])
   expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: NOW, text: OK('continue from .task/a.md: a-open'), goal: null, file: 'a.md', via: 'clear', from: 's1' })
-  expect(w.store[fileKey]).toEqual({ on: true, max: 5, day: DAY, used: 1, lastAt: NOW })
+  expect(w.store[fileKey]).toEqual({ on: true, max: 5, day: DAY, used: 1, lastAt: NOW, acts: [[Math.floor(NOW / 3_600_000), 1]] })
   expect(w.store[AUTO]).toEqual({ on: false, max: 5, day: '', used: 0, lastAt: 0 })
 })
 

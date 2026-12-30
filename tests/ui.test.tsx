@@ -726,7 +726,7 @@ test('the Auto button of VS Code shows one number against the limit, as the term
   engine(on, w)
   await start($, w)
   const band = await mount($, 'vscode')
-  expect((await band.find({ type: 'Button', key: 'oto' } as any))?.text).toBe('Auto 2/20')
+  expect((await band.find({ type: 'Button', key: 'oto' } as any))?.text).toBe('Auto 6/20')
   await band.press({ key: 'max' } as any)
   expect((w.store[AUTO] as { max: number }).max).toBe(25)
 })

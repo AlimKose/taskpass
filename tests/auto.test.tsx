@@ -4,10 +4,11 @@ import { focusText } from '../src/auto.ts'
 import { OLD_DOC_READS, OLD_DOC_RUN, OLD_DOC_RUNS } from '../src/legacy.mjs'
 import { namesProd } from '../src/send.ts'
 import { autoLastText, saneAutoLog } from '../src/log.ts'
+import * as store from '../src/store.ts'
 import { ASK, AUTO, autoHint, autoWorld, block, cleared, clears, DAY, drain, engine, hasButton, jl, label, LAST_SEED, lastLog, logOf, mount, nl, notify, NOW, PLAN, plan, planWorld, press, PROJECT, RUN, runWorld, said, SAVED, SEED, sent, settle, slot, start, stop, stopWith, T42, turn, typedPrompt, utcDay, world, goOn } from './world.ts'
 import type { World } from './world.ts'
 
-const DAY_TOAST = 'taskpass: Auto held: this plan opened as many new chats today as the number on its Auto button. Raise that number to go on now; it goes on by itself when the UTC day changes'
+const DAY_TOAST = 'taskpass: Auto held: this plan reached the number on its Auto button in the last 24 hours. Raise that number to go on now; it goes on by itself as older acts pass 24 hours'
 
 test('Auto holds while a background call of this chat runs', async ($, on) => {
   const w = autoWorld()
@@ -62,7 +63,7 @@ test('oto keeps the cooldown, then waits at the daily ceiling of its plan and st
   await $.turn.complete(turn)
   expect(w.opened.length).toBe(1)
   expect(w.store[AUTO]).toMatchObject({ on: true, used: 5 })
-  expect(w.toasts.filter(t => t.includes('UTC day'))).toEqual([DAY_TOAST])
+  expect(w.toasts.filter(t => t.includes('24 hours'))).toEqual([DAY_TOAST])
 })
 
 test('Auto belongs to its project: another folder stays off and leaves the count alone', async ($, on) => {
@@ -209,29 +210,92 @@ test('three turn ends in a row with the open count unchanged stop the run: Auto 
   expect(w.store[RUN]).toEqual({ sent: 1, same: 0, open: 1, why: null })
 })
 
-test('the number on the Auto button is also the limit of continues with no person\'s prompt', async ($, on) => {
+// Ali 2026-12-30: one number, all Auto did for the plan in the last 24 hours, and the limit reads the same number
+const hourOf = (ms: number) => Math.floor(ms / 3_600_000)
+const actsIn = (w: World) => ((w.store[AUTO] as { acts?: [number, number][] }).acts ?? []).reduce((n, [, c]) => n + c, 0)
+test('under the threshold too the number on the Auto button is the limit: Auto stays on, waits and goes on once the number is raised', async ($, on) => {
   const w = runWorld()
   engine(on, w)
-  for (const max of [5, 20, 50, 100]) {
-    Object.assign(w, runWorld())
-    w.store[AUTO] = { on: true, max, day: '', used: 0, lastAt: 0 }
-    w.store[RUN] = { sent: max - 1, same: 0, open: 5, why: null }
+  for (const max of [5, 20, 50]) {
+    Object.assign(w, runWorld(), { afters: [] })
+    w.store[AUTO] = { on: true, max, day: '', used: 0, lastAt: 0, acts: [[hourOf(w.now), max - 1]] }
     await start($, w)
     await $.turn.complete(turn)
     await settle()
-    expect([max, sent(w).length]).toEqual([max, 1])
+    expect([max, sent(w).length, actsIn(w)]).toEqual([max, 1, max])
     w.file = PLAN.replace('- [ ] 2. b', '- [x] 2. b')
     await $.turn.complete(turn)
     await settle()
-    expect([max, sent(w).length]).toEqual([max, 1])
-    expect(w.store[RUN]).toEqual({ sent: max, same: 0, open: 1, why: 'cap' })
-    expect(w.toasts).toEqual([`taskpass: Auto chat is off, ${max} steps sent with no prompt of yours`])
+    expect([max, sent(w).length, actsIn(w), (w.store[AUTO] as { on: boolean }).on]).toEqual([max, 1, max, true])
+    expect(w.toasts).toEqual([DAY_TOAST])
+    await press($, 'max')
+    await due(w)
+    await settle()
+    expect([max, sent(w).length, actsIn(w)]).toEqual([max, 2, max + 1])
   }
 })
 
-test('a run past 20 steps goes on when the person picked 50, and the hover row counts the steps', async ($, on) => {
+test('at the limit under the threshold Auto goes on by itself once the older acts are over 24 hours old', async ($, on) => {
   const w = runWorld()
-  w.store[AUTO] = { on: true, max: 50, day: '', used: 0, lastAt: 0 }
+  w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0, acts: [[hourOf(w.now) - 22, 5]] }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(sent(w)).toEqual([])
+  const from = w.now
+  for (let i = 0; i < 8 && sent(w).length === 0; i++) await due(w)
+  await settle()
+  expect([sent(w).length, actsIn(w)]).toEqual([1, 1])
+  expect(w.now - from).toBeLessThan(2.1 * 3_600_000)
+})
+
+test('a prompt of the person and a new UTC day leave the count; acts over 24 hours old and the check a press asks for are not in it', async ($, on) => {
+  const w = runWorld()
+  w.store[AUTO] = { on: true, max: 50, day: '', used: 0, lastAt: 0, acts: [[hourOf(w.now) - 24, 9], [hourOf(w.now) - 23, 3]] }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  expect(actsIn(w)).toBe(4)
+  await typedPrompt($, 'one more thing')
+  await settle()
+  expect(actsIn(w)).toBe(4)
+  const at = w.now
+  expect([store.autoCount(store.saneAuto(w.store[AUTO])!, at), store.autoCount(store.saneAuto(w.store[AUTO])!, at + 23 * 3_600_000)]).toEqual(['4/50', '1/50'])
+  w.store[AUTO] = { on: false, max: 50, day: '', used: 0, lastAt: 0, acts: [[hourOf(w.now), 2]] }
+  await press($, 'oto')
+  await settle()
+  expect([w.submitted.at(-1)?.startsWith('continue from'), actsIn(w)]).toEqual([false, 2])
+})
+
+test('a record of an older version counts its chats of the day once; hours out of bounds count as none', () => {
+  const a = { on: true, max: 10, day: DAY, used: 4, lastAt: NOW }
+  expect(store.autoCount(store.saneAuto(a)!, NOW)).toBe('4/10')
+  expect(store.autoCount(store.withAct(store.saneAuto(a)!, NOW), NOW)).toBe('5/10')
+  expect(store.autoCount(store.saneAuto({ ...a, day: '9999-99-99' })!, NOW)).toBe('0/10')
+  const h = hourOf(NOW)
+  expect(store.autoCount(store.saneAuto({ ...a, acts: [[h, 2], [h, -1], [h, 1.5], [h + 5, 3], ['x', 1], [h], null, [h, Infinity]] })!, NOW)).toBe('2/10')
+  expect(store.autoCount(store.saneAuto({ ...a, acts: 'x' })!, NOW)).toBe('4/10')
+})
+
+test('a press that turns Auto off while an act is counted stays off', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  let go = () => {}
+  w.storeGate = { op: 'set', key: AUTO, until: new Promise<void>(r => (go = r)) }
+  await $.turn.complete(turn)
+  await settle()
+  w.store[AUTO] = { ...(w.store[AUTO] as object), on: false }
+  go()
+  await settle()
+  expect([(w.store[AUTO] as { on: boolean }).on, actsIn(w)]).toEqual([false, 1])
+})
+
+test('a run past 20 steps goes on when the person picked 50, and the hover row names the count', async ($, on) => {
+  const w = runWorld()
+  w.store[AUTO] = { on: true, max: 50, day: '', used: 0, lastAt: 0, acts: [[hourOf(w.now), 20]] }
   w.store[RUN] = { sent: 20, same: 0, open: 5, why: null }
   engine(on, w)
   await start($, w)
@@ -241,7 +305,7 @@ test('a run past 20 steps goes on when the person picked 50, and the hover row c
   expect((w.store[RUN] as { sent: number }).sent).toBe(21)
   await start($, w)
   const band = await mount($, 'vscode')
-  expect(JSON.stringify(await band.find({ type: 'Box', key: 'hint-oto' } as any))).toContain('21 of 50 steps sent with no prompt of yours')
+  expect(JSON.stringify(await band.find({ type: 'Box', key: 'hint-oto' } as any))).toContain('Auto acted 21 of 50 times in the last 24 hours')
   await band.unmount()
 })
 
@@ -315,14 +379,14 @@ test('a held step between open ones is skipped; the hover row counts it', async 
   await $.turn.complete(turn)
   await settle()
   expect(sent(w)).toEqual(['continue from .task/w.md: 3. c'])
-  expect(await heldHint($)).toContain('Step 2/3, 1 on hold · 1 of 5 steps sent with no prompt of yours. ')
+  expect(await heldHint($)).toContain('Step 2/3, 1 on hold · Auto acted 1 of 5 times in the last 24 hours. ')
   w.file = HELD
   // the first turn end asks for unwritten defects, the next one says what holds the plan
   await $.turn.complete(turn)
   await drain()
   await $.turn.complete(turn)
   await drain()
-  expect(await heldHint($)).toContain('Step 2/2, 1 on hold · on hold: G1.3 · 1 of 5 steps sent with no prompt of yours. ')
+  expect(await heldHint($)).toContain('Step 2/2, 1 on hold · on hold: G1.3 · Auto acted 2 of 5 times in the last 24 hours. ')
 })
 const heldHint = async ($: any) => {
   const band = await mount($, 'vscode')
@@ -766,12 +830,12 @@ test('nothing is accepted untagged, with a protected tag beside, on prod text, w
   }
   Object.assign(w, runWorld())
   acceptOn(w)
-  w.store[RUN] = { sent: 20, same: 0, open: 2, why: null }
+  w.store[AUTO] = { ...(w.store[AUTO] as object), acts: [[hourOf(w.now), 5]] }
   await start($, w)
   await $.turn.complete(answered(REV()))
   await drain()
   expect(w.submitted).toEqual([])
-  expect((w.store[RUN] as { why: string }).why).toBe('cap')
+  expect([w.toasts, (w.store[AUTO] as { on: boolean }).on]).toEqual([[DAY_TOAST], true])
 })
 
 test('a question tagged person holds the run and the Auto hover row names it', async ($, on) => {
@@ -1304,7 +1368,7 @@ test('at the limit of its plan Auto waits for the new UTC day, says so once and 
   await $.turn.complete({ ...turn, answer: goOn(closing) })
   await drain()
   expect([clears(w), logOf(w), w.toasts]).toEqual([0, [['none', 'daylimit']], [DAY_TOAST]])
-  expect(await autoHint($)).toContain('goes on by itself when the UTC day changes')
+  expect(await autoHint($)).toContain('goes on by itself as older acts pass 24 hours')
   // a look at the clock at most each 30 minutes, no log and no word while the day is the same
   const waits: number[] = []
   const today = utcDay(w.now)

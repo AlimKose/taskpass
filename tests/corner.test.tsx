@@ -63,24 +63,24 @@ test('the line floats over the status row: one row high, its end one cell from t
   await ui.unmount()
 })
 
-// Ali 2026-12-27: one number before the limit. It is the one of the two counts that is nearer to it, so a run that only sent steps does not read 0
-test('beside AUTO: one number against the limit, the larger of the steps sent in a row and the new chats of the day', async ($, on) => {
+// Ali 2026-12-30: one number before the limit, all Auto did for the plan in the last 24 hours
+test('beside AUTO: one number against the limit, what Auto did in the last 24 hours; steps sent in a row are no count of their own', async ($, on) => {
   const w = runWorld({ file: sweep })
-  w.store[AUTO] = { on: true, max: 10, day: DAY, used: 2, lastAt: 0, acts: [[Math.floor(w.now / 3_600_000), 23]] }
+  w.store[AUTO] = { on: true, max: 50, day: DAY, used: 2, lastAt: 0, acts: [[Math.floor(w.now / 3_600_000), 23]] }
   engine(on, w)
   await start($, w)
   const ui = await corner($)
-  expect(await text(ui)).toBe('106/125 AUTO 2/10 40k/150k')
+  expect(await text(ui)).toBe('106/125 AUTO 23/50 40k/150k')
   const run = Object.keys(w.store).find(k => k.startsWith('run:')) ?? 'run:c:/repo/.task#w.md'
   w.store[run] = { sent: 7, same: 0, open: 19, why: null }
   await $.turn.complete({ ...turn, answer: goOn(ASKS) })
   await settle()
-  expect((await part(ui, 'max'))?.t).toBe(' 7/10')
+  expect((await part(ui, 'max'))?.t).toBe(' 23/50')
   // the answer frees the run: the step it sends counts at once
   await $.turn.complete({ ...turn, answer: goOn('done') })
   await settle()
   expect(w.submitted.length).toBe(1)
-  expect((await part(ui, 'max'))?.t).toBe(' 8/10')
+  expect((await part(ui, 'max'))?.t).toBe(' 24/50')
   await ui.unmount()
 })
 

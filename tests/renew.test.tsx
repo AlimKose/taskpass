@@ -29,7 +29,7 @@ test('oto opens one bare tab, leaves no pending record and counts it', async ($,
   await $.turn.complete(turn)
   expect(w.opened).toEqual(['vscode://anthropic.claude-code/open?windowId=4'])
   expect(slot(w, 'handover')).toBeNull()
-  expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: DAY, used: 1, lastAt: NOW })
+  expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: DAY, used: 1, lastAt: NOW, acts: [[Math.floor(NOW / 3_600_000), 1]] })
 })
 
 for (const windowId of ['', '0', '12345', '4&calc']) {
@@ -222,7 +222,7 @@ test('past the threshold a plan clears the same chat; the cleared session takes 
   expect(w.opened).toEqual([])
   expect(sent(w)).toEqual([])
   expect(slot(w, 'handover')).toEqual({ cwd: 'C:/repo', at: w.now, text: OK(SEED), goal: null, file: 'w.md', via: 'clear', from: 's1' })
-  expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: utcDay(w.now), used: 1, lastAt: w.now })
+  expect(w.store[AUTO]).toEqual({ on: true, max: 5, day: utcDay(w.now), used: 1, lastAt: w.now, acts: [[Math.floor(w.now / 3_600_000), 1]] })
   await cleared($, w)
   expect(w.submitted).toEqual([OK(SEED)])
   expect(w.asUser).toEqual([true])
