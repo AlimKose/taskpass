@@ -1188,6 +1188,57 @@ test('prod only in the name of a folder or a role: the same step goes in the wor
     expect([next, await go(next, po)]).toEqual([next, []])
 })
 
+// a run stood still after a plan check: the Next named its own free step first and then, in a last clause, the step on hold with the
+// word prod. That clause is about the held step, whose hold stands in the plan; what is left is the plan's next box
+test('a Next that names a step on hold in a later clause: the free step goes in the words of the plan; prod outside that clause still waits', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  const box = '16. A draft in the prompt box no longer turns a Clear into a new tab'
+  const planOf = (held: string, free = box) => ['# w', '', '- [x] 14. a', `- [ ] ${held}`, `- [ ] ${free}`, '- [ ] 17. later', ''].join(nl)
+  const HELD_15 = '15. Send the branch out: push, CI, release (on hold: waits for the go of the person)'
+  const go = async (next: string, file = planOf(HELD_15)) => {
+    Object.assign(w, runWorld({ file }))
+    await start($, w)
+    await $.turn.complete({ ...turn, answer: goOn(said('w.md', next)) })
+    await settle()
+    return sent(w)
+  }
+  for (const next of [
+    // the Next of that chat, the person's name left out
+    "step 16 in a new git worktree under %TEMP%/tp-wt on its own branch from site-renewal: red test first in tests/renew.test.tsx (the test at line 438 expects a tab today), start in whyNoClear and takeHandover of src/auto.ts; with the person's prod go in words step 15 in its written order",
+    '16: red test first in tests/renew.test.tsx. Step 15 waits for the prod go',
+    '16. red test first, then step 15 on prod',
+    '16: red test first; then 15. with a prod go; then the notes',
+  ])
+    expect([next, await go(next)]).toEqual([next, [`continue from .task/w.md: ${box}`]])
+  // a held step known by letters is named with no step word
+  for (const next of ['16: red test first; F-2 with the prod go', '16: red test first; after that step F-2, the release to prod'])
+    expect([next, await go(next, planOf('F-2. Send the branch out (on hold: waits for the go of the person)'))]).toEqual([next, [`continue from .task/w.md: ${box}`]])
+  // a step marked [ask] waits as a held one does
+  expect(await go('16: red test first; step 15 with the prod go', planOf('15. Send the branch out [ask]'))).toEqual([`continue from .task/w.md: ${box}`])
+  for (const next of [
+    // prod stands in a clause that names no held step
+    '16: red test first on prod; step 15 after it',
+    '16: red test first; then ship it to prod',
+    '16: red test first; step 15 in its order; then deploy',
+    // a number alone is a count, a longer number another step
+    '16: red test first; the 15 prod hosts',
+    '16: red test first; step 150 on prod',
+    '16: red test first; step 15.2 on prod',
+    // a free step is no held one
+    '16: red test first; step 17 on prod',
+    // what is left does not start with the plan's next step
+    'red test first; step 15 with the prod go',
+    '16-17: red tests first; step 15 with the prod go',
+    '16 with the prod go of step 15',
+  ])
+    expect([next, await go(next)]).toEqual([next, []])
+  // the step is closed or not on hold, or the plan's own box names prod
+  expect(await go('16: red test first; step 15 with the prod go', planOf('15. Send the branch out').replace('- [ ] 15.', '- [x] 15.'))).toEqual([])
+  expect(await go('16: red test first; step 14 with the prod go')).toEqual([])
+  expect(await go('16: red test first; step 15 with the prod go', planOf(HELD_15, '16. Ship it to prod'))).toEqual([])
+})
+
 test('a prod word outside the document name, a script, a remote path or a document to carry out still waits', async ($, on) => {
   const w = runWorld()
   engine(on, w)

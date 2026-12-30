@@ -255,6 +255,32 @@ test('a chat that cannot clear itself over a draft says so beside the prompt, in
   expect(await label($, 'oto')).toMatch(/^Hold: draft \d\/5$/)
 })
 
+// a plan whose every step waited for 4 January said "HOLD: plan" and looked stuck
+test('every step on hold: the row says until when the first one waits, that its day has come, or plan when it names no day', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  const said: [string, string][] = [
+    ['until 2026-11-04, 7 daily reports', 'until 4 Nov'],
+    ['after 4 Nov', 'until 4 Nov'],
+    ['until 2027-11-04', 'until 4 Nov 2027'],
+    // the day is today, or past: the hold does not lift by itself
+    ['until 2026-10-30', 'due 30 Oct'],
+    ['until 2026-10-04', 'due 4 Oct'],
+    ['put off on 2026-11-04', 'plan'],
+    ['until a third event', 'plan'],
+  ]
+  for (const [reason, word] of said) {
+    w.file = [`- [ ] 1. a (on hold: ${reason})`, '- [ ] 2. b (on hold: until 2026-12-24)'].join(nl)
+    await $.turn.complete({ ...turn, answer: goOn('done') })
+    await settle()
+    const ui = await corner($)
+    expect([reason, (await part(ui, 'auto'))?.t, /HOLD: (.+) \d+\/5 /.exec(await text(ui))?.[1]]).toEqual([reason, 'HOLD', word])
+    await ui.unmount()
+    expect([reason, /^Hold: (.+) \d+\/5$/.exec(await label($, 'oto'))?.[1]]).toEqual([reason, word])
+  }
+})
+
 test('too narrow: what runs goes first, then the numbers, then the limit, then the count; the word is last', async ($, on) => {
   const w = runWorld({ file: sweep })
   engine(on, w)
