@@ -8,7 +8,7 @@
 than one chat. taskpass is a plugin that keeps the plan in a Markdown file in your repository, sends Claude one step at a time, and
 starts the next chat with the answers.
 
-https://github.com/user-attachments/assets/9f1a9eb9-1a43-4f8c-a4df-da14feb029e8
+https://github.com/user-attachments/assets/f581c0fd-8197-41bb-a7e6-0df73b281e53
 
 *30 seconds, no sound. The board (Windows) opens on what waits for you in all your projects. The plan map shows one of them: web
 panel, backend, seo and stripe, with the plans under each. A plan under seo has 2 of 5 steps done; its line is copied and pasted into
