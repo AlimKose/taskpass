@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as home from './home.mjs'
 import { page } from './testpage.mjs'
+import { personalPage } from './taskpass.mjs'
 
 const SUMS=[186,62,45,16,15,3.7,2.6,1.9,1.8,1.3,1,.9,.6,.5,.4,.3]
 const NAMES=['web-shop','price-watch','photo-library','travel','recipe-app','budget','mail-tool','game-notes','site-search','music-room','weather-station','elsewhere','home-server','fitness-log','a','a-very-long-name-of-a-folder-that-goes-on']
@@ -74,4 +75,10 @@ test('a project pointed at or focused lights up in the circle and in the table',
     on[go]();assert.deepEqual(lit().sort(),['g shop','tr shop'],go)
     on[leave]();assert.deepEqual(lit(),[],leave)
   }
+})
+test('the circle of the page Hours fits between the two bars, so the page has no scroll bar of its own',()=>{
+  const css=personalPage({rows:[],warnings:[],maps:[]},now),px=re=>Number(re.exec(css)[1])
+  // the bars with a line of 1 px each and the padding of the section: at 648 px of height Chrome had 570 px in 566
+  const taken=px(/#menubar\{[^}]*min-height:(\d+)px/)+px(/#edBar\{[^}]*height:(\d+)px/)+2+2*px(/\.both section\{[^}]*padding:(\d+)px/)
+  assert.ok(px(/\.around\{[^}]*height:min\(calc\(100vh - (\d+)px\)/)>=taken,'at least '+taken)
 })
