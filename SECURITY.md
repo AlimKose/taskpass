@@ -26,7 +26,8 @@ includes the handoff text taskpass adds to a chat.
 ## What it stores
 
 - Plans and handoff blocks: `.task/` in your project.
-- Settings, counters, chat-to-plan links and the last answer of up to 40 chats (at most 6,000 characters each):
+- Settings, counters, chat-to-plan links, the names of the files a chat changed and the last answer of up to 40 chats (at most 6,000
+  characters each):
   `plugins/store/` in your Claude Code config folder, as plain JSON.
 - Small state files: `taskpass-state` in the temp folder. On Linux and macOS the name carries your user id, and a folder that
   other users can open is not used.

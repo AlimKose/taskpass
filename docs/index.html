@@ -97,8 +97,8 @@
 <img class="shot" src="plan-file-light.webp" width="728" height="461" loading="lazy" alt="The plan file s1·login·page.md in VS Code: nine steps with checkboxes, five of them ticked, one finding, and the handoff block taskpass wrote at the end">
 </picture>
 <ul class="does">
-<li><b>Steps with a check</b>Each box says how you see that it is done. A step that needs you, such as a deploy, ends in <code>(on hold: reason)</code> and Auto goes past it.</li>
-<li><b>Findings</b>Defects met on the way. Auto works them after the steps, so they do not disappear with the chat.</li>
+<li><b>Steps with a check</b>Each box says how you see that it is done. A step that needs you, such as a deploy, ends in <code>(on hold: reason)</code> or is marked <code>[ask]</code>, and Auto goes past it.</li>
+<li><b>Findings</b>Defects met on the way. Auto works them after the steps, three in a row at most, then waits for you.</li>
 <li><b>One name</b>New plans are numbered. <code>s1·login·page.md</code> and its chats <code>s1·login·page·1</code>, <code>·2</code> are easy to match.</li>
 <li><b>One tree</b>Each plan hangs under the project's main plan or a branch of it. What is open, on hold or waiting is computed from the boxes, so no status line goes stale.</li>
 </ul>
@@ -125,13 +125,13 @@
 </picture>
 <ul class="does">
 <li><b>How full the chat is</b><code>c</code> is the whole context, <code>m</code> the conversation, <code>h</code> the age of the handoff. A warning colour shows past your limit.</li>
-<li><b>Auto</b>Off until you click it. The number counts what Auto did for the plan in the last 24 hours, against the limit you picked.</li>
+<li><b>Auto</b>Off until you click it. The number counts what Auto did for the plan in the last 24 hours, against the limit you picked. While Auto waits, the button says <b>Hold</b> and for what.</li>
 <li><b>Accept</b>Lets Auto take Claude's suggestion on questions whose answer can be undone. Off by default.</li>
 <li><b>Tasks</b>The steps done, the current one, what waits for you, and open findings.</li>
 </ul>
 <div class="split">
 <div>
-<p><b>Open plans</b> lists every plan of the project that still has work in it, the ones that wait for your answer first. Click one to put it in the prompt box.</p>
+<p><b>Open plans</b> lists every plan of the project that still has work in it: those of live chats first, then the ones that wait for your answer. Click one to put it in the prompt box.</p>
 <p>One chat drives a plan at a time, so two chats do not send the same step. The others can still read it.</p>
 </div>
 <picture>
@@ -149,8 +149,8 @@
 <p class="note">A real run in a terminal. The project is an example and Claude's answers in it are scripted.</p>
 
 <h2 id="board">A board for all your projects</h2>
-<p>On Windows, a page on your own computer shows the open plans of every project, which of them wait for you, and the hours each project took.</p>
-<p>Its first page, <b>Now</b>, shows what waits for you and what is due.</p>
+<p>On Windows, <code>/taskpass board</code> opens a page on your own computer. It shows the open plans of every project, which of them wait for you, and the hours each project took.</p>
+<p>Its first page, <b>Now</b>, shows what waits for you and what is due. From there you read the plan, go on with it in a terminal, or say how Auto treats a step: <b>Do</b>, <b>Tell</b> or <b>Ask</b>.</p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="board-now-dark.webp">
 <img class="shot wide" src="board-now-light.webp" width="1280" height="640" loading="lazy" alt="The page Now of the board: three decisions that wait for you, one overdue step and one due today, the two chats that write now above them, and beside them the chosen question with its suggestion and the buttons Continue in terminal, Open plan and Copy line">
@@ -169,7 +169,7 @@
 <p class="note">The board with example projects. It runs on your machine only and needs Node.js 24. <a href="https://github.com/AlimKose/taskpass#the-board">How to start it</a></p>
 
 <h2>When Auto stops</h2>
-<p>Auto is made to be left alone, so most of its rules are about when not to go on. It <b>waits</b> when Claude asks you something, when the next step mentions production or a deploy, and while a command or subagent still runs. It <b>turns itself off</b> when the plan is done, when three turns close no step, and at the limit you picked.</p>
+<p>Auto is made to be left alone, so most of its rules are about when not to go on. It <b>waits</b> when Claude asks you something, when the next step mentions production or a deploy, while a command or subagent still runs, and at the limit you picked. The row then says for what, such as <code>Hold: question</code>. It <b>turns itself off</b> when the plan is done, when three turns close no step, and when the last step it sent changed nothing.</p>
 <p>It runs with the permissions your chat has. Set those as you would for work you are not watching. The README has <a href="https://github.com/AlimKose/taskpass#how-auto-works">every rule</a>.</p>
 
 <h2>What Claude Code already does, and what this adds</h2>
@@ -199,7 +199,7 @@
 
 <h2>Questions</h2>
 <h3>Does it send my code anywhere?</h3>
-<p>No. The plugin makes no network calls of its own. Plans stay in your repository, settings and counters in Claude Code's plugin store on your computer, and the board keeps its notes in Claude Code's folder.</p>
+<p>No. The plugin makes no network calls of its own. Plans stay in your repository, settings, counters and the last answers of your chats in Claude Code's plugin store on your computer, and the board keeps its notes in Claude Code's folder.</p>
 <h3>Does it save tokens?</h3>
 <p>That has not been measured, so there is no claim here. It adds up to 4,500 characters to the system prompt of every chat.</p>
 <h3>Can I use it without Auto?</h3>
