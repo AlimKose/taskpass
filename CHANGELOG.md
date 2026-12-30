@@ -24,6 +24,9 @@ All notable changes to this project are listed here. The format follows
 
 ### Fixed
 
+- The row says `HOLD: your stop` only when you said stop. When Claude itself ended its answer to you on wait, it says `HOLD: Claude's wait`; until
+  now both read as your stop. Claude is also told that a full context is no reason to wait, since Auto goes on in a fresh one by itself. How often
+  it still waits was not measured.
 - A chat that waits out the ten minutes between two renewals renews also when another chat commits in the same repository meanwhile. Until now
   that commit made its handoff look old, and Auto stood still.
 - Auto goes on after a `/clear` that a background job's report got in front of. That turn's own answer and next step are handed over. Until now

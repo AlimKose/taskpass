@@ -45,7 +45,7 @@ const HOLD_WORD: Record<Hold, string> = {
   person: 'question',
   prod: 'prod step',
   stopped: 'your stop',
-  wait: 'your word',
+  wait: "Claude's wait",
   unsaid: 'your word',
   block: 'old handoff',
   cooldown: '10 min',

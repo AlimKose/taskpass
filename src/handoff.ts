@@ -52,10 +52,10 @@ export const blockSection = (mark: string, person: string) => ({
     'When work is left, name it on one line above the questions, or last when there are none: `➡️ Next step: <job> — <first command or file>`.',
     '# Handoff line',
     'In the main chat, when it works from a .task/<work>.md file and this turn moved that work (something done, decided or measured) or you stop for an answer, end your final message, after any question, on a line of this form:',
-    '<!-- handoff .task/<work>.md Where: <state> Next: <next step and first command> Pitfall: <or -> Open question: <or -> Auto: <go or wait> -->',
+    '<!-- handoff .task/<work>.md Where: <state> Next: <next step and first command> Pitfall: <or -> Open question: <or -> Auto: <go, wait or stop> -->',
     'It is saved as the handoff block and hidden; write no block with a tool for this. Measured numbers only, under 1000 characters, no `-->` inside. The file must exist. Where names ready test artifacts by path. Next names the first runnable step or finding, or is - when no box is open. Open question is - unless the answer blocks it. Keep later approvals on their held boxes. Skip it when nothing moved, when this turn wrote the block through handoff-write.mjs, and in subagents. Never mention it.',
     // one sign for the machine: Auto acts on go alone (autoWord in block.ts)
-    'Auto goes on only when the answer ends on `Auto: go`. Write `Auto: wait` when the person said stop, wait or that they close the chat, or when you ask a question not tagged [reversible]; else `Auto: go`, also while work still runs. With no handoff line, end such an answer on `<!-- Auto: go -->` or `<!-- Auto: wait -->`.',
+    'Auto goes on only when the answer ends on `Auto: go`. Write `Auto: stop` when the person says stop or wait or closes the chat, `Auto: wait` when you ask a question not tagged [reversible]; else `Auto: go`, also while work runs or the context is full. With no handoff line, end on the word alone: `<!-- Auto: go -->`.',
   ].join('\n'),
 }) as const
 // the mode, told in a note: once when taskpass is on in a chat with no plan, once more if it is turned off after that. An atom, so a
@@ -80,8 +80,10 @@ export async function modeNote($: any): Promise<string | null> {
 // a full chat is where a lost handoff costs most: there the line is due on every answer
 // the next chat has only the file: what this one agreed, did or found and did not write there is lost with it
 const FRESHEN = 'If the plan file is behind this chat, bring it up to date first, in this same answer: `[x]` on each step whose check passed, a box for each agreed piece of work that has none, each defect under `## Findings`.'
+// seen 2026-12-30: an answer said "this chat is full, open a new one" and ended on wait, so nothing opened one
+const FULL_GO = 'With Auto on, a full context is no reason for `Auto: wait`: end on `Auto: go` and taskpass goes on in a fresh context by itself.'
 const OVER_TEXT =
-  `taskpass: message context passed the threshold. ${FRESHEN} End this answer with the handoff line of the system prompt even if nothing moved; skip it only if this chat has no .task file.`
+  `taskpass: message context passed the threshold. ${FRESHEN} End this answer with the handoff line of the system prompt even if nothing moved; skip it only if this chat has no .task file. ${FULL_GO}`
 // an unbound chat past the threshold is the one a new chat cannot continue (30 of 639 such chats in 30 days wrote no handoff,
 // measured): the line names a new file and saveBlock makes it, so no tool call and no extra turn
 const overNewText = (root: string) =>
@@ -97,6 +99,7 @@ const midText = (root: string, file: string | null, at?: string) =>
       ? `This chat's file is .task/${file}. ${FRESHEN} Write its block: ${midBlock(root, file, at)}`
       : `taskpass knows no .task file for this chat. If the chat works from one, use it; else Write .task/<p>_·<words>.md (the name as the Plan file rules say, at most 20 characters before .md, no date) with the goal, "- [ ]" steps and decisions. Then write its block: ${midBlock(root, '<name>.md')}`,
     'Then put "saved: .task/<name>.md" on its own line in your text, so the person can copy it. Write the block again the same way after each later finished step. Skip all of this only when a new chat would have nothing to continue.',
+    ...(file !== null ? [FULL_GO] : []),
   ].join(' ')
 // bare where it can be: handoff-write's call is known by its path (HANDOFF_WRITE)
 const shWord = (s: string) => (/^[\w./:-]+$/.test(s) ? s : shQuote(s))

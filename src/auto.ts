@@ -49,9 +49,10 @@ const endAsked: Atom<string | null> = atom({ plugin: 'taskpass', key: 'endAsked'
 const heldAsked: Atom<string | null> = atom({ plugin: 'taskpass', key: 'heldAsked' } as const, null)
 const heldMark = (id: string, file: string, steps: Steps) => `${id}#${file}#${steps.done}`
 // what the last answer said to Auto (autoWord), which acts on `go` alone. 'spoke' = the person wrote, and Auto sent nothing since;
-// 'stopped' = the answer to them said wait: nothing goes, also at the turn end of a background task, until they write again or press
-// Auto. 'wait' = an answer to no person said so, 'none' = the answer said nothing: both hold until the next turn end
-const lastWord: Atom<'spoke' | 'stopped' | 'wait' | 'none' | null> = atom({ plugin: 'taskpass', key: 'lastWord' } as const, null)
+// 'stopped' = the answer to them said stop, 'waits' = it said wait: nothing goes, also at the turn end of a background task, until they
+// write again or press Auto. 'wait' = an answer to no person said either, 'none' = the answer said nothing: both hold until the next turn end
+type LastWord = 'spoke' | 'stopped' | 'waits' | 'wait' | 'none' | null
+const lastWord: Atom<LastWord> = atom({ plugin: 'taskpass', key: 'lastWord' } as const, null)
 // the session whose last turn broke off, null once one ends with an answer
 const brokeOff: Atom<string | null> = atom({ plugin: 'taskpass', key: 'brokeOff' } as const, null)
 // Auto's last prompt until the next turn end; overtaken = a person's prompt runs before it
@@ -66,7 +67,7 @@ const FOCUS_ASK = 'Before work outside it, say so in one line and suggest a new 
 const FOCUS_AUTO = ' Auto is on for this plan: the Auto run rules of the system prompt apply.'
 // on top of the bound, with Auto on only: about 50 tokens. The rule is in the system prompt too; next to the prompt it is
 // not missed, and a chat opened before an update keeps the system prompt it began with
-const STOP_ASK = ' End the answer on `<!-- Auto: go -->`, or with a handoff line on `Auto: go` inside it. If this prompt says to stop, wait or pause, or that the person closes the chat, end it on `Auto: wait` in place of go.'
+const STOP_ASK = ' End the answer on `<!-- Auto: go -->`, or with a handoff line on `Auto: go` inside it. If this prompt says to stop, wait or pause, or that the person closes the chat, end it on `Auto: stop` in place of go.'
 // an Order line that disagrees with the boxes (src/plan-order.mjs): the model fixes the file, Auto sends nothing
 const focusDrift = (drift: string) => ` The plan's Order line and its boxes disagree (${drift}): move the box so the file order is the run order.`
 export function focusText(file: string, step: string | null, auto = false, drift: string | null = null): string | null {
@@ -582,7 +583,7 @@ export async function freshenClear($: any, answer: unknown): Promise<void> {
   const may = handOf(r, file, lines, seen, a.accept === true, full)
   const hand: Hand | Hold =
     typeof may === 'string' ? may
-    : word !== 'go' ? (word === 'wait' ? 'wait' : 'unsaid')
+    : word !== 'go' ? (word === null ? 'unsaid' : word === 'stop' ? 'stopped' : 'wait')
     : r.steps?.next == null ? 'onhold'
     : 'why' in own ? 'unknown'
     : may
@@ -783,7 +784,7 @@ export async function personSpoke($: any): Promise<void> {
 // engine ask for one more reply, and stop_hook_active tells the second stop. Only where Auto would act on the answer: on, or
 // a press waits for the plan, and no question holds it anyway. Module memory: a reload in between loses the first part, not the word
 let first: string | null = null
-const WORD_ASK = 'taskpass: Auto is on, and this answer does not say if it may go on. Reply with one line and nothing else: `<!-- Auto: go -->`, or `<!-- Auto: wait -->` if the person said stop, wait or that they close the chat, or if you need their answer first.'
+const WORD_ASK = 'taskpass: Auto is on, and this answer does not say if it may go on. Reply with one line and nothing else: `<!-- Auto: go -->`, `<!-- Auto: stop -->` if the person said stop, wait or that they close the chat, or `<!-- Auto: wait -->` if you need their answer first.'
 export function wholeAnswer(answer: unknown): unknown {
   return first !== null && typeof answer === 'string' ? joined(first, answer) : answer
 }
@@ -806,10 +807,9 @@ function forPerson(lines: string[], accept: boolean | undefined): boolean {
 export async function noteWord($: any, answer: unknown): Promise<boolean> {
   const word = autoWord(answer)
   let holds = false
-  await update($, lastWord, (v: 'spoke' | 'stopped' | 'wait' | 'none' | null) => {
-    const spoke = v === 'spoke' || v === 'stopped'
-    const now = v === 'stopped' || (spoke && word === 'wait') ? 'stopped' : word === 'wait' ? 'wait' : word === null ? 'none' : spoke ? 'spoke' : null
-    holds = now === 'stopped' || now === 'wait'
+  await update($, lastWord, (v: LastWord) => {
+    const now = v === 'stopped' || v === 'waits' ? v : word === null ? 'none' : word === 'go' ? (v === 'spoke' ? v : null) : v !== 'spoke' ? 'wait' : word === 'stop' ? 'stopped' : 'waits'
+    holds = now !== null && now !== 'spoke' && now !== 'none'
     return now
   })
   return holds
@@ -1164,7 +1164,7 @@ export async function actAuto($: any, owner: string, r: Reading, s: BandSettings
     const a = await boundAuto($)
     if (!forPerson(lines, a?.accept)) {
       if (a?.on !== true || s.mode === 'off') return
-      const held: Hold = word === 'none' ? 'unsaid' : word
+      const held: Hold = word === 'none' ? 'unsaid' : word === 'waits' ? 'wait' : word
       await noteSilent($, r, s, was, held, false).catch(() => {})
       return void (await noteHold($, held).catch(() => {}))
     }

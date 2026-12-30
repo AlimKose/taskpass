@@ -282,8 +282,8 @@ chat; a message says so as the check goes out. It also checks the plan itself: w
 can fail, and whether a step that needs you is on hold. It corrects the file and tells you what it changed and what the steps on
 hold need from you. The first step goes out after that.
 
-Auto goes on only when Claude's answer says so. Claude ends each answer on a sign you do not see, `Auto: go` or `Auto: wait`: wait when
-you said stop or close the chat, or when it needs your answer. An answer without the sign goes back to Claude once, which costs one
+Auto goes on only when Claude's answer says so. Claude ends each answer on a sign you do not see: `Auto: go`, `Auto: stop` when
+you said stop or close the chat, or `Auto: wait` when it needs your answer. The row then says `HOLD: your stop` or `HOLD: Claude's wait`. An answer without the sign goes back to Claude once, which costs one
 short turn; if it is still missing, Auto waits and says so. A question holds Auto in any case.
 
 In a chat bound to no plan file, the click takes the plan Claude's last handoff line named, or the one its last answer names if that

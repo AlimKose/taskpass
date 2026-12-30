@@ -160,16 +160,16 @@ function endBlock(text: string): { at: number; file: string; body: string } | nu
   }
   return null
 }
-// the one sign Auto reads: `Auto: go` or `Auto: wait` at the very end, inside the handoff comment or in a comment of its own. English in
+// the one sign Auto reads: `Auto: go`, `Auto: wait` (Claude waits) or `Auto: stop` (the person said so) at the very end, inside the handoff comment or in a comment of its own. English in
 // every chat, and never on the screen. text = what is left without it, the same string where there is none
-export type AutoWord = 'go' | 'wait'
+export type AutoWord = 'go' | 'wait' | 'stop'
 const MAX_WORD_CHARS = 40
 function tailWord(text: string): { word: AutoWord | null; text: string } {
   const none = { word: null, text }
   const all = text.trimEnd()
   const at = all.lastIndexOf('Auto:')
   if (at < 0 || all.length - at > MAX_WORD_CHARS) return none
-  const word = /^Auto:\s*(go|wait)\s*-->$/.exec(all.slice(at))?.[1] as AutoWord | undefined
+  const word = /^Auto:\s*(go|wait|stop)\s*-->$/.exec(all.slice(at))?.[1] as AutoWord | undefined
   if (word === undefined) return none
   const head = all.slice(0, at).trimEnd()
   if (head.endsWith('<!--')) return { word, text: head.slice(0, -4).trimEnd() }
