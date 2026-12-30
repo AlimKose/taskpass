@@ -26,7 +26,16 @@ const MODES = ['do','tell','ask']
 // from the launcher to the browser it opens, which may have to start first
 const TICKET_MS = 120_000
 // what this process runs. The launcher replaces a helper that runs an older text of it
-export const helperCode = () => ['local.mjs','door.mjs','state.mjs','../src/plan.ts'].reduce((h,f) => h.update(fs.readFileSync(new URL(f,import.meta.url))),createHash('sha256')).digest('hex')
+export function helperCode() {
+  const files = new Set([import.meta.url]), hash = createHash('sha256')
+  // a Set gives what is added while it is walked too: each file, then those it imports
+  for (const file of files) {
+    const text = fs.readFileSync(new URL(file),'utf8')
+    hash.update(text)
+    for (const m of text.matchAll(/^(?:import|export)\b[^'\n]*'(\.[^'\n]+\.(?:mjs|ts))'/gm)) files.add(new URL(m[1],file).href)
+  }
+  return hash.digest('hex')
+}
 export const ownVersion = () => JSON.parse(fs.readFileSync(new URL('../.claude-plugin/plugin.json',import.meta.url),'utf8')).version
 const exec = promisify(execFile)
 const fresh = () => randomBytes(24).toString('hex')

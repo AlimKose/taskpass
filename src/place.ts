@@ -159,7 +159,8 @@ async function stepsNow($: any, dir: string, file: string, text: string, read: B
   const steps = readSteps(file, text)
   const hold = steps === null || steps.next === null ? null : await blockedBy($, dir, text)
   if (steps === null || hold === null) return { steps, block: read }
-  return { steps: { ...steps, next: null, held: steps.open + (steps.findings?.open ?? 0), hold }, block: allHeld(read, hold) }
+  const { finding: _finding, ...all } = steps
+  return { steps: { ...all, next: null, held: steps.open + (steps.findings?.open ?? 0), hold }, block: allHeld(read, hold) }
 }
 
 // the bound file, whatever the others hold but for the plans it waits for; null when it is gone, unreadable or too big

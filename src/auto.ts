@@ -154,11 +154,15 @@ function waitRoom($: any, owner: string, since: number, r: Reading, lines: strin
         const a = await boundAuto($)
         if (await $.session.id() !== owner || retry !== mine || timer !== last) return
         if (a === null || autoFull(a, at)) return look(untilLook(at))
-        retry = null
         const next = { ...(await measure($)), headAt: r.headAt }
+        if (retry !== mine || timer !== last) return
+        retry = null
         // what holds it now (work that runs, a cooldown) gets its own wait
         await actAuto($, owner, next, await read($, settings), lines, since, seen)
-      })().catch(() => {})
+      })().catch(() => {
+        // a look that failed is no end of the wait
+        if (retry === mine && timer === last) look(DAY_LOOK_MS)
+      })
     })
     last = timer
     mine.cancel = () => timer?.cancel?.()
@@ -771,7 +775,14 @@ async function submitAuto($: any, owner: string, said: string, kind: Queued['kin
   // the check is the answer to the person's own press; all else sent is an act the limit counts, and one that cannot be counted is not sent
   if (kind !== 'check') {
     const now: number = await $.clock.now()
-    await countAct($, a => withAct(a, now))
+    try {
+      await countAct($, a => withAct(a, now))
+    } catch (e) {
+      // nothing went out, so nothing stands in the queue
+      await update($, inQueue, () => null)
+      await update($, botTurn, () => false)
+      throw e
+    }
     if (await $.session.id() !== owner || epoch !== generation) return
   }
   void $.prompt.submit({ text }).catch(() => {})
