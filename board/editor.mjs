@@ -236,7 +236,7 @@ export function editorPage({$,node,btn,working,rows,maps,now,pinned,away,acts,se
     if(!same){say('');box.replaceChildren()}
     const top=same?box.scrollTop:0,slow=setTimeout(()=>{if(n===asked)say('Reading the plan…')},200)
     let got,why
-    try{got=await text(r)}catch(e){why={400:'This plan is gone or too large to show here.',503:'The plan could not be read.'}[e.message]??'Not connected, so the text of the plan cannot be shown. Run board.cmd again.'}
+    try{got=await text(r)}catch(e){why={400:'This plan is gone or too large to show here.',503:'The plan could not be read.'}[e.message]??'Not connected, so the text of the plan cannot be shown. Type /taskpass board in Claude Code.'}
     clearTimeout(slow)
     if(n!==asked)return
     lit=[]

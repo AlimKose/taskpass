@@ -205,16 +205,44 @@ test('plan, sound and help open their window and say nothing', async ($, on) => 
   expect([ids, w.toasts]).toEqual([['plans', 'sound', 'help'], []])
 })
 
+test('board opens the board in the browser: the launcher runs once with --open, and Claude is sent nothing', async ($, on) => {
+  const w = runWorld()
+  run(on, w)
+  await start($, w)
+  w.wakes = []
+  await type($, 'board', 'plugin')
+  expect([w.wakes, w.toasts]).toEqual([[], []])
+  await type($, 'board')
+  expect(w.wakes.map(a => [a[0], a[1]!.endsWith('/board/board.mjs'), a.slice(2)])).toEqual([['node', true, ['--open']]])
+  expect([last(w), w.submitted]).toEqual(['taskpass: the board opens in your browser, http://localhost:4747/', []])
+})
+
+test('board says why it did not open, in the words of the launcher and not its stack', async ($, on) => {
+  const w = runWorld({ fails: "file:///C:/p/board/client.mjs:49\n    throw Error(taken)\n    ^\n\nError: Port 4747 is taken by another program.\n    at ask (file:///C:/p/board/client.mjs:49:11)" })
+  run(on, w)
+  await start($, w)
+  await type($, 'board')
+  expect(last(w)).toBe('taskpass: the board did not open: Port 4747 is taken by another program.')
+})
+
+test('board on a system that is not Windows says so and starts nothing', async ($, on) => {
+  const w = runWorld({ platform: 'macos' })
+  run(on, w)
+  await start($, w)
+  await type($, 'board')
+  expect([last(w), w.wakes ?? []]).toEqual(['taskpass: the board works on Windows only, and this is macOS', []])
+})
+
 test('any other word prints the usage and changes nothing', async ($, on) => {
   const w = runWorld()
   const ids = panes(on)
   run(on, w)
   await start($, w)
   const before = JSON.stringify(w.store)
-  const bad = ['', 'auto', 'auto maybe', 'auto on now', 'accept', 'accept yes', 'cpu', 'cpu maybe', 'cpu on now', 'approve', 'save handoff', 'constructor', '__proto__', 'x'.repeat(5_000)]
+  const bad = ['', 'auto', 'auto maybe', 'auto on now', 'accept', 'accept yes', 'cpu', 'cpu maybe', 'cpu on now', 'board on', 'approve', 'save handoff', 'constructor', '__proto__', 'x'.repeat(5_000)]
   for (const word of bad) await type($, word)
   expect(w.toasts.length).toBe(bad.length)
-  for (const t of w.toasts) expect(t).toBe('Usage: /taskpass auto on|off · limit 5|10|25|50|100 · threshold 50|100|150|200|250|300|400 · accept on|off · findings on|off · cpu on|off · on|off · plan · sound · help')
+  for (const t of w.toasts) expect(t).toBe('Usage: /taskpass auto on|off · limit 5|10|25|50|100 · threshold 50|100|150|200|250|300|400 · accept on|off · findings on|off · cpu on|off · on|off · plan · sound · board · help')
   expect([JSON.stringify(w.store), ids, w.submitted]).toEqual([before, [], []])
 })
 

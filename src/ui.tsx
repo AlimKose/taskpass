@@ -63,7 +63,7 @@ const RENEW_LABEL: Record<Renew, string> = { tab: 'New tab', clear: 'Clear' }
 export const TASKS_PANE = 'tasks'
 export const HELP_PANE = 'help'
 // the words of /taskpass (command.ts)
-export const USAGE = `Usage: /taskpass auto on|off · limit ${MAX_PICKS.join('|')} · threshold ${STEPS.map(n => n / 1000).join('|')} · accept on|off · findings on|off · cpu on|off · on|off · plan · sound · help`
+export const USAGE = `Usage: /taskpass auto on|off · limit ${MAX_PICKS.join('|')} · threshold ${STEPS.map(n => n / 1000).join('|')} · accept on|off · findings on|off · cpu on|off · on|off · plan · sound · board · help`
 // one line per item of taskpass: the hover row and the [?] pane read this table
 const HELP = [
   { id: 'logo', name: 'Logo', text: 'taskpass: works through a plan step by step, across as many chats as it takes. Start: turn the mode On, ask for the work, read the plan Claude writes, then press Auto.' },
@@ -88,7 +88,7 @@ const HELP = [
   { id: 'sound', name: '♪', text: 'Opens the Sound pane: turn the turn-end sound on or off and pick its tone; a pick plays once. A subagent that reports while others still work plays nothing; the last one does. Off until you turn it on; one value for every chat, whatever the mode. Windows only.' },
   { id: 'ring', name: 'Alarm clock ×', text: "Rings when a turn ends or Claude waits for you, in every mode; turns taskpass sent itself under Auto raise none. Press × or send your next prompt to stop it." },
   { id: 'help', name: '?', text: 'Shows this list.' },
-  { id: 'command', name: '/taskpass', text: 'The same by typing, at any width and while Claude works: auto on, auto off, limit 5 to 100, threshold 50 to 400, accept on, accept off, findings on, findings off, cpu on, cpu off, on, off, plan, sound, help. The answer is a short message on the screen; nothing is sent to Claude.' },
+  { id: 'command', name: '/taskpass', text: 'The same by typing, at any width and while Claude works: auto on, auto off, limit 5 to 100, threshold 50 to 400, accept on, accept off, findings on, findings off, cpu on, cpu off, on, off, plan, sound, board, help. board opens the page with the plans of all projects in your browser, on Windows. The answer is a short message on the screen; nothing is sent to Claude.' },
 ] as const
 // the API sizes space in whole cells and VS Code refuses Text size; a thin space is the narrowest gap it can draw
 const GAP = '\u2009'

@@ -106,8 +106,8 @@ export async function start(){
   system.addEventListener('change',look)
   look()
   const alerts={
-    offline:['Disconnected','Run board.cmd to reconnect. Changes cannot reach disk while offline.'],
-    pending:['Not saved to disk','Changes are in this browser only. Retrying automatically. Run board.cmd if this persists.'],
+    offline:['Disconnected','Type /taskpass board in Claude Code to reconnect. Changes cannot reach disk while offline.'],
+    pending:['Not saved to disk','Changes are in this browser only. Retrying automatically. Type /taskpass board in Claude Code if this persists.'],
     failed:['Save failed','Changes are in this browser only. Retrying automatically. Export JSON before leaving.'],
     volatile:['Unsaved changes','No safe copy yet. Export JSON now and keep this tab open.'],
     conflict:['Sync conflict','Another copy changed. Export your edits before using the disk copy.'],
@@ -129,7 +129,7 @@ export async function start(){
   $('saveCopy').onclick=()=>$('export').click()
   $('retry').onclick=async()=>{
     try {if(db.locked)await db.useDisk();else await db.check()}
-    catch{toast('Disk unavailable. Restart board.cmd.')}
+    catch{toast('Disk unavailable. Type /taskpass board in Claude Code.')}
   }
   const meta=r=>db.items.get(r.id) ?? {id:r.id,note:'',status:'',pin:false}
   const status=r=>oldStatuses[meta(r).status] || meta(r).status
@@ -280,7 +280,7 @@ export async function start(){
       const {output}=await db.call({action,project:r.project})
       if(active===r)$('output').textContent=output||'No results'
     }catch(e){
-      const msg=e.message==='429'?'Wait a moment and try again.':'Tool unavailable. Restart board.cmd.'
+      const msg=e.message==='429'?'Wait a moment and try again.':'Tool unavailable. Type /taskpass board in Claude Code.'
       $('output').textContent=msg
     }
   }
@@ -292,7 +292,7 @@ export async function start(){
       if(e.message==='429')toast('Wait a moment and try again.')
       else if(e.message==='400')toast('This plan or project is gone. Reload the page.')
       else if(fallback)location.href=fallback
-      else toast(e.message==='503'?'It could not be opened.':'Not connected. Run board.cmd again.')
+      else toast(e.message==='503'?'It could not be opened.':'Not connected. Type /taskpass board in Claude Code.')
     }
   }
   // the mode of a step, written into its plan by the helper. Gives the step's new key, or nothing when it was not written
@@ -304,7 +304,7 @@ export async function start(){
       toast('Saved in the plan')
       return key
     }catch(e){
-      toast({400:'This plan or project is gone. Reload the page.',409:'The step changed meanwhile, nothing was written. Reload the page.',429:'Wait a moment and try again.',503:'It could not be saved. Reload the page to see what the plan says.'}[e.message]??'Not connected. Run board.cmd again.')
+      toast({400:'This plan or project is gone. Reload the page.',409:'The step changed meanwhile, nothing was written. Reload the page.',429:'Wait a moment and try again.',503:'It could not be saved. Reload the page to see what the plan says.'}[e.message]??'Not connected. Type /taskpass board in Claude Code.')
     }
   }
   function openPlan(r,cls){

@@ -311,7 +311,7 @@ test('with no helper the open steps stand as a list, with the reason, and Retry 
   steps[1].onclick();assert.equal(title(p),'paint it')
   down=false;p.$('edNote').querySelector('button').onclick();await until(()=>lines(p).length===17,'the text')
   assert.equal(p.$('edNote').hidden,true)
-  const off=await open();await until(()=>/board\.cmd/.test(off.$('edNote').textContent),'not connected')
+  const off=await open();await until(()=>/\/taskpass board/.test(off.$('edNote').textContent),'not connected')
 })
 test('the step has its text, what it waits for, when it is done and the next step of its plan',async()=>{
   const p=await live([plan('s1',{...some()[0],step:'2. paint it'})]);press(p,'s1');await until(()=>lines(p).length===17,'text')

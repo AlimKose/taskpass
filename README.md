@@ -186,6 +186,7 @@ nothing of it is sent to Claude.
 | `/taskpass cpu on`, `cpu off` | The CPU of each chat on its row, for every open chat of this machine at once; the others follow at the end of their next turn. The looking itself took 0.4% of a machine with 12 cores. Off until you type it |
 | `/taskpass on`, `off` | The mode of this chat |
 | `/taskpass plan`, `sound`, `help` | Opens that window |
+| `/taskpass board` | Opens [the board](#the-board) in your default browser. Windows only |
 
 ## Tasks and open plans
 
@@ -238,9 +239,9 @@ The [plan map](#the-board) of the board draws the same tree.
 
 ## The board
 
-A page on your own computer that shows the plans of all projects right under your Documents folder. Windows only, with Node.js 24. Start it
-with `board/board.cmd` in the plugin's folder, `~/.claude/plugins/marketplaces/taskpass` after an install; it opens
-`http://localhost:4747/`. From then on that address is a bookmark: each session of Claude Code sees to it that the board runs.
+A page on your own computer that shows the plans of all projects right under your Documents folder. Windows only, with Node.js 24. Type
+`/taskpass board`: it opens `http://localhost:4747/` in your default browser. `board/board.cmd` in the plugin's folder does the same. Each browser needs this
+once, since it hands the browser the key to your plans. From then on that address is a bookmark: each session of Claude Code sees to it that the board runs.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/board-map-dark.webp">

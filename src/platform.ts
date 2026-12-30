@@ -60,6 +60,18 @@ export async function wakeBoard($: any): Promise<void> {
   await $.process.run(['node', `${String($.plugin.root).split('\\').join('/')}/board/board.mjs`, '--again'], { timeoutMs: 20_000 })
 }
 
+// /taskpass board, typed by the person: what board.cmd does. A tab that has no key yet gets it this way. What went wrong is told in the
+// launcher's own words, the line of its stack that names the error. A first start and an older helper to end take seconds
+const OPEN_MS = 60_000
+export async function openBoard($: any): Promise<void> {
+  const where = await notWindows($)
+  if (where !== null) return void $.ui.toast(`taskpass: the board works on Windows only, and this is ${where}`)
+  const r = await $.process.run(['node', `${String($.plugin.root).split('\\').join('/')}/board/board.mjs`, '--open'], { timeoutMs: OPEN_MS }).catch(() => null)
+  if (r !== null && r.exitCode === 0) return void $.ui.toast('taskpass: the board opens in your browser, http://localhost:4747/')
+  const why = r === null ? 'node could not start it' : oneLine(/^\w*Error(?: \[\w+\])?: (.+)$/m.exec(r.stderr)?.[1] ?? r.stderr)
+  $.ui.toast(`taskpass: the board did not open: ${why || 'it gave no reason'}`)
+}
+
 const CHAT_URL = 'vscode://anthropic.claude-code/open'
 
 // argv with no shell string, and cmd gets one of three URL forms: a bare one, a prompt of {1..200} characters of a plan name's

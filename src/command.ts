@@ -7,6 +7,7 @@ import type { Above, BandSettings, Check } from '../types'
 import { liftFindings, setLimit } from './auto.ts'
 import { setCpu } from './cpu.ts'
 import { boundFile } from './place.ts'
+import { openBoard } from './platform.ts'
 import { loadPlans } from './plans-pane.tsx'
 import { boundAuto, setSettings } from './settings.ts'
 import { DEFAULTS, MAX_PICKS, RUN_MAX_FOUND, STEPS } from './store.ts'
@@ -76,6 +77,8 @@ export async function runWords($: any, args: string, shown?: { isFullscreen: boo
   const is = value === undefined ? word : value
   const on = is === 'on' ? true : is === 'off' ? false : null
   if (words.length === 1 && Object.hasOwn(WINDOWS, word)) return openWindow($, WINDOWS[word]!)
+  // not awaited: a first start takes seconds, and its toast says how it went
+  if (words.length === 1 && word === 'board') return void openBoard($).catch(() => {})
   if (words.length === 1 && on !== null) {
     await setSettings($, s => ((s.mode !== 'off') === on ? s : flipMode(s)))
     return void $.ui.toast(`taskpass is ${is} in this chat`)

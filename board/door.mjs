@@ -18,13 +18,13 @@ async function enter() {
       }
     }
     const res = key ? await ask('page',key) : null
-    if (!res || res.status === 403) return say('This browser has no key to the board yet. Run board.cmd once: it opens the board in your default browser.')
+    if (!res || res.status === 403) return say('This browser has no key to the board yet. Type /taskpass board in Claude Code once: it opens the board in your default browser.')
     const text = await res.text()
     if (!res.ok) return say(text)
     document.open()
     document.write(text)
     document.close()
-  } catch { say('The board does not answer. Run board.cmd, then reload this page.') }
+  } catch { say('The board does not answer. Type /taskpass board in Claude Code.') }
 }
 
 export const door = `<!doctype html>

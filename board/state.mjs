@@ -51,7 +51,7 @@ export async function openState(access,notify) {
   function offline(rejected=false){
     connected=false
     if(locked)return
-    if(!dirty)return report('Disconnected · run board.cmd','offline')
+    if(!dirty)return report('Disconnected · type /taskpass board','offline')
     if(blocked)return report('Unsaved · Export JSON now','volatile')
     if(rejected || warning==='failed')return report('Save failed · edits in browser only','failed')
     report('Disconnected · edits in browser only','pending')

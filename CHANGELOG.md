@@ -12,6 +12,8 @@ All notable changes to this project are listed here. The format follows
 - `/taskpass cpu on` shows on each chat's row how much of the machine's CPU that chat and all it started takes, `cpu off` hides it. Point at it for
   its memory and its processes. One look at the process list each 30 seconds serves all open chats. It is off until you type it, and works on
   Windows only.
+- `/taskpass board` opens the board in your default browser, on Windows. Until now you had to find `board/board.cmd` in the plugin's folder. The board's
+  own messages name the command too.
 - A mark in a plan's box says how you want that step done. `[ask]`: Auto never sends it and goes on with the next free step. `[tell]`: Auto sends it
   and Claude is told to say what it did. `[do]`, or no mark, is as before.
 - The board has a new first page, **Now**. It opens on **Focus**: the decisions that wait for you, then the steps that are overdue or due today.

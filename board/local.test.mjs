@@ -161,7 +161,7 @@ test('the browser trades the ticket for the key, keeps it for the next load and 
   const ticket=async()=>'#open-'+(await (await post({action:'ticket'})).json()).ticket
   const stranger=await visit()
   assert.equal(stranger.wrote,'')
-  assert.match(stranger.said,/board\.cmd/)
+  assert.match(stranger.said,/\/taskpass board/)
   const word=await ticket()
   assert.deepEqual(await visit(word),{wrote:'<p>board',url:'/',said:''})
   assert.deepEqual([...store.values()],[key])
@@ -172,7 +172,7 @@ test('the browser trades the ticket for the key, keeps it for the next load and 
   // a browser that keeps nothing shows it this once
   assert.equal((await visit(await ticket(),{storage:null})).wrote,'<p>board')
   // a key that is no longer the one of the board
-  assert.match((await visit('',{storage:new Map([...store.keys()].map(k=>[k,'0'.repeat(48)]))})).said,/board\.cmd/)
+  assert.match((await visit('',{storage:new Map([...store.keys()].map(k=>[k,'0'.repeat(48)]))})).said,/\/taskpass board/)
   bad=true
   const failed=await visit()
   assert.equal(failed.wrote,'')

@@ -120,8 +120,8 @@ export const register: Register = (on, options) => {
     try {
       await $.command.register({
         name: 'taskpass',
-        description: 'Auto, its limit, Accept, the mode and the windows',
-        argumentHint: 'auto on|off · limit 5-100 · threshold 50-400 · accept on|off · findings on|off · cpu on|off · on|off · plan · sound · help',
+        description: 'Auto, its limit, Accept, the mode, the windows and the board',
+        argumentHint: 'auto on|off · limit 5-100 · threshold 50-400 · accept on|off · findings on|off · cpu on|off · on|off · plan · sound · board · help',
         immediate: true,
       })
     } catch {}
