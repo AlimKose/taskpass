@@ -16,10 +16,10 @@ import { notWindows, openChat, thisWindow } from './platform.ts'
 import { busyNow, idle } from './running.ts'
 import { loadSound, playTone, volOf } from './sound.ts'
 import { ACCEPT_LAST_SEED, ACCEPT_SEED, acceptText, checkText, checkToast, continueText, endText, goalArgs, heldText, LAST_SEED, namesProd, PLAN_TEXT, stepOut } from './send.ts'
-import { autoOn, boundAuto, setAuto } from './settings.ts'
-import { AUTO_DEFAULTS, autoKey, autoLogKey, DEFAULTS, detachedMark, applySettings, dropHandover, foundFull, HANDOVER, HANDOVER_TTL_MS, markKey, nextFound, ownerOf, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, slots, handoverKey, takeSlot, thrice, touchedKey } from './store.ts'
+import { autoOn, boundAuto, countAct, setAuto } from './settings.ts'
+import { AUTO_DEFAULTS, autoKey, autoLogKey, DEFAULTS, detachedMark, applySettings, dropHandover, foundFull, HANDOVER, HANDOVER_TTL_MS, markKey, nextFound, ownerOf, putHandover, quiet, RUN_MAX_SAME, runKey, saneAuto, saneHandover, saneMark, saneRun, slots, handoverKey, takeSlot, thrice, touchedKey, autoFull, withAct, withRenewal, RUN_MAX_SENT } from './store.ts'
 import type { Slot } from './store.ts'
-import { age, NL, rootOf, SAFE_FILE, samePath, utcDay } from './text.ts'
+import { age, NL, rootOf, SAFE_FILE, samePath } from './text.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
 const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
@@ -112,7 +112,7 @@ export function cancelRetry(): void {
     r?.cancel()
   } catch {}
 }
-// headAt = the last commit as the hold saw it, as in waitNewDay
+// headAt = the last commit as the hold saw it, as in waitRoom
 function armRetry($: any, owner: string, since: number, waitMs: number, headAt: number | null, lines: string[], seen: Seen | null): void {
   if (since !== sendCount()) return
   cancelRetry()
@@ -131,20 +131,19 @@ function armRetry($: any, owner: string, since: number, waitMs: number, headAt: 
   mine.cancel = () => timer?.cancel?.()
 }
 
-// a chat whose plan reached its own limit waits for the new UTC day in place of a retry: it looks at the clock {1 s..30 min}
+// a chat whose plan reached its own limit waits in place of a retry until older acts are over 24 hours old: it looks at the clock {1 s..30 min}
 // apart, 48 looks a day at most, since one long timer would be off after a sleep of the machine. Cancelled and lost as a retry
 // is. headAt = the last commit as the hold saw it: one that another chat makes meanwhile does not make this chat's block old.
 // Each look reads the plan's number too, so one raised in another window ends the wait. A press in this chat looks RAISED_MS after
 // the last one: a click takes the next number only, and the first of several must not clear the chat under the person's hand
 const DAY_LOOK_MS = 30 * 60_000
 const RAISED_MS = 3_000
-const DAY_MS = 24 * 60 * 60_000
-function waitNewDay($: any, owner: string, since: number, r: Reading, lines: string[], seen: Seen | null): void {
+const HOUR_MS = 60 * 60_000
+function waitRoom($: any, owner: string, since: number, r: Reading, lines: string[], seen: Seen | null): void {
   if (since !== sendCount()) return
   cancelRetry()
   const mine: NonNullable<typeof retry> = { cancel: () => {} }
   retry = mine
-  const day = utcDay(r.at)
   let last: unknown = null
   const look = (ms: number) => {
     mine.cancel()
@@ -153,12 +152,11 @@ function waitNewDay($: any, owner: string, since: number, r: Reading, lines: str
         const at: number = await $.clock.now()
         const a = await boundAuto($)
         if (await $.session.id() !== owner || retry !== mine || timer !== last) return
-        const sameDay = utcDay(at) === day
-        if (sameDay && (a === null || (a.day === day ? a.used : 0) >= a.max)) return look(untilLook(at))
+        if (a === null || autoFull(a, at)) return look(untilLook(at))
         retry = null
         const next = { ...(await measure($)), headAt: r.headAt }
-        // a raised number is a new decision, so what holds it now (work that runs, a cooldown) gets its own wait
-        await actAuto($, owner, next, await read($, settings), lines, since, seen, !sameDay)
+        // what holds it now (work that runs, a cooldown) gets its own wait
+        await actAuto($, owner, next, await read($, settings), lines, since, seen)
       })().catch(() => {})
     })
     last = timer
@@ -167,7 +165,8 @@ function waitNewDay($: any, owner: string, since: number, r: Reading, lines: str
   mine.raised = () => look(RAISED_MS)
   look(untilLook(r.at))
 }
-const untilLook = (now: number) => Math.min(DAY_MS - (now % DAY_MS), DAY_LOOK_MS) + 1_000
+// acts are kept by the hour
+const untilLook = (now: number) => Math.min(HOUR_MS - (now % HOUR_MS), DAY_LOOK_MS) + 1_000
 
 // the person picks the plan's number: a chat that waits at the old one looks again
 export async function setLimit($: any, fn: Parameters<typeof setAuto>[1]): Promise<void> {
@@ -379,12 +378,10 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
   // a terminal has no tab to open: a renewal there is a clear, whatever New tab / Clear says
   const term = !on.includes('vscode') && on.includes('terminal')
   if (!term && !on.includes('vscode')) return held('surface')
-  const day = utcDay(r.at)
-  const used = a.day === day ? a.used : 0
-  if (used >= a.max) {
-    // the number on the plan's button is the only limit of a day: no count is kept over all projects, or a busy project stops
+  if (autoFull(a, r.at)) {
+    // the number on the plan's button is the only limit: no count is kept over all projects, or a busy project stops
     // the others. Auto stays on, or a run at night ends here
-    waitNewDay($, owner, since, r, lines, seen)
+    waitRoom($, owner, since, r, lines, seen)
     return held('daylimit')
   }
   // the files this chat left go on, named, as the next chat's own; another chat's dirty files are that chat's
@@ -464,7 +461,7 @@ async function prepareRenewal($: any, owner: string, r: Reading, s: BandSettings
     await undo()
     return null
   }
-  await setAuto($, x => ({ ...x, day, used: used + 1, lastAt: r.at }))
+  await setAuto($, x => withRenewal(x, r.at))
   if (clear) {
     // A queued clear can outlive this turn. Its record belongs to the session it clears.
     await log('clear')
@@ -770,6 +767,12 @@ async function submitAuto($: any, owner: string, said: string, kind: Queued['kin
   await update($, inQueue, () => ({ text, overtaken: false, kind }))
   await update($, lastWord, () => null)
   if (queued || await $.session.id() !== owner || epoch !== generation) return
+  // the check is the answer to the person's own press; all else sent is an act the limit counts, and one that cannot be counted is not sent
+  if (kind !== 'check') {
+    const now: number = await $.clock.now()
+    await countAct($, a => withAct(a, now))
+    if (await $.session.id() !== owner || epoch !== generation) return
+  }
   void $.prompt.submit({ text }).catch(() => {})
 }
 // a person's prompt sent while a turn end is still at work runs first. Heard of before the send, it takes the boundary; the engine
@@ -872,11 +875,14 @@ async function countSent($: any, h: Handover, finding: boolean): Promise<boolean
   return true
 }
 
+// kept inside the bound saneRun reads it by: past it the whole run would count as none
+const oneMore = (run: Run) => Math.min(run.sent + 1, RUN_MAX_SENT)
+
 // The runner: under the threshold, with Auto on for the bound plan, an answered turn gets the next open step. A renewal
-// runs only past the threshold, so a turn end does one or the other, never both (one send per turn boundary). The counters
-// stop a run that loops (sent) or stalls (same); only a person's prompt resets them. Framed, never asUser: taskpass speaks for
-// no person, so its message is no one's approval, and a step that names prod is never sent at all.
-async function carryOn($: any, owner: string, r: Reading, s: BandSettings, lines: string[], since: number, said: string | null = null): Promise<Hold | null> {
+// runs only past the threshold, so a turn end does one or the other, never both (one send per turn boundary). The number
+// on the button holds a run that loops, the counters of a run stop one that stalls (same); only a person's prompt resets those.
+// Framed, never asUser: taskpass speaks for no person, so its message is no one's approval, and a step that names prod is never sent at all.
+async function carryOn($: any, owner: string, r: Reading, s: BandSettings, lines: string[], since: number, seen: Seen | null = null): Promise<Hold | null> {
   const file = r.blockFile
   const steps = r.steps
   const a = s.mode === 'off' || file === null || steps === null ? null : await boundAuto($)
@@ -891,7 +897,7 @@ async function carryOn($: any, owner: string, r: Reading, s: BandSettings, lines
   const left = steps.open + (steps.subOpen ?? 0) + (steps.findings?.open ?? 0)
   if (steps.next === null) {
     if (steps.done > 0) {
-      const end = await askEnd($, owner, steps, r, file, lines, since)
+      const end = await askEnd($, owner, steps, r, file, lines, since, seen, a)
       if (end !== 'asked') return end
     }
     // every open step is on hold: Auto stays on and sends nothing until a marker goes
@@ -937,16 +943,16 @@ async function carryOn($: any, owner: string, r: Reading, s: BandSettings, lines
     await stopRun($, key, { ...run, same: RUN_MAX_SAME, open: left }, 'stuck')
     return null
   }
-  if (run.sent >= a.max) {
-    await stopRun($, key, { ...run, same, open: left }, 'cap')
-    return null
+  if (autoFull(a, r.at)) {
+    waitRoom($, owner, since, r, lines, seen)
+    return 'daylimit'
   }
   // I4: the token is read again just before the send
   if (!(await holdsLease($, file, lease.token))) return 'driver'
   // the accept is this boundary's one send and counts as a continue
   if (accept) {
     if (!takeSend(since)) return null
-    const next: Run = { sent: run.sent + 1, same, open: left, why: null, ...found }
+    const next: Run = { sent: oneMore(run), same, open: left, why: null, ...found }
     await thrice(() => $.store.set(key, next))
     await showRun($, next)
     await mark()
@@ -958,11 +964,12 @@ async function carryOn($: any, owner: string, r: Reading, s: BandSettings, lines
   }
   // a step that names prod waits for the person, Auto stays on: their prompt resets the counters. This answer's own Next first,
   // unless it jumps the plan's order; holds above still win: a plan with every box held sends nothing
-  const step = (await stepOut($, file, said, steps.next)) ?? steps.next
+  // the answer's own Next, from its handoff line or else its ➡️ line (a block written by handoff-write leaves no line)
+  const step = (await stepOut($, file, seen?.next ?? null, steps.next)) ?? steps.next
   const go = !namesProd(step, file)
   if (go && !takeSend(since)) return null
   // a count that cannot be written sends nothing: the limits of a run stand on it
-  const next: Run = { sent: go ? run.sent + 1 : run.sent, same, open: left, why: null, ...(go ? found : { found: run.found }) }
+  const next: Run = { sent: go ? oneMore(run) : run.sent, same, open: left, why: null, ...(go ? found : { found: run.found }) }
   await thrice(() => $.store.set(key, next))
   await showRun($, next)
   if (!go) return 'prod'
@@ -1015,7 +1022,7 @@ async function sendCheck($: any, owner: string, r: Reading, s: BandSettings, fil
 // threshold, since only this chat knows them. Like the check it is no step and leaves the counters alone.
 // 'asked' = nothing is left to ask, the turn end goes on; a Hold or null = Auto stays on and this turn end does nothing more: sent,
 // or waiting for an answer, a running job or the driver
-async function askEnd($: any, owner: string, steps: Steps, r: Reading, file: string, lines: string[], since: number): Promise<Hold | 'asked' | null> {
+async function askEnd($: any, owner: string, steps: Steps, r: Reading, file: string, lines: string[], since: number, seen: Seen | null, a: AutoChat): Promise<Hold | 'asked' | null> {
   const id: string = await $.session.id()
   const closed = steps.open === 0
   const me = closed ? id : heldMark(id, file, steps)
@@ -1029,6 +1036,10 @@ async function askEnd($: any, owner: string, steps: Steps, r: Reading, file: str
     return 'driver'
   }
   if (!(await idle($, r))) return null
+  if (autoFull(a, r.at)) {
+    waitRoom($, owner, since, r, lines, seen)
+    return 'daylimit'
+  }
   if (!(await holdsLease($, file, lease.token))) return 'driver'
   if (!takeSend(since)) return null
   // the claim is the atom's own update: two turn ends close together send one
@@ -1182,8 +1193,7 @@ export async function actAuto($: any, owner: string, r: Reading, s: BandSettings
   // this answer's turn end was past the old one and sent nothing, so the step goes now, or the chat stands still and says nothing
   if (!retried || (r.msg !== null && !past(r, s))) {
     try {
-      // the answer's own Next, from its handoff line or else its ➡️ line (a block written by handoff-write leaves no line)
-      hold = (await carryOn($, owner, r, s, lines, since, r.blockFile !== null ? (seen?.next ?? null) : null)) ?? hold
+      hold = (await carryOn($, owner, r, s, lines, since, seen)) ?? hold
     } catch {
       failed = true
     }
@@ -1243,7 +1253,7 @@ async function prepareAnswer($: any): Promise<void> {
 async function stopRun($: any, key: string, run: Run, why: RunStop): Promise<void> {
   await $.store.set(key, { ...run, why })
   await setAuto($, x => ({ ...x, on: false }))
-  $.ui.toast(`taskpass: Auto chat is off, ${stopText(run, why)}`)
+  $.ui.toast(`taskpass: Auto chat is off, ${stopText(why)}`)
 }
 
 // a person's press of Auto: on starts the run over. On an idle chat no turn end would come, so the press acts as one; while a

@@ -2,7 +2,7 @@
 import { atom, update } from 'claude-code'
 import type { Atom } from 'claude-code'
 
-import type { AutoError, AutoLog, FullWhy, Hold, NoClear, Run, Steps } from '../types'
+import type { AutoError, AutoLog, FullWhy, Hold, NoClear, Steps } from '../types'
 import { MAX_TOUCHED, saneWhy } from './own.ts'
 import { saneBusy } from './running.ts'
 import { autoLogKey, RUN_MAX_FOUND, RUN_MAX_SAME } from './store.ts'
@@ -12,9 +12,8 @@ import { age } from './text.ts'
 const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
 export const OTO_COOLDOWN_MS = 10 * 60_000
 const RUN_WHY = { done: 'the plan has no open step left', stuck: `no step closed in ${RUN_MAX_SAME} turns`, idle: 'the step sent last changed nothing' } as const
-export type RunStop = keyof typeof RUN_WHY | 'cap'
-// the cap is the number the person picked, so the text names what was sent
-export const stopText = (run: Run, why: RunStop): string => (why === 'cap' ? `${run.sent} steps sent with no prompt of yours` : RUN_WHY[why])
+export type RunStop = keyof typeof RUN_WHY
+export const stopText = (why: RunStop): string => RUN_WHY[why]
 // a run with a step left that nothing moves is never silent: the hover row names the hold and one toast says it when it changes
 const HOLD: Record<Hold, string> = {
   question: 'waiting for you: a question',
@@ -37,7 +36,7 @@ const HOLD: Record<Hold, string> = {
   window: "held: VS Code could open the new tab in another window whose number starts with this one's; close and reopen this window",
   driver: 'held: another chat drives this plan; this chat sends nothing and saves no block',
   findings: `held: ${RUN_MAX_FOUND} findings went out in a row and no step can go. See if they serve the plan's goal: your next prompt lets ${RUN_MAX_FOUND} more go, /taskpass findings on lets all of this plan go`,
-  daylimit: 'held: this plan opened as many new chats today as the number on its Auto button. Raise that number to go on now; it goes on by itself when the UTC day changes',
+  daylimit: 'held: this plan reached the number on its Auto button in the last 24 hours. Raise that number to go on now; it goes on by itself as older acts pass 24 hours',
 }
 // the same in a word or two, beside HOLD on the row: a terminal has no hint to point at
 const HOLD_WORD: Record<Hold, string> = {

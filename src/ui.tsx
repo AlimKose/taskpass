@@ -17,7 +17,7 @@ import { notWindows } from './platform.ts'
 import { approve, clearGoal, continueText, fillGoal, newChat } from './send.ts'
 import { setAuto, setSettings } from './settings.ts'
 import { playTone, setSound, SOUND_DEFAULTS, stepVol, TONES, VOL_STEP, volOf } from './sound.ts'
-import { AUTO_DEFAULTS, autoCount, DEFAULTS, MAX_PICKS, STEPS } from './store.ts'
+import { autoActs, AUTO_DEFAULTS, autoCount, DEFAULTS, MAX_PICKS, STEPS } from './store.ts'
 import { age, cutWords, k, since } from './text.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
@@ -74,8 +74,8 @@ const HELP = [
   { id: 'handoff', name: 'Save handoff', text: 'Click to ask this chat to write its handoff block now. Shows in place of h past the threshold, while the newest block is older than the last commit or there is none.' },
   { id: 'mode', name: 'On / Off', text: "This chat's mode; a click changes no other chat. Off, the default after an install: taskpass says and starts nothing, no plan rule, no notes, no buttons, no Auto; it still keeps the chat's record, its plan file, title and saved handoff. On, the first thing to press: Claude writes work of more than one step as a plan file, and the buttons are here." },
   { id: 'step', name: '300k', text: "This chat's threshold in conversation tokens. Click to change it, 50k to 400k. A new chat in this folder starts from the last value clicked here; a chat Auto or a button hands over to keeps this one." },
-  { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its plan file. After each answer under the threshold the next open "- [ ]" step is sent, in the order of the file, then the open findings, 3 in a row at most: then it waits for a prompt of yours, or /taskpass findings on lets all of this plan go; past it Clear can continue automatically and a new tab waits for your prompt; it stops at the last step, once Claude was asked for defects it had not written down, after 3 turns with no step closed, or after as many steps with no prompt of yours as the number you picked. After that many new chats in a day it waits for the next UTC day. A file with no boxes only opens a new chat at the threshold. It renews only when the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Auto ready: the last answer left a plan Auto can read, and a press sends its next step at once. With no "ready" the chat first compares its plan file with what you agreed and with the code as it is now, and the text shows it: red, yellow while Claude works on the plan, three green flashes once taskpass reads it as a plan, then the steps go. What holds a run shows here, with one toast. Grey with no count: this chat is bound to no plan file; a press takes the plan its last handoff line named, or asks for one, and starts once it is ready; when it cannot, a message says why.' },
-  { id: 'max', name: '+', text: 'Click to pick the limit of this plan: 5, 10, 25, 50 or 100. It counts two things: the steps Auto sends with no prompt of yours between them, and the new chats it opens in a day. The button shows the larger of the two; a prompt of yours starts the steps over. At the limit of chats Auto waits for the new UTC day, or goes on a few seconds after you raise the number.' },
+  { id: 'oto', name: 'Auto n/max', text: 'When on, this chat works its plan file. After each answer under the threshold the next open "- [ ]" step is sent, in the order of the file, then the open findings, 3 in a row at most: then it waits for a prompt of yours, or /taskpass findings on lets all of this plan go; past it Clear can continue automatically and a new tab waits for your prompt; it stops at the last step, once Claude was asked for defects it had not written down, or after 3 turns with no step closed. At the number you picked it waits until older acts are over 24 hours old, or you raise it. A file with no boxes only opens a new chat at the threshold. It renews only when the handoff is fresh and nothing runs; files the chat left uncommitted are named to the next chat as its own. Auto ready: the last answer left a plan Auto can read, and a press sends its next step at once. With no "ready" the chat first compares its plan file with what you agreed and with the code as it is now, and the text shows it: red, yellow while Claude works on the plan, three green flashes once taskpass reads it as a plan, then the steps go. What holds a run shows here, with one toast. Grey with no count: this chat is bound to no plan file; a press takes the plan its last handoff line named, or asks for one, and starts once it is ready; when it cannot, a message says why.' },
+  { id: 'max', name: '+', text: 'Click to pick the limit of this plan: 5, 10, 25, 50 or 100. The number before it is what Auto did for this plan in the last 24 hours: steps sent, chats cleared or opened, questions accepted. A prompt of yours does not start it over. At the limit Auto waits and goes on by itself as older acts pass 24 hours, or a few seconds after you raise the number.' },
   { id: 'renew', name: 'New tab / Clear', text: "New tab opens an empty chat. Type the continuation shown here in the tab you choose. Clear continues in this worker only after verifying both sessions. When a job or draft prevents clearing, a new tab stays empty." },
   { id: 'accept', name: '☐ Accept', text: "Tick to let Auto take Claude's suggestion when every question of an answer is tagged [reversible]: taskpass says so in its next prompt, Claude writes it into the plan as a decision and the run goes on (past the threshold in a fresh chat). Off by default, per plan file. Never on a question under the sign for you alone (❓), one tagged prod, outward, money, secret, delete or person, one with no tag, or one that names prod." },
   { id: 'goal', name: 'Goal', text: 'Puts /goal in the prompt box to finish and send; an open task does the same with its text. Blue: a goal runs, click to clear it.' },
@@ -195,10 +195,10 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
   const lastRenewal = autoLastText(await read($, autoLast), r.at)
   const autoNow = [
     st !== null && total > 0 ? `Step ${Math.min(st.done + 1, total)}/${total}${st.held ? `, ${st.held} on hold` : ''}` : null,
-    total > 0 && r.run?.why ? `stopped: ${stopText(r.run, r.run.why)}` : null,
+    total > 0 && r.run?.why ? `stopped: ${stopText(r.run.why)}` : null,
     a.on && hold !== null ? (hold === 'driver' && drv !== null ? `${holdText(hold, st)} (driver: ${drv})` : holdText(hold, st)) : null,
     a.on && busy > 0 ? `waiting: ${busy} running` : null,
-    a.on && r.run !== null && !r.run.why && r.run.sent > 0 ? `${r.run.sent} of ${a.max} steps sent with no prompt of yours` : null,
+    a.on && !r.run?.why ? autoActs(a, r.at) : null,
     lastRenewal,
   ].filter(x => x !== null)
   const autoHelp = HELP.find(item => item.id === 'oto')!.text
@@ -338,7 +338,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
                 </Button>
               ) : bound ? (
                 <Button plain={plain} key="oto" variant={a.on ? 'primary' : 'secondary'} dimColor={!a.on} onPress={onAuto}>
-                  {low(`${a.on && hold !== null && !e.props.isWorking ? `Hold: ${holdWord(hold, await read($, autoLast))}` : `Auto${ready ? ' ready' : ''}`} ${autoCount(a, r.at, r.run)}`)}
+                  {low(`${a.on && hold !== null && !e.props.isWorking ? `Hold: ${holdWord(hold, await read($, autoLast))}` : `Auto${ready ? ' ready' : ''}`} ${autoCount(a, r.at)}`)}
                 </Button>
               ) : (
                 <Button plain={plain} key="oto" variant="secondary" dimColor onPress={onAuto}>

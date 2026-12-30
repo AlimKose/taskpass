@@ -144,7 +144,7 @@ To remove it: `claude plugin uninstall taskpass@taskpass`. Your `.task` files st
 | **Save handoff** | Stands in place of `h` past the threshold when the block is older than the last commit, or there is none: ask for one now. |
 | **On / Off** | This chat's mode, [explained below](#settings). |
 | `300k` | The threshold in conversation tokens, 50k to 400k. |
-| **Auto 2/10**, **+** | Auto, with its count and the limit you pick for this plan with **+**: 5, 10, 25, 50 or 100. The limit counts two things, the steps sent with no prompt from you and the chats opened today; the button shows the larger of the two. **Auto ready** means a click starts at once; without it a click first shows [the plan check](#how-auto-works). |
+| **Auto 2/10**, **+** | Auto, with its count and the limit you pick for this plan with **+**: 5, 10, 25, 50 or 100. The count is what Auto did for this plan in the last 24 hours: steps sent, chats cleared or opened, questions accepted. A prompt from you does not start it over. **Auto ready** means a click starts at once; without it a click first shows [the plan check](#how-auto-works). |
 | **New tab / Clear** | How Auto starts the fresh chat. |
 | **☐ Accept** | Let Auto take Claude's recommendation on questions that can be undone. Lit while it is ticked. |
 | **Goal** | Puts `/goal` in the prompt box; blue while a goal runs. |
@@ -308,7 +308,6 @@ It **stops** and turns itself off when:
 - every step is closed; before that it asks Claude once for defects it met and never wrote down, and works what is added (it asks
   the same, and stays on, when every step left is on hold),
 - no step was closed in 3 turns,
-- it sent as many steps with no prompt from you as the limit you picked with **+** (10 by default, 100 at most),
 - the last step it sent changed nothing.
 
 It **waits** and says why on the row when:
@@ -323,8 +322,8 @@ It **waits** and says why on the row when:
 - every open step and finding ends in `(on hold: <reason>)`,
 - the plan file lists its work with no `- [ ]` box; Claude is told the form once, right after it writes such a file,
 - the last fresh chat started less than 10 minutes ago,
-- the plan opened as many new chats today as the limit you picked with **+**. Raise the number and the chat goes on a few
-  seconds later. Else it goes on by itself when the UTC day changes, as long as VS Code or the terminal stays open and you send nothing
+- the plan reached the limit you picked with **+** (10 by default, 100 at most) in the last 24 hours. Raise the number and the chat goes on a few
+  seconds later. Else it goes on by itself as older acts pass 24 hours, as long as VS Code or the terminal stays open and you send nothing
   in that chat meanwhile. Each plan has its own limit; there is none over
   all projects.
 

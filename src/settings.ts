@@ -6,7 +6,7 @@ import type { AutoChat, BandSettings } from '../types'
 import { autoHome, autoMoved, boundFile, homeDir } from './place.ts'
 import { loadPlatform } from './platform.ts'
 import { loadSound } from './sound.ts'
-import { atOf, AUTO_DEFAULTS, autoKey, chatKey, DEFAULTS, projectKey, prune, saneAuto, saneStored } from './store.ts'
+import { atOf, AUTO_DEFAULTS, autoKey, chatKey, DEFAULTS, projectKey, prune, saneAuto, saneStored, thrice } from './store.ts'
 
 // one value under one key: the plugin scan wants each file that reads or writes a state value to name it in a const of its own
 const settings: Atom<BandSettings> = atom({ plugin: 'taskpass', key: 'settings' } as const, DEFAULTS)
@@ -39,10 +39,27 @@ export async function setAuto($: any, fn: (a: AutoChat) => AutoChat): Promise<vo
   if (file === null) return
   // the store is shared by every window: the limit counts every chat of this file
   const key = autoKey(await autoHome($), file)
-  const a = fn(saneAuto(await $.store.get(key).catch(() => null)) ?? (await read($, autoChat)))
-  try {
-    await $.store.set(key, a)
-  } catch {}
+  const a = (await change($, key, fn).catch(() => null)) ?? fn(saneAuto(await $.store.get(key).catch(() => null)) ?? (await read($, autoChat)))
+  autoMoved()
+  await update($, autoChat, () => a)
+}
+// read, changed and written only over what was read, {1..5} tries: Auto counts each act, and a press of the person at that moment must
+// not be lost to it, nor the act to the press. null = others wrote each time; it rejects when the store does
+const TRIES = 5
+async function change($: any, key: string, fn: (a: AutoChat) => AutoChat): Promise<AutoChat | null> {
+  for (let i = 0; i < TRIES; i++) {
+    const held: any = await thrice(() => $.store.get(key, { isVersioned: true }))
+    const a = fn(saneAuto(held?.value) ?? (await read($, autoChat)))
+    const r: any = await thrice(() => $.store.set(key, a, { ifVersion: held?.version }))
+    if (r?.isSet === true) return a
+  }
+  return null
+}
+// an act of Auto, before it goes out: one that cannot be counted throws, and is not sent
+export async function countAct($: any, fn: (a: AutoChat) => AutoChat): Promise<void> {
+  const file = await boundFile($)
+  const a = file === null ? null : await change($, autoKey(await autoHome($), file), fn)
+  if (a === null) throw new Error('the act was not counted')
   autoMoved()
   await update($, autoChat, () => a)
 }

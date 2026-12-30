@@ -69,6 +69,7 @@ test('a finding held, deleted or closed with others counts as the one that was s
 
 test('the person\'s prompt lets three more go, a step sent between starts the count over', async ($, on) => {
   const w = runWorld({ file: plan(0) })
+  w.store[AUTO] = { on: true, max: 25, day: '', used: 0, lastAt: 0 }
   await begin($, on, w)
   await work($, w, 0, 3)
   await typedPrompt($, 'go on with them')

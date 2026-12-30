@@ -10,7 +10,7 @@ export type Folds = { file: string; done: boolean; findings: boolean }
 export type Steps = { open: number; done: number; next: string | null; held?: number; hold?: string; subOpen?: number; orderDrift?: string; loose?: true; finding?: true; findings?: { open: number; total: number; items: TaskItem[] } }
 
 /** the runner's counters for one plan file, in $.store under run:<task dir>#<file>, so a /clear keeps them; only a person's prompt or their press of Auto deletes them. sent = continues taskpass sent since, same = turn ends in a row with the open count unchanged, open = the count at the last turn end, why = what stopped the run, found = findings taskpass sent in a row, left out at 0 */
-export type Run = { sent: number; same: number; open: number | null; why: 'done' | 'stuck' | 'cap' | 'idle' | null; found?: number }
+export type Run = { sent: number; same: number; open: number | null; why: 'done' | 'stuck' | 'idle' | null; found?: number }
 
 /** what the tree looked like when taskpass last sent a prompt of the run, in $.store under mark:<task dir>#<file>: sig = the bound file's hash, head = Reading.headAt, touched = this chat's Touched.at. A taskpass-sent turn that ends with all three unchanged did nothing */
 export type Mark = { sig: number; head: number | null; touched: number }
@@ -87,8 +87,8 @@ export type FullWhy = { cause: 'error' | 'exit' | 'truncated' | 'cap'; where: 'b
 /** what holds an Auto run that has a next step, at the last turn end or press of Auto; a running job is not one, the gear shows it */
 export type Hold = 'question' | 'person' | 'prod' | 'block' | 'cooldown' | 'surface' | 'platform' | 'unknown' | 'cron' | 'onhold' | 'order' | 'noplan' | 'window' | 'driver' | 'daylimit' | 'noclear' | 'detached' | 'stopped' | 'wait' | 'unsaid' | 'findings'
 
-/** [oto]: at the threshold open a fresh chat and submit by itself. One per handoff file, in $.store under autoChat:<folder>#<file>. max = opens per UTC day under that key, and steps sent in a row with no person's prompt; used = today's, lastAt = the last open; accept = the person ticked [Accept]: a question answer tagged reversible throughout is accepted by taskpass; findings = the person lifted the limit of findings in a row */
-export type AutoChat = { on: boolean; max: number; day: string; used: number; lastAt: number; accept?: true; findings?: true }
+/** [oto]: at the threshold open a fresh chat and submit by itself. One per handoff file, in $.store under autoChat:<folder>#<file>. acts = what Auto did by the hour, the last 24 hours of it are the count; max = its limit; day, used = the opens of that UTC day, for versions before 0.4.4; lastAt = the last open; accept = the person ticked [Accept]: a question answer tagged reversible throughout is accepted by taskpass; findings = the person lifted the limit of findings in a row */
+export type AutoChat = { on: boolean; max: number; day: string; used: number; lastAt: number; accept?: true; findings?: true; acts?: [number, number][] }
 
 /** the /goal this chat ran, as command.run saw it: running until its loop ends, then the last one. startedAt ties it to the chat, /clear removes a goal */
 export type GoalNote = { text: string; startedAt: number; running: boolean }

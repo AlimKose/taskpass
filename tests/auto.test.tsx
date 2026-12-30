@@ -250,7 +250,7 @@ test('at the limit under the threshold Auto goes on by itself once the older act
   expect(w.now - from).toBeLessThan(2.1 * 3_600_000)
 })
 
-test('a prompt of the person and a new UTC day leave the count; acts over 24 hours old and the check a press asks for are not in it', async ($, on) => {
+test('a prompt of the person and a new UTC day leave the count; acts over 24 hours old are not in it', async ($, on) => {
   const w = runWorld()
   w.store[AUTO] = { on: true, max: 50, day: '', used: 0, lastAt: 0, acts: [[hourOf(w.now) - 24, 9], [hourOf(w.now) - 23, 3]] }
   engine(on, w)
@@ -263,10 +263,18 @@ test('a prompt of the person and a new UTC day leave the count; acts over 24 hou
   expect(actsIn(w)).toBe(4)
   const at = w.now
   expect([store.autoCount(store.saneAuto(w.store[AUTO])!, at), store.autoCount(store.saneAuto(w.store[AUTO])!, at + 23 * 3_600_000)]).toEqual(['4/50', '1/50'])
+})
+
+test('the check a press of Auto asks for is no act: the count stays', async ($, on) => {
+  const w = runWorld()
   w.store[AUTO] = { on: false, max: 50, day: '', used: 0, lastAt: 0, acts: [[hourOf(w.now), 2]] }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await drain()
   await press($, 'oto')
-  await settle()
-  expect([w.submitted.at(-1)?.startsWith('continue from'), actsIn(w)]).toEqual([false, 2])
+  await drain()
+  expect([w.submitted.length, sent(w).length, actsIn(w)]).toEqual([1, 0, 2])
 })
 
 test('a record of an older version counts its chats of the day once; hours out of bounds count as none', () => {
@@ -285,11 +293,13 @@ test('a press that turns Auto off while an act is counted stays off', async ($, 
   await start($, w)
   let go = () => {}
   w.storeGate = { op: 'set', key: AUTO, until: new Promise<void>(r => (go = r)) }
-  await $.turn.complete(turn)
-  await settle()
+  // the turn's end waits for the count, so it is not awaited here
+  const ended = $.turn.complete(turn)
+  await drain()
   w.store[AUTO] = { ...(w.store[AUTO] as object), on: false }
   go()
-  await settle()
+  await ended
+  await drain()
   expect([(w.store[AUTO] as { on: boolean }).on, actsIn(w)]).toEqual([false, 1])
 })
 

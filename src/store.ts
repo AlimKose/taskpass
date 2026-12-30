@@ -4,7 +4,7 @@ import type { Atom } from 'claude-code'
 
 import type { AutoChat, BandSettings, Bond, FarPlan, Gone, Handover, Mark, Mode, Renew, Run, Steps } from '../types'
 import { MAX_GONE_CHARS } from './gone.ts'
-import { ARCHIVE_NAME, count, isUint, MAX_TITLE_CHARS, normPath, rootOf, SAFE_FILE, samePath, SANE_TITLE } from './text.ts'
+import { ARCHIVE_NAME, count, isUint, MAX_TITLE_CHARS, normPath, rootOf, SAFE_FILE, samePath, SANE_TITLE, utcDay } from './text.ts'
 
 // renew: a new chat by default, so the old chat stays open to review; Clear is the person's pick
 export const DEFAULTS: BandSettings = { mode: 'off', threshold: 300_000, renew: 'tab' }
@@ -23,15 +23,13 @@ export const MODES: Mode[] = ['all', 'over', 'off']
 // one bond per chat, nothing else clears them: past the ceiling the oldest go, {400..500} keys
 export const MAX_BONDS = 500
 export const KEEP_BONDS = 400
-// the number on the Auto button, two limits of one plan file: chats it may open per UTC day, and steps sent in a row with no
-// person's prompt; a click steps through MAX_PICKS {5..100}. The store takes 20, 30 and 40 too, choices of older versions: they stand
+// the number on the Auto button, the limit of one plan file: what Auto may do for it in 24 hours (AutoChat.acts); a click steps through MAX_PICKS {5..100}. The store takes 20, 30 and 40 too, choices of older versions: they stand
 // until a click
 export const MAX_STEPS = [5, 10, 20, 25, 30, 40, 50, 100]
 export const MAX_PICKS = [5, 10, 25, 50, 100]
 // a SessionStart hook holds session.start back (measured 93 s, security-guidance, its timeout 180 s): the TTL must outlast that
 export const HANDOVER_TTL_MS = 5 * 60_000
-// the stored count of steps sent in a row {0..100}: its ceiling is the highest number a person can pick. The limit itself is the
-// plan's own number (AutoChat.max). Turn ends in a row with the open count unchanged: 3, fixed
+// the stored count of steps sent in a row {0..100}: it stops at its ceiling, the limit reads the acts of 24 hours. Turn ends in a row with the open count unchanged: 3, fixed
 export const RUN_MAX_SENT = MAX_STEPS[MAX_STEPS.length - 1]!
 export const RUN_MAX_SAME = 3
 // findings Auto sends in a row with no word of the person and no step between: one finding brings the next, and 15 of 19 closed so on
@@ -171,14 +169,40 @@ export function saneAuto(v: unknown): AutoChat | null {
   const max = snapMax(a?.max)
   if (!a || typeof a !== 'object' || typeof a.on !== 'boolean' || max === null) return null
   if (typeof a.day !== 'string' || !/^(?:\d{4}-\d{2}-\d{2})?$/.test(a.day) || !isUint(a.used, MAX_STEPS[MAX_STEPS.length - 1]!) || !isTime(a.lastAt)) return null
-  return { on: a.on, max, day: a.day, used: a.used as number, lastAt: a.lastAt as number, ...(a.accept === true ? { accept: true as const } : {}), ...(a.findings === true ? { findings: true as const } : {}) }
+  const acts = saneActs(a.acts)
+  return { on: a.on, max, day: a.day, used: a.used as number, lastAt: a.lastAt as number, ...(a.accept === true ? { accept: true as const } : {}), ...(a.findings === true ? { findings: true as const } : {}), ...(acts !== null ? { acts } : {}) }
 }
 
-// what stands beside Auto on both rows: one number over the limit, the larger of the two the limit counts, so it reads the limit when Auto
-// stops at it
-export const autoCount = (a: AutoChat, now: number, run: Run | null): string => {
-  const used = a.day === new Date(now).toISOString().slice(0, 10) ? a.used : 0
-  return `${Math.max(used, run?.sent ?? 0)}/${a.max}`
+// What Auto did for a plan in the last 24 hours: a step sent, a question accepted, the ask at a plan's end, a chat cleared or opened. Kept
+// by the hour as [hour since 1970, count {1..MAX_ACTS}], {0..25} pairs, oldest first. It is the number on both rows and the one the limit
+// reads, so the row reads the limit when Auto waits at it. No prompt and no new day starts it over
+const HOUR_MS = 3_600_000
+const ACT_HOURS = 24
+const MAX_ACTS = 10_000
+const isAct = (x: unknown): x is [number, number] => Array.isArray(x) && x.length === 2 && isUint(x[0], 0xffffffff) && isUint(x[1], MAX_ACTS) && x[1] > 0
+const saneActs = (v: unknown): [number, number][] | null => (Array.isArray(v) ? v.filter(isAct).slice(-ACT_HOURS - 1) : null)
+// the hour ahead counts too: a row drawn by a reading just before the hour, or a clock set back a little, must not lose an act
+const recentActs = (a: AutoChat, now: number): [number, number][] => {
+  const hour = Math.floor(now / HOUR_MS)
+  // a record of a version before 0.4.4 has no acts: the chats of its UTC day, at its last one
+  const acts = a.acts ?? (a.used > 0 ? [[Math.floor(Math.max(a.lastAt, Date.parse(a.day)) / HOUR_MS), a.used] as [number, number]] : [])
+  return acts.filter(([h]) => h > hour - ACT_HOURS && h <= hour + 1)
+}
+const actsOf = (a: AutoChat, now: number): number => recentActs(a, now).reduce((n, [, count]) => n + count, 0)
+export const autoFull = (a: AutoChat, now: number): boolean => actsOf(a, now) >= a.max
+export const autoCount = (a: AutoChat, now: number): string => `${actsOf(a, now)}/${a.max}`
+export const autoActs = (a: AutoChat, now: number): string | null => (actsOf(a, now) > 0 ? `Auto acted ${actsOf(a, now)} of ${a.max} times in the last 24 hours` : null)
+export function withAct(a: AutoChat, now: number): AutoChat {
+  const hour = Math.floor(now / HOUR_MS)
+  const acts = recentActs(a, now)
+  const at = acts.findIndex(([h]) => h === hour)
+  if (at < 0) acts.push([hour, 1])
+  return { ...a, acts: acts.map(([h, n], i): [number, number] => [h, i === at ? Math.min(n + 1, MAX_ACTS) : n]) }
+}
+// day and used are written for the chats that still run a version before 0.4.4: they read nothing else
+export function withRenewal(a: AutoChat, now: number): AutoChat {
+  const day = utcDay(now)
+  return { ...withAct(a, now), day, used: Math.min((a.day === day ? a.used : 0) + 1, RUN_MAX_SENT), lastAt: now }
 }
 
 // a seed {1..40,000} characters: the last answer (6,000), its questions (4,000), a step and 20 file names named twice fit
@@ -223,7 +247,7 @@ export function saneRun(v: unknown): Run {
   const same = count(r?.same, RUN_MAX_SAME)
   const open = r?.open === null ? null : count(r?.open, 100_000)
   const bad = r === null || sent === null || same === null || (open === null && r.open !== null)
-  const why = r?.why === 'done' || r?.why === 'stuck' || r?.why === 'cap' || r?.why === 'idle' ? r.why : null
+  const why = r?.why === 'done' || r?.why === 'stuck' || r?.why === 'idle' ? r.why : null
   return bad ? { sent: 0, same: 0, open: null, why: null } : { sent, same, open, why, ...foundOf(count(r?.found, RUN_MAX_FOUND) ?? 0) }
 }
 const foundOf = (n: number): Pick<Run, 'found'> => (n > 0 ? { found: n } : {})

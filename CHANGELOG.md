@@ -13,6 +13,10 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- The number beside Auto counts all Auto did for the plan in the last 24 hours: steps sent, chats cleared or opened, questions accepted. The limit
+  reads the same number, also for steps: at the limit Auto stays on and waits, and goes on as older acts pass 24 hours or once you raise the
+  number. Until now the row showed the larger of two counts, one of which began again at each prompt of yours and the other at the new UTC day, and
+  a run that sent as many steps as the limit turned Auto off. A plan may now reach its limit sooner than before.
 - With every step closed or on hold, Auto works at most 3 findings in a row, then waits: `HOLD: findings`. Your next prompt lets 3 more go,
   `/taskpass findings on` lets all findings of that plan go. taskpass counts what it sends, also across a `/clear`; a step sent between starts the
   count over. Until now one finding brought the next with no end: in one plan 15 of 19 closed in a day did not serve its goal. That 3 is the right
