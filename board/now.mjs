@@ -89,6 +89,7 @@ export function nowPage({$,node,btn,working,rows,now,pinned,away,acts,setMode,ci
   function line(s){
     const at=[s.r.file??'no plan',...(s.id?[s.id]:[])].flatMap(t=>[node('i'),span('',t)])
     const b=press('step',()=>pick(s),span('text',span('name',s.title),span('meta',span('',s.r.project),...at)),mark(s),when(s))
+    b.title=s.title
     b.setAttribute('role','option');b.setAttribute('aria-selected','false');b.tabIndex=-1
     return b
   }
@@ -324,8 +325,14 @@ export const nowCss=`
   .step{display:grid;grid-template-columns:minmax(0,1fr) 88px 70px;align-items:center;gap:12px;width:100%;min-height:40px;padding:8px 10px;border-radius:var(--r);text-align:left;white-space:normal}
   .step:hover:not([aria-selected=true]){background:var(--c-side)}
   .step[aria-selected=true]{background:var(--c-fill)}
-  /* the plan stands beside the step, and below it where the line is too short for both: nothing is cut */
   .text{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px}
+  /* one line a step: a long title is cut, the card beside the list has all of it. On a phone the card is below, so there it wraps */
+  @media(min-width:801px){
+    .text{flex-wrap:nowrap}
+    .text>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .text>.meta{display:block;flex:none;max-width:45%}
+    .meta i{margin:0 5px}
+  }
   .name{font-weight:500;overflow-wrap:anywhere;line-height:20px}
   .meta{display:flex;flex-wrap:wrap;gap:0 6px;font-size:12px;color:var(--c-dim);overflow-wrap:anywhere}
   .meta i:before{content:"·"}.meta i{font-style:normal}

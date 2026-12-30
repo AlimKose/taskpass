@@ -33,7 +33,7 @@ All notable changes to this project are listed here. The format follows
 - One meaning has one colour on every page of the board: amber waits for you, green goes on without you, blue is a chat that writes, gray is on hold,
   red is late, blocked or ships. On the plan map a dot that waits for you has a question mark too, one on hold is hollow, and a dot you select keeps its colour. The status
   on the Work page is a coloured word on a light tint, and the hours go through one blue.
-- The first page lists its steps in one panel, a step on one line where it fits, with its plan beside it.
+- The first page lists its steps in one panel, a step on one line with its plan beside it. A long title is cut there and whole in the card.
 - Buttons, lists, tabs and search fields have the same sizes on every page. **Continue in terminal** is the main button in the details and on the
   map, as on the first page. The details show the open question and the next step first.
 - On the Work page the head of the table stays in sight while you scroll, and a long next step has two lines.

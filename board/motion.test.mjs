@@ -22,3 +22,8 @@ test('the motion can be stopped and started again from the bar of every page, an
   still().onclick();assert.equal(p.root.dataset.still,undefined);assert.equal(still().textContent,'Pause motion')
   assert.equal((await page([plan('quiet')],{hash:''})).$('edCounts').querySelector('.still'),null)
 })
+test('a step on Now carries its whole title, since a long one is cut to one line',async()=>{
+  const long='count the orders of every shop '.repeat(5).trim(),row=plan('long',chat('l'))
+  row.items=[{g:'due',title:long,id:'1',m:'hold',day:'1970-01-01',hold:'a day',key:1}]
+  assert.equal((await page([row],{hash:''})).$('groups').querySelector('.step').title,long)
+})
