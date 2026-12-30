@@ -191,7 +191,7 @@ test('what waits is in the order pinned plans, questions, newest, and nothing of
   p.$('edListsToggle').onclick()
   assert.deepEqual(tasks(list(p,'word')),['say q','say b','say a'])
   row('a').querySelector('.star').onclick();p.turn();assert.deepEqual(tasks(list(p,'word')),['say a','say q','say b'])
-  const status=row('b').querySelector('select');status.value='Snoozed';status.onchange();p.turn();assert.deepEqual(tasks(list(p,'word')),['say a','say q'])
+  const status=row('b').querySelector('select');status.value='On hold';status.onchange();p.turn();assert.deepEqual(tasks(list(p,'word')),['say a','say q'])
 })
 test('a press on a row of a list chooses its plan and its step, and marks the row',async()=>{
   const p=await live()
@@ -381,7 +381,7 @@ test('the bar below is there on every page, and a press on a count shows that li
   assert.deepEqual(p.$('groups').querySelectorAll('.name').map(n=>n.textContent),['which colour?','ship it'])
   p.tab('All').onclick()
   const state=p.rows().find(r=>r.textContent.includes('.task/s1.md')).querySelectorAll('select')[0]
-  state.value='Snoozed';state.onchange();assert.deepEqual(counts(),['1 due','0 wait for you'])
+  state.value='On hold';state.onchange();assert.deepEqual(counts(),['1 due','0 wait for you'])
 })
 test('with no open plan the page says so',async()=>{
   const p=await open([],{maps:[]})

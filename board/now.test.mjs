@@ -173,12 +173,21 @@ test('there is no button without an act: a plan opens, goes on in a terminal whe
   press(p,'stats','Running');assert.deepEqual(buttons(p),[])
   p.$('groups').querySelectorAll('.step')[1].onclick();assert.deepEqual(buttons(p),['Open plan','Copy line'])
 })
+// seen 2026-12-30: from Work to Now by the bar below, a look at a day, and back. The pop-up stood at the top left of Work
+test('the pop-up of a day goes with its page and does not open on another one',async()=>{
+  const p=await open(),peek=p.$('peek');let up=false
+  peek.showPopover=()=>{up=true};peek.hidePopover=()=>{up=false}
+  const day=p.$('days').querySelectorAll('button')[0]
+  day.onpointerenter();assert.equal(up,true)
+  p.location.hash='#work';p.turn();assert.equal(up,false)
+  day.onpointerenter();day.onfocus();assert.equal(up,false)
+})
 test('a plan the person put away asks nothing on the first page either',async()=>{
   const p=await open()
   p.location.hash='#work';p.turn()
   p.tab('All').onclick()
   const state=p.rows().find(r=>r.textContent.includes('.task/ask.md')).querySelectorAll('select')[0]
-  state.value='Snoozed';state.onchange()
+  state.value='On hold';state.onchange()
   p.location.hash='';p.turn()
   assert.ok(!names(p).includes('which colour?'))
 })

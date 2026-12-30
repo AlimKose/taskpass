@@ -10,14 +10,15 @@ import {openBoxes} from '../src/plan.ts'
 import {MAX_PLAN_BYTES} from '../scripts/guard.mjs'
 import {readPlan} from './scan.mjs'
 import {itemsOf} from './steps.mjs'
-import {statuses,validateBackup} from './state.mjs'
+import {statuses,oldStatuses,validateBackup} from './state.mjs'
 
 const item = {id:'plan:sample',note:'a',pin:true,status:'Release hold'}
 const data = {version:1,items:[item]}
 test('new and legacy states round trip',()=>{
-  for(const status of [...statuses,'Active','Follow','Passive']){
+  for(const status of [...statuses,'Active','Follow','Passive','Continue','Follow up','Snoozed','Ready for deployment','Awaiting prod approval','Code freeze','Deployment freeze','Release hold','Prod','Deployed']){
     const state = validateBackup({version:1,items:[{...item,status}]})
     assert.equal(state.get(item.id).status,status)
+    assert.ok(statuses.includes(status)||oldStatuses[status],status)
   }
 })
 test('project shortcuts persist separately from plan pins and survive a restart',()=>{

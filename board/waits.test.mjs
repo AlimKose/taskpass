@@ -111,17 +111,32 @@ test('the scan keeps the open steps with their mode and reason, and an older cac
   for(const f of Object.values(old.files))delete f.plan.list
   assert.deepEqual(read(old).cache.files,first.cache.files)
 })
-test('the chips stand first in the line, red, and the Open column says the count',async()=>{
-  const plan=more=>({id:'plan:a',project:'shop',dir:'C:/shop',file:'a.md',title:'a',at:1,chats:[],pending:true,prompt:'x',next:'measure',...more})
-  const p=await page([plan({recent:true,prod:true,day:'2026-12-24',from:{prod:'the open question',day:'the next step'},question:'go?',boxes:{open:34,total:67,steps:[30,60],findings:[4,7]}})])
-  const now=p.rows()[0].querySelector('.now'),chips=now.querySelectorAll('.chip')
-  assert.equal(now.textContent,'go?Prod24 Dec 26Question')
-  assert.deepEqual(chips.map(c=>[c.textContent,c.dataset.tone]),[['Prod','red'],['24 Dec 26','red']])
-  assert.deepEqual(chips.map(c=>c.title),['Waits for your yes to go to prod, by the open question','Waits for this day, by the next step'])
-  const open=p.rows()[0].querySelector('.open')
-  assert.equal(open.textContent,'34/67')
-  assert.match(open.title,/30 of 60 steps.*4 of 7 findings/)
-  const plain=await page([plan({recent:true})])
-  assert.equal(plain.rows()[0].querySelectorAll('.chip').length,0)
-  assert.equal(plain.rows()[0].querySelector('.open').textContent,'–')
+test('beside the count stands what the plan says of itself: a yes to prod, its day, or that it is done',async()=>{
+  const plan=more=>({id:'plan:a',project:'shop',dir:'C:/shop',file:'a.md',title:'a',at:1,chats:[],pending:true,prompt:'x',next:'measure',recent:true,...more})
+  const cell=async more=>{const p=await page([plan(more)],{now:NOON});return p.rows()[0].querySelector('.open')}
+  const badges=async more=>(await cell(more)).querySelectorAll('.badge').map(b=>[b.textContent,b.dataset.tone])
+  const p=await page([plan({prod:true,day:'2026-12-24',from:{prod:'the open question',day:'the next step'},question:'go?',boxes:{open:34,total:67,steps:[30,60],findings:[4,7]}})],{now:NOON})
+  assert.equal(p.rows()[0].querySelector('.now').textContent,'go?Question')
+  const open=p.rows()[0].querySelector('.open'),marks=open.querySelectorAll('.badge')
+  assert.equal(open.querySelector('.count').textContent,'34/67')
+  assert.match(open.querySelector('.count').title,/30 of 60 steps.*4 of 7 findings/)
+  assert.deepEqual(marks.map(b=>[b.textContent,b.dataset.tone]),[['Waiting prod','red'],['Due 24 Dec','red']])
+  assert.deepEqual(marks.map(b=>b.title),['Waits for your yes to go to prod, by the open question','Waits for 2026-12-24, by the next step'])
+  assert.deepEqual(await badges({day:'2026-12-28'}),[['Due today','red']])
+  assert.deepEqual(await badges({day:'2027-01-05'}),[['Next 5 Jan','orange']])
+  assert.deepEqual(await badges({pending:false,closed:true,prod:true,day:'2026-12-24'}),[['Done','green']])
+  // no plan, a plan that could not be read, and one that is free to go on say nothing
+  for(const more of [{},{pending:false},{pending:false,file:undefined}])assert.deepEqual(await badges(more),[])
+  assert.equal((await cell({})).textContent,'–')
+})
+test('a plan is done when its last box is closed, not when one is open or it has none',t=>{
+  const chat=text=>{
+    const all=root(t,{'a.md':text})()
+    all.chats.push({sid:'s1',cwd:all.found[0].dir,name:'',at:NOON,busy:false});all.bonds.set('s1',{file:'a.md',at:NOON})
+    return tracker(all,{},NOON).rows.find(r=>r.file==='a.md')?.closed
+  }
+  assert.equal(chat('# a\n- [x] 1. a\n- [x] 2. b\n'),true)
+  assert.equal(chat('# a\n- [x] 1. a\n- [ ] 2. b (on hold: a key)\n'),undefined)
+  assert.equal(chat('# a\n- [x] 1. a\n\n## Findings\n- [ ] F1. b\n'),undefined)
+  assert.equal(chat('# a\n\nno box\n'),undefined)
 })

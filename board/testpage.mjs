@@ -44,8 +44,8 @@ function read(html){
   return root
 }
 // call = the helper's part: it gets each message that reads or changes a plan and gives the answer, or throws the status
-export async function page(rows,{hours,maps=[],now=0,hash='#work',call}={}){
-  const html=personalPage({rows,warnings:[],maps,...(hours?{hours}:{}),...(call?{access:{origin:'http://localhost:1',token:'0'.repeat(48)}}:{})},now),root=read(html),store=new Map()
+export async function page(rows,{hours,maps=[],now=0,hash='#work',call,items=[]}={}){
+  const html=personalPage({rows,warnings:[],maps,...(hours?{hours}:{}),...(call?{access:{origin:'http://localhost:1',token:'0'.repeat(48)}}:{})},now),root=read(html),store=new Map(items.length?[['taskpass.personal.v1',JSON.stringify({version:1,items})]]:[])
   const document={title:'',body:root,documentElement:new El('html'),activeElement:null,createElement:t=>new El(t),createElementNS:(_,t)=>new El(t),
     getElementById:id=>root.querySelector('#'+id),querySelectorAll:s=>root.querySelectorAll(s),querySelector:s=>root.querySelector(s),addEventListener(){}}
   document.getElementById('data').textContent=/id="data">([\s\S]*?)<\/script>/.exec(html)[1]
