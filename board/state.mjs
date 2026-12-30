@@ -1,12 +1,15 @@
-// Used on both sides of the local boundary. Keep legacy labels readable.
-export const statuses = ['','In progress','Continue','Follow up','Blocked','On hold','Snoozed','Ready for deployment','Awaiting prod approval','Code freeze','Deployment freeze','Release hold','Prod','Deployed','Done']
+// Used on both sides of the local boundary. The person's own word for a row. What the plan itself says stands beside Open.
+export const statuses = ['','In progress','In review','Blocked','On hold','Done']
+// a mark set before these stays on disk and reads as one of them
+export const oldStatuses = {Active:'In progress',Continue:'In progress',Follow:'In review','Follow up':'In review','Ready for deployment':'In review','Awaiting prod approval':'In review',Prod:'In review',
+  'Code freeze':'Blocked','Deployment freeze':'Blocked','Release hold':'Blocked',Passive:'On hold',Snoozed:'On hold',Deployed:'Done'}
 export function validateBackup(data) {
   const shape = (o, keys) => o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).sort().join('|')===keys
   if(!shape(data,'items|version') || data.version!==1 || !Array.isArray(data.items) || data.items.length>2000) throw Error('Invalid backup')
   const map=new Map()
   for(const x of data.items) {
     if(!shape(x,'id|note|pin|status') || typeof x.id!=='string' || !/^(plan|chat|project):[^\x00-\x1f]{1,1200}$/.test(x.id) ||
-      map.has(x.id) || typeof x.pin!=='boolean' || ![...statuses,'Active','Passive','Follow'].includes(x.status) ||
+      map.has(x.id) || typeof x.pin!=='boolean' || ![...statuses,...Object.keys(oldStatuses)].includes(x.status) ||
       typeof x.note!=='string' || x.note.length>1000) throw Error('Invalid item')
     if(x.id.startsWith('project:') && (!x.pin || x.status || x.note || !/^project:[^\\/:*?"<>|]{1,255}$/.test(x.id) || /^project:\.{1,2}$/.test(x.id))) throw Error('Invalid project')
     map.set(x.id,x)

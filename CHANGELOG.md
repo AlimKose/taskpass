@@ -19,6 +19,11 @@ All notable changes to this project are listed here. The format follows
 
 ### Changed
 
+- On the Work page what the plan says of itself stands as a badge beside **Open**: **Done**, **Waiting prod**, **Next 10 Jan**, **Due today**. It was red text
+  at the start of the next step, and a closed plan said only "No open steps".
+- **Status** on the Work page has five words where it had fourteen: In progress, In review, Blocked, On hold, Done. A mark set before stays on disk and
+  reads as one of them. An older version of the board cannot read a file that holds In review.
+- The pop-up of a day on the first page no longer stays at the top left of another page after the browser's Back.
 - The whole board looks and works like a code editor, light or dark. One menu bar at the top of every page leads to Now, Plans, Hours, Work and the
   plan map, with Export, Import and the look beside them, and a status bar below says what is due, what waits for you and whether your edits are
   saved. The plan map is a page between the two bars too, no longer a window over all of it. The first page opens on

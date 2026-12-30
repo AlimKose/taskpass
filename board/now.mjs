@@ -170,7 +170,8 @@ export function nowPage({$,node,btn,rows,now,pinned,away,acts,setMode,circle}){
       const b=press(cls,fn,span('',name),node('small',many(items.length,'step')))
       b.setAttribute('aria-pressed',String(day!==null&&day===onlyDay))
       const show=()=>{
-        if(!items.length)return
+        // its button is gone from view on another page, and with it the place to stand
+        if(!items.length||document.documentElement.dataset.page!=='now')return
         for(const x of box.children)x.style.anchorName=''
         b.style.anchorName='--day'
         $('peek').replaceChildren(...items.slice(0,6).map(s=>el('p','',node('small',dayName(s.day)),s.title)),...(items.length>6?[node('p','and '+(items.length-6)+' more')]:[]))

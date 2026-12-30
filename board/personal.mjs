@@ -30,7 +30,7 @@ export function byDate(meta,oldest) {
 }
 
 // What the person put away by hand asks nothing of them
-export function putAway(said){return ['Snoozed','Done','Deployed','On hold'].includes(said)}
+export function putAway(said){return ['On hold','Done'].includes(said)}
 export function needsMe(r,said){return Boolean(r.pending&&r.question)&&!putAway(said)}
 // its next step, or why it has none: then every open step is on hold
 export function nextOf(r){return r.next||r.step||(r.wait?'On hold: '+r.wait:'')}
@@ -40,14 +40,16 @@ export function saysNow(r){
   return {ask,text:(ask?r.question:r.pending&&nextOf(r))||''}
 }
 
-// The red chips at the start of that line: what the plan waits for by its own words. day = YYYY-MM-DD
-export function chipsOf(r){
+// The badges beside Open: what the plan says of itself, by its boxes and its own words. today and day = YYYY-MM-DD
+export function badgesOf(r,today){
+  if(r.closed)return [{text:'Done',tone:'green',title:'Every step and finding of the plan is closed'}]
+  if(!r.pending)return []
   const by=what=>r.from?.[what]?', by '+r.from[what]:''
   const out=[]
-  if(r.pending&&r.prod)out.push({text:'Prod',title:'Waits for your yes to go to prod'+by('prod')})
-  if(r.pending&&r.day){
-    const [y,m,d]=r.day.split('-')
-    out.push({text:Number(d)+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]+' '+y.slice(2),title:'Waits for this day'+by('day')})
+  if(r.prod)out.push({text:'Waiting prod',tone:'red',title:'Waits for your yes to go to prod'+by('prod')})
+  if(r.day){
+    const [,m,d]=r.day.split('-'),day=Number(d)+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]
+    out.push({text:r.day===today?'Due today':(r.day<today?'Due ':'Next ')+day,tone:r.day>today?'orange':'red',title:'Waits for '+r.day+by('day')})
   }
   return out
 }
@@ -123,8 +125,8 @@ export async function start(){
     catch{toast('Disk unavailable. Restart board.cmd.')}
   }
   const meta=r=>db.items.get(r.id) ?? {id:r.id,note:'',status:'',pin:false}
-  const old={Active:'In progress',Passive:'On hold',Follow:'Follow up'}
-  const status=r=>old[meta(r).status] || meta(r).status
+  const status=r=>oldStatuses[meta(r).status] || meta(r).status
+  const local=new Date(now),today=[local.getFullYear(),local.getMonth()+1,local.getDate()].map(n=>String(n).padStart(2,'0')).join('-')
   let tab='My work',page=0,oldest=false,active,session
   const toast=text=>{ ($('panel').open?$('panel'):$('plans').open?$('plans'):document.body).append($('toast')); $('toast').textContent=text;clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').textContent='',3600) }
   function copy(s,value,cls){
@@ -152,11 +154,7 @@ export async function start(){
   }
   recover()
   if(!rows.some(filters[tab]))tab='All'
-  const tone={
-    'Continue':'green','In progress':'blue','Follow up':'violet',Blocked:'red','On hold':'orange',
-    Snoozed:'gray','Ready for deployment':'red','Awaiting prod approval':'red',Prod:'red',
-    'Code freeze':'orange','Deployment freeze':'orange','Release hold':'orange',Deployed:'green',Done:'green'
-  }
+  const tone={'In progress':'blue','In review':'violet',Blocked:'red','On hold':'orange',Done:'green'}
   function states(empty,select=node('select')){
     for(const value of statuses){
       const option=new Option(value||empty,value)
@@ -448,13 +446,14 @@ export async function start(){
       const say=saysNow(r),now=node('span',say.text||(r.file&&!r.pending?'No open steps':'–'),say.text?'now':'now none')
       now.title=say.text
       if(say.ask)now.prepend(node('span','Question','flag'))
-      for(const c of chipsOf(r).reverse()){
-        const chip=node('span',c.text,'chip')
-        chip.dataset.tone='red';chip.title=c.title
-        now.prepend(chip)
+      const count=openOf(r),open=node('div',null,'open'),number=node('span',count.text,'count'),badges=node('span',null,'badges')
+      number.title=count.title
+      for(const b of badgesOf(r,today)){
+        const badge=node('span',b.text,'badge')
+        badge.dataset.tone=b.tone;badge.title=b.title
+        badges.append(badge)
       }
-      const count=openOf(r),open=node('span',count.text,'open')
-      open.title=count.title
+      open.append(number,badges)
       const state=states('Set status');state.value=status(r)
       state.dataset.tone=tone[state.value]||'neutral'
       state.setAttribute('aria-label','Status · '+title)
@@ -502,6 +501,7 @@ export async function start(){
   const first=nowPage({$,node,btn,rows,now,pinned:r=>meta(r).pin,away,setMode,acts,circle:home.circle})
   function turn(){
     const from=document.documentElement.dataset.page,named=pageOf(location.hash),page=named==='map'&&!openMap?'work':named
+    $('peek').hidePopover?.()
     const leaving=$('plans').open&&location.hash!=='#plans'
     if(leaving)$('plans').close()
     document.documentElement.dataset.page=page

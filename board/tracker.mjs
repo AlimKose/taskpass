@@ -6,7 +6,7 @@ import { SAFE_FILE } from '../src/names.mjs'
 import { dayOf } from '../src/waits.ts'
 import { folderOf, keyOf, planOfTitle } from './chats.mjs'
 import { whyBlocked } from '../src/plans.ts'
-import { blockers } from '../src/tree.ts'
+import { blockers, isClosed } from '../src/tree.ts'
 import { itemsOf } from './steps.mjs'
 import { chatUrl, fileUrl, folderUrl } from './links.mjs'
 
@@ -94,7 +94,7 @@ export function tracker(all, previous = {}, now = Date.now()) {
       rows.set(id, {
         id, project: home.name, dir: home.dir, editor:folderUrl(home.dir), file, url: pathToFileURL(p).href, code: fileUrl(p),
         title: plan?.title ?? file.slice(0,-3), at: read.m, chats: [],
-        ...saidBy(read, treesOf(home), now), pending: !!plan, note: [plan?.due,plan?.note].filter(Boolean).join(' · '),
+        ...saidBy(read, treesOf(home), now), pending: !!plan, ...(!plan && read.tree && isClosed(read.tree) ? { closed: true } : {}), note: [plan?.due,plan?.note].filter(Boolean).join(' · '),
         prompt: 'Continue from .task/' + file + ' in ' + home.dir + '. First verify the project folder and read the latest handoff block in this file. Check the current files and open steps. Summarize where we left off and continue with the next unblocked step. Respect holds and ask before any action requiring approval. If the plan is complete, stop.'
       })
     }

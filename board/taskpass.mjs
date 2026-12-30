@@ -1,8 +1,8 @@
 import {createHash} from 'node:crypto'
 import {readFileSync} from 'node:fs'
-import {byDate,chipsOf,needsMe,nextOf,openOf,pageOf,putAway,saysNow,start,tableCSV} from './personal.mjs'
+import {byDate,badgesOf,needsMe,nextOf,openOf,pageOf,putAway,saysNow,start,tableCSV} from './personal.mjs'
 const logo='data:image/svg+xml;base64,'+readFileSync(new URL('../brand/taskpass-logo.svg',import.meta.url)).toString('base64')
-import {statuses,validateBackup,openState} from './state.mjs'
+import {statuses,oldStatuses,validateBackup,openState} from './state.mjs'
 import {placeNames,planMap,mapCss} from './map-view.mjs'
 import {graphForces} from './graph.mjs'
 import {homePage,homeCss,placesAround} from './home.mjs'
@@ -134,7 +134,7 @@ ${Object.entries(TONES).map(([t,c])=>`[data-tone=${t}]{--ink:var(--c-${c})}`).jo
 #workHead .shortcut [aria-pressed=true]{color:var(--c-text)}
 .shortcut button:first-child{max-width:210px;overflow:hidden;text-overflow:ellipsis}
 #workList{flex:1;min-height:0;overflow:auto;scrollbar-width:thin}
-.row{display:grid;grid-template-columns:28px 88px minmax(86px,.8fr) minmax(170px,1.5fr) 52px minmax(210px,2.3fr) 166px minmax(110px,1fr) 152px;align-items:center;gap:8px;padding:0 16px;min-height:52px;border-bottom:1px solid var(--c-edge)}
+.row{display:grid;grid-template-columns:28px 88px minmax(86px,.8fr) minmax(170px,1.5fr) 144px minmax(210px,2.3fr) 126px minmax(110px,1fr) 152px;align-items:center;gap:8px;padding:0 16px;min-height:52px;border-bottom:1px solid var(--c-edge)}
 .row>*{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row.h{position:sticky;top:0;z-index:2;min-height:34px;color:var(--c-dim);background:var(--c-side);font-size:12px;font-weight:600}
 .row.pinned{box-shadow:inset 3px 0 var(--c-hold)}
@@ -155,8 +155,10 @@ select[data-tone],option[data-tone]{color:var(--ink)}
 .row .who .file{font-size:12px;line-height:17px}
 .file{color:var(--c-dim);font-family:"Cascadia Mono",Consolas,monospace}
 .now{line-height:1.35}.row .now{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal}.now.none{color:var(--c-dim)}
-.chip,.flag{color:var(--ink);font-weight:600;margin-right:7px}
-.flag{--ink:var(--c-ask);font-size:12px;border-radius:4px;padding:0 4px;background:color-mix(in srgb,var(--ink) 10%,var(--c-bg))}.flag.check{--ink:var(--c-hold)}
+.badge,.flag{color:var(--ink);font-weight:600;font-size:12px;border-radius:4px;padding:0 4px;background:color-mix(in srgb,var(--ink) 10%,var(--c-bg))}
+.flag{--ink:var(--c-ask);margin-right:7px}
+.row .open{display:flex;align-items:center;gap:8px}.count{min-width:46px}.badges{display:grid;justify-items:start;gap:2px;line-height:18px}
+.flag.check{--ink:var(--c-hold)}
 .row .actions{display:flex;justify-content:flex-end}
 .row .actions>*{padding:4px 6px;color:var(--c-dim)}
 .row .actions>:first-child{color:var(--c-b)}
@@ -191,7 +193,7 @@ pre{white-space:pre-wrap;background:var(--c-side);border:1px solid var(--c-edge)
 :root[data-turn]::view-transition-old(root){animation:none}
 :root[data-turn]::view-transition-new(root){animation:turn .42s cubic-bezier(.3,.7,.2,1)}
 @keyframes turn{from{clip-path:circle(0 at var(--tx) var(--ty))}to{clip-path:circle(150vmax at var(--tx) var(--ty))}}
-@media(max-width:1160px){
+@media(max-width:1220px){
   #workHead{gap:7px;padding:8px 12px}
   .filters{flex-basis:100%}.filters input{max-width:none}
   .row{grid-template-columns:28px minmax(0,1fr) 92px minmax(0,1.5fr) 166px;gap:4px 10px;padding:8px 12px}
@@ -203,8 +205,9 @@ pre{white-space:pre-wrap;background:var(--c-side);border:1px solid var(--c-edge)
   .row .date{grid-area:date;text-align:right}
   .row .project{grid-area:project;color:var(--c-b)}
   .row .who{grid-area:who}
-  .row .open{grid-area:count;text-align:right}
-  .row .open:before{content:"Open "}
+  .row .open{grid-area:count;justify-content:flex-end;flex-wrap:wrap;gap:2px 8px}
+  .row .count:before{content:"Open "}
+  .count{min-width:0;flex:none}.badges{display:flex}
   .row .now{grid-area:step;-webkit-line-clamp:3}
   .row select{grid-area:state}
   .row .inline-note{grid-area:note;border-color:var(--c-edge)}
@@ -233,7 +236,7 @@ pre{white-space:pre-wrap;background:var(--c-side);border:1px solid var(--c-edge)
   .filters{flex-wrap:wrap}.filters input{flex-basis:100%}.filters select{flex:1;max-width:none}
   .row{grid-template-columns:28px minmax(0,1fr) auto auto;gap:6px;padding:10px}
   .row:not(.h){grid-template-areas:"pin project date date" "who who who who" "step step step step" "state state note note" "count count actions actions"}
-  .row .open{text-align:left}
+  .row .open{justify-content:flex-start}
   .row .now{font-size:14px}
   .row .actions>*{padding:6px 9px}
   .row .who>*{line-height:22px}
@@ -243,7 +246,7 @@ pre{white-space:pre-wrap;background:var(--c-side);border:1px solid var(--c-edge)
 }
 `
 export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},now){
-  const script=('const statuses='+JSON.stringify(statuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,nextOf,saysNow,chipsOf,openOf,pageOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+nowPage.toString()+'\n'+editorPage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
+  const script=('const statuses='+JSON.stringify(statuses)+',oldStatuses='+JSON.stringify(oldStatuses)+';\n'+validateBackup.toString()+'\n'+tableCSV.toString()+'\n'+[byDate,putAway,needsMe,nextOf,saysNow,badgesOf,openOf,pageOf].join('\n')+'\n'+openState.toString()+'\n'+graphForces.toString()+'\n'+placesAround.toString()+'\n'+homePage.toString()+'\n'+nowPage.toString()+'\n'+editorPage.toString()+'\n'+placeNames.toString()+'\n'+planMap.toString()+'\n('+start.toString()+')()').replace(/\r\n?/g,'\n')
   const look=css+homeCss+nowCss+mapCss+editorCss
   const policy="default-src 'none'; img-src data:; style-src "+hash(look)+"; script-src "+hash(early)+" "+hash(script)+"; base-uri 'none'; form-action 'none'; connect-src "+(access?.origin || "'none'")
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="${policy}"><meta name="referrer" content="no-referrer"><link rel="icon" href="${logo}"><title>Taskpass · Work queue</title><style>${look}</style><script>${early}</script></head>
@@ -258,7 +261,7 @@ export function personalPage({rows,warnings,access,maps=[],hours={projects:[]}},
 ${editorHtml}
 <main id="home"></main>
 <main id="workPage"><div id="workHead"><div id="tabs" role="group" aria-label="Lists"></div><div class="filters"><input type="search" id="find" aria-label="Search" maxlength="120" placeholder="Search projects, sessions, plans and notes"><select id="project" aria-label="Project"></select><select id="filter" aria-label="Status"></select><button id="clear">Reset</button></div><div id="projectBar"><button id="pinProject">Pin project</button><div id="shortcuts" role="group" aria-label="Pinned projects"></div></div></div>
-<div id="workList">${warnings.map(w=>'<p class="warning">'+esc(w)+'</p>').join('')}<div class="row h"><span>Pin</span><button id="byDate">Date</button><span>Project</span><span>Session / plan</span><span title="Open steps and findings of all">Open</span><span>Question / next step</span><span>Status</span><span>Private note</span><span>Actions</span></div><div id="list"></div></div>
+<div id="workList">${warnings.map(w=>'<p class="warning">'+esc(w)+'</p>').join('')}<div class="row h"><span>Pin</span><button id="byDate">Date</button><span>Project</span><span>Session / plan</span><span title="Open steps and findings of all, and what the plan says of itself">Open</span><span>Question / next step</span><span>Status</span><span>Private note</span><span>Actions</span></div><div id="list"></div></div>
 <footer><span id="range"></span><button id="prev">Previous</button><button id="next">Next</button></footer></main>
 <main id="tree"><div class="mapbar"><select id="mapProject" aria-label="Project"></select>
 <label><input type="checkbox" id="mapDone"> <span id="mapDoneText"></span></label><input id="mapFind" type="search" maxlength="60" placeholder="Find a plan" aria-label="Find a plan"><button id="mapFit" title="Bring all of the map into view">Fit all</button>

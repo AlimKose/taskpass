@@ -12,7 +12,7 @@ class El {
   get textContent(){return this.own+this.kids.map(k=>typeof k==='string'?k:k.textContent).join('')}
   set textContent(v){this.own=String(v);this.kids=[]}
   get firstChild(){return this.kids[0]}
-  get options(){return this.kids}
+  get options(){return this.kids} get children(){return this.kids.filter(k=>k instanceof El)}
   put(list,first){for(const k of list){if(k instanceof El){k.remove();k.up=this}this.kids[first?'unshift':'push'](k)}}
   append(...list){this.put(list)} prepend(...list){this.put(list,true)} add(k){this.put([k])}
   replaceChildren(...list){this.own='';for(const k of this.kids)if(k instanceof El)k.up=null;this.kids=[];this.put(list)}
