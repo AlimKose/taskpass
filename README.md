@@ -10,10 +10,11 @@ starts the next chat with the answers.
 
 https://github.com/user-attachments/assets/9f1a9eb9-1a43-4f8c-a4df-da14feb029e8
 
-*30 seconds, no sound. The board (Windows) shows all your projects. One opens as a map: web panel, backend, seo and stripe, with the
-plans under each. A plan under seo has 2 of 5 steps done; its line is copied and pasted into Claude Code in VS Code, and Auto is
-clicked. Step 3 takes the chat past its limit, 50k here. taskpass clears the chat and sends step 4 with the handoff, then step 5, and
-the plan ends at 5 of 5. The projects are made up, the run in VS Code is real, waiting is sped up.*
+*30 seconds, no sound. The board (Windows) opens on what waits for you in all your projects. The plan map shows one of them: web
+panel, backend, seo and stripe, with the plans under each. A plan under seo has 2 of 5 steps done; its line is copied and pasted into
+Claude Code in VS Code, and Auto is clicked. Step 3 takes the chat past its limit, 50k here. taskpass clears the chat and sends step 4
+with the handoff, then step 5. At 5 of 5 Auto looks back once for work left open and turns itself off. The projects are made up, the
+run in VS Code is real, waiting is sped up and a notice about the account's usage is hidden.*
 
 Auto is off until you click it. The film has **Auto** and **Clear** on.
 
@@ -24,8 +25,8 @@ In Claude Code:
 /plugin install taskpass@taskpass
 ```
 
-Then try it on [three small steps](https://github.com/AlimKose/taskpass-example) before you use it on your own project. You can
-[watch that run in 29 seconds](https://alimkose.github.io/taskpass/#film), or read the [first run](#first-run).
+Then try it on [three small steps](https://github.com/AlimKose/taskpass-example) before you use it on your own project, and read the
+[first run](#first-run). The film is [on the website](https://alimkose.github.io/taskpass/#film) too.
 
 ## What it does
 
