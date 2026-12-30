@@ -32,7 +32,8 @@ All notable changes to this project are listed here. The format follows
 - Claude is told to put a finding that does not serve the plan's `Goal:` line on hold as `off goal`, and, when Auto asks for unwritten defects, to give
   agreed work that has no box a step. How often Claude does so was not measured.
 - While Auto is on but waits, the row says **HOLD** and for what in a word or two, such as `HOLD: question` or `HOLD: draft`, where it said AUTO.
-  In VS Code the button says the same. AUTO is back as soon as it goes on.
+  In VS Code the button says the same. AUTO is back as soon as it goes on. Where every open step is on hold and the first one waits for a day, the
+  row names it: `HOLD: until 4 Jan`, and `HOLD: due 4 Jan` from that day on, since you lift a hold yourself. With no day it says `HOLD: plan`.
 - On the Work page what the plan says of itself stands as a badge beside **Open**: **Done**, **Waiting prod**, **Next 10 Jan**, **Due today**. It was red text
   at the start of the next step, and a closed plan said only "No open steps".
 - **Status** on the Work page has five words where it had fourteen: In progress, In review, Blocked, On hold, Done. A mark set before stays on disk and

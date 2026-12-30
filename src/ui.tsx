@@ -338,7 +338,7 @@ export async function drawRow($: any, e: any, next: any): Promise<any> {
                 </Button>
               ) : bound ? (
                 <Button plain={plain} key="oto" variant={a.on ? 'primary' : 'secondary'} dimColor={!a.on} onPress={onAuto}>
-                  {low(`${a.on && hold !== null && !e.props.isWorking ? `Hold: ${holdWord(hold, await read($, autoLast))}` : `Auto${ready ? ' ready' : ''}`} ${autoCount(a, r.at)}`)}
+                  {low(`${a.on && hold !== null && !e.props.isWorking ? `Hold: ${holdWord(hold, await read($, autoLast), st, r.at)}` : `Auto${ready ? ' ready' : ''}`} ${autoCount(a, r.at)}`)}
                 </Button>
               ) : (
                 <Button plain={plain} key="oto" variant="secondary" dimColor onPress={onAuto}>

@@ -6,7 +6,8 @@ import type { AutoError, AutoLog, FullWhy, Hold, NoClear, Steps } from '../types
 import { MAX_TOUCHED, saneWhy } from './own.ts'
 import { saneBusy } from './running.ts'
 import { autoLogKey, RUN_MAX_FOUND, RUN_MAX_SAME } from './store.ts'
-import { age } from './text.ts'
+import { age, utcDay } from './text.ts'
+import { holdDay } from './waits.ts'
 
 // the last Auto decision of this chat, for the hover row; the whole record is in autoLog:<sid>
 const autoLast: Atom<AutoLog | null> = atom({ plugin: 'taskpass', key: 'autoLast' } as const, null)
@@ -63,8 +64,9 @@ const HOLD_WORD: Record<Hold, string> = {
   daylimit: 'day limit',
 }
 const NO_CLEAR_WORD: Record<NoClear['why'], string> = { draft: 'draft', cron: 'loop', detached: 'a job', noplan: 'no steps' }
-// last = the last Auto decision: it knows what keeps the chat from clearing itself
-export const holdWord = (h: Hold, last: AutoLog | null): string => (h === 'noclear' && last?.hold === 'noclear' && last.noClear !== undefined ? NO_CLEAR_WORD[last.noClear.why] : HOLD_WORD[h])
+// last = the last Auto decision: it knows what keeps the chat from clearing itself. steps = the plan: one that waits for a day names it
+export const holdWord = (h: Hold, last: AutoLog | null, steps: Steps | null, now: number): string =>
+  h === 'noclear' && last?.hold === 'noclear' && last.noClear !== undefined ? NO_CLEAR_WORD[last.noClear.why] : (h === 'onhold' && steps?.hold !== undefined ? holdDay(steps.hold, utcDay(now)) : null) ?? HOLD_WORD[h]
 // the hold line with what the plan says: an all-held plan names its first reason
 const findingsHeld = (s: Steps | null): string | null =>
   s !== null && s.open === 0 && s.hold !== undefined && (s.findings?.open ?? 0) > 0 ? `every step is closed, ${findingCount(s.findings!.open)} on hold: ${s.hold}` : null

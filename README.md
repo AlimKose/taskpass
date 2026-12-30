@@ -406,6 +406,7 @@ Reports from other platforms are welcome: [open an issue](https://github.com/Ali
   box, a `/loop` or a file with no steps also means a new tab instead of a clear. A message and the
   hover row of **Auto** say which. In a terminal, Auto looks at the draft six times over ten minutes,
   then each 5 minutes for 12 hours. Empty the box and it goes on. While Auto waits, the row says `HOLD` and for what in place of `AUTO`.
+  With every open step on hold that is the day the first one waits for (`HOLD: until 4 Jan`, then `HOLD: due 4 Jan`), or `HOLD: plan` when it names none.
 - A clear empties the chat on the screen. Its record stays on disk: `/resume` opens it again. An automatic clear queued behind work can take up to 30 minutes. Only the session that follows that clear can take the step. After 5 minutes it also checks that the plan is unchanged and Auto remains on. If delivery times out, a message names the line to type; the work then waits for you.
 - A handoff is as good as the line Claude writes. Read it before you rely on it.
 - A plan file is at most 2 MB. Names use letters, digits, `.`, `_`, `-` and `·`.

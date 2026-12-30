@@ -94,7 +94,7 @@ async function lineOf($: any, r: Reading, room: number): Promise<Span[]> {
       : isOn && hold === 'detached' && !working
         ? [{ t: 'clear waits 30m', id: 'auto', ...lit }]
       : isOn && hold !== null && !working
-        ? [{ t: 'HOLD', id: 'auto', ...lit }, { t: `: ${holdWord(hold, await read($, autoLast))}`, id: 'auto', ...lit }, { t: ` ${autoCount(a, r.at)}`, id: 'max', ...lit }]
+        ? [{ t: 'HOLD', id: 'auto', ...lit }, { t: `: ${holdWord(hold, await read($, autoLast), r.steps, r.at)}`, id: 'auto', ...lit }, { t: ` ${autoCount(a, r.at)}`, id: 'max', ...lit }]
       : isOn
         ? [{ t: 'AUTO', id: 'auto', ...lit }, { t: ` ${autoCount(a, r.at)}`, id: 'max', ...lit }]
         : bound && (await planReady($, r.steps))

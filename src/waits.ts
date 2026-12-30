@@ -85,3 +85,15 @@ export function dayOf(days: readonly WaitDay[], today: string): string | null {
   const list = (sure.length > 0 ? sure : days.filter(d => d.day >= today)).map(d => d.day)
   return list.sort()[0] ?? null
 }
+// the first day a hold's reason waits for, in {8..15} characters: "until 4 Jan", or "due 4 Jan" from that day on, since no hold lifts by
+// itself. The year stands there when the day is more than half a year away; null = the reason waits for no day
+const FAR_MS = 180 * 86_400_000
+export function holdDay(reason: string, today: string): string | null {
+  const sure = daysIn(reason, today).filter(d => d.sure)
+  const day = dayOf(sure, today)
+  if (day === null) return null
+  const [y, m, d] = day.split('-').map(Number) as [number, number, number]
+  const name = EN[m - 1] as string
+  const year = Math.abs(Date.parse(day) - Date.parse(today)) > FAR_MS ? ` ${y}` : ''
+  return `${day <= today ? 'due' : 'until'} ${d} ${name[0]!.toUpperCase()}${name.slice(1)}${year}`
+}
