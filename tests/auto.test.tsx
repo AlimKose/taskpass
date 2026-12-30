@@ -250,6 +250,33 @@ test('at the limit under the threshold Auto goes on by itself once the older act
   expect(w.now - from).toBeLessThan(2.1 * 3_600_000)
 })
 
+test('at the limit one look that fails does not end the wait', async ($, on) => {
+  const w = runWorld()
+  w.store[AUTO] = { on: true, max: 5, day: '', used: 0, lastAt: 0, acts: [[hourOf(w.now) - 22, 5]] }
+  engine(on, w)
+  await start($, w)
+  await $.turn.complete(turn)
+  await settle()
+  w.breaks = { 'session.id': 1 }
+  for (let i = 0; i < 9 && sent(w).length === 0; i++) await due(w)
+  await settle()
+  expect([w.breaks['session.id'], sent(w).length]).toEqual([0, 1])
+})
+
+test('a step that could not be counted is not sent, and the turn after the next prompt sends it', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  w.breaks = { 'set autoChat': 3 }
+  await $.turn.complete(turn)
+  await drain()
+  expect([w.breaks['set autoChat'], sent(w)]).toEqual([0, []])
+  await typedPrompt($, 'one more thing')
+  await $.turn.complete({ ...turn, turnId: 't2' })
+  await drain()
+  expect(sent(w)).toEqual(['continue from .task/w.md: 2. b wrapped'])
+})
+
 test('a prompt of the person and a new UTC day leave the count; acts over 24 hours old are not in it', async ($, on) => {
   const w = runWorld()
   w.store[AUTO] = { on: true, max: 50, day: '', used: 0, lastAt: 0, acts: [[hourOf(w.now) - 24, 9], [hourOf(w.now) - 23, 3]] }

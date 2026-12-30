@@ -5,7 +5,7 @@ import path from 'node:path'
 import os from 'node:os'
 import http from 'node:http'
 import {fork,spawnSync} from 'node:child_process'
-import {fileURLToPath} from 'node:url'
+import {fileURLToPath,pathToFileURL} from 'node:url'
 import {boardKey,companion,helperCode,proofOf} from './local.mjs'
 import {ask,ensure,start} from './client.mjs'
 
@@ -101,5 +101,17 @@ test('--again replaces only a helper of a lower version; the launcher any with a
     const old=await foreign(t,req=>req.headers['x-prove']?[200,JSON.stringify({proof:proofOf(KEY,req.headers['x-prove'])})]:[200,JSON.stringify({ok:true,code:'other',version})],{stop:()=>stops++})
     await ensure('',KEY,{again,port:old.port,begin:async()=>{starts++;return {ok:true}}})
     assert.deepEqual([version,again,stops,starts],[version,again,+replaced,+replaced])
+  }
+})
+
+test('a change in any file the helper runs is another code of it, so the launcher replaces it',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'board-code-')),from=fileURLToPath(new URL('..',import.meta.url))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  for(const d of ['board','src','scripts','brand','.claude-plugin'])fs.cpSync(path.join(from,d),path.join(root,d),{recursive:true})
+  const {helperCode}=await import(pathToFileURL(path.join(root,'board','local.mjs')).href)
+  for(const file of ['board/local.mjs','board/steps.mjs','src/block.ts','src/waits.ts','scripts/guard.mjs']){
+    const was=helperCode()
+    fs.appendFileSync(path.join(root,file),'\n// changed\n')
+    assert.notEqual(helperCode(),was,file)
   }
 })

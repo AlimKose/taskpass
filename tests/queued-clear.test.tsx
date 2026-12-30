@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing'
-import { AUTO, cleared, clears, drain, engine, goOn, LAST_SEED, notify, OK, planWorld, SEED, settle, slot, start, turn, typedPrompt } from './world.ts'
+import { AUTO, cleared, clears, drain, engine, goOn, LAST_SEED, logOf, notify, OK, planWorld, RUN, SEED, settle, slot, start, turn, typedPrompt } from './world.ts'
 import type { World } from './world.ts'
 
 const expire = async (w: World) => {
@@ -181,6 +181,17 @@ for (const [name, answer, box] of [
     expect(w.fills[0]).toContain('continue from .task/w.md')
     expect(w.fills[0]).toContain(box)
   })
+
+test('a turn behind a queued clear after which the plan waits for another one: the hold is the plan, not its findings', async ($, on) => {
+  const w = await queued($, on)
+  w.store[RUN] = { sent: 3, same: 0, open: 1, why: null, found: 3 }
+  const file = ['# w', '', 'Blocked-by: s4', '', w.file.slice(w.file.indexOf('## HANDOFF')).replace(/- \[ \]/g, '- [x]'), '## Findings', '- [ ] F-1. a gap', ''].join('\n')
+  w.files = { 'w.md': file, 's4·other.md': '# o\n\n- [ ] 1. open\n' }
+  await behind($, w, goOn('second'), { done: true, keep: true })
+  w.now += MIN
+  await cleared($, w)
+  expect([said(w), logOf(w, 's2')]).toEqual([[], [['none', 'onhold']]])
+})
 
 test('a late clear whose plan another chat changed sends nothing and leaves a record of why', async ($, on) => {
   const w = await queued($, on)
