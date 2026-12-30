@@ -117,7 +117,7 @@
 <source media="(prefers-color-scheme: dark)" srcset="app-dark.webp">
 <img class="shot wide" src="app-light.webp" width="1280" height="800" loading="lazy" alt="VS Code with a Claude Code chat: taskpass sent step 5 of the plan by itself, Claude works on it, the taskpass row stands above the prompt, and the Tasks window beside the chat shows 4 of 9 steps done">
 </picture>
-<p class="note">taskpass 0.4.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option <code>font_patch</code> on.</p>
+<p class="note">taskpass 0.5.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option <code>font_patch</code> on.</p>
 <p>One row above the prompt, for the chat you are in.</p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="row-dark.webp">
@@ -136,7 +136,7 @@
 </div>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="plans-dark.webp">
-<img class="shot" src="plans-light.webp" width="366" height="278" loading="lazy" alt="The Open plans window: s1·login·page at 4 of 9 steps in this chat, s2·order·emails at 2 of 3 and s3·search·page at 1 of 3, each with its next step">
+<img class="shot" src="plans-light.webp" width="366" height="278" loading="lazy" alt="The Open plans window: s1·login·page at 4 of 9 steps in this chat, s3·search·page at 1 of 3 and s2·order·emails at 2 of 3, each with its next step">
 </picture>
 </div>
 
@@ -144,26 +144,28 @@
 <p>No VS Code needed. The step count, Auto and the size of the conversation stand in one line under the prompt. In a fullscreen terminal a click on the count opens the plans, and <code>/taskpass auto on</code> works in any.</p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="terminal-dark.webp">
-<img class="shot wide" src="terminal-light.webp" width="1049" height="406" loading="lazy" alt="Claude Code in a terminal: taskpass sent step 5 of the plan by itself, the Open plans window beside the chat lists three plans with their next step, and the status row under the prompt reads 4/9 AUTO 1/10 161k/300k">
+<img class="shot wide" src="terminal-light.webp" width="1122" height="397" loading="lazy" alt="Claude Code in a terminal: taskpass sent step 5 of the plan by itself, the Open plans window beside the chat lists three plans with their next step, and the status row under the prompt reads 4/9 AUTO 1/10 161k/300k">
 </picture>
 <p class="note">A real run in a terminal. The project is an example and Claude's answers in it are scripted.</p>
 
 <h2 id="board">A board for all your projects</h2>
 <p>On Windows, a page on your own computer shows the open plans of every project, which of them wait for you, and the hours each project took.</p>
+<p>Its first page, <b>Now</b>, shows what waits for you and what is due.</p>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="board-now-dark.webp">
+<img class="shot wide" src="board-now-light.webp" width="1280" height="640" loading="lazy" alt="The page Now of the board: three decisions that wait for you, one overdue step and one due today, the two chats that write now above them, and beside them the chosen question with its suggestion and the buttons Continue in terminal, Open plan and Copy line">
+</picture>
+<p><b>Work</b> lists every open plan with its next step.</p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="board-work-dark.webp">
-<img class="shot wide" src="board-work-light.webp" width="1280" height="716" loading="lazy" alt="The Work page of the board: 14 open plans of four example projects with the next step of each, two of them marked as a question that waits for you, and a status, a private note and buttons in each row">
+<img class="shot wide" src="board-work-light.webp" width="1280" height="868" loading="lazy" alt="The Work page of the board: 14 open plans of four example projects with the next step of each, two of them marked as a question that waits for you, and a status, a private note and buttons in each row">
 </picture>
 <p>The plan map draws one project as a tree and a graph. Its main plan is in the middle, the branches around it, and the colour of a plan says open, on hold or waiting for you.</p>
 <picture>
 <source media="(prefers-color-scheme: dark)" srcset="board-map-dark.webp">
-<img class="shot wide" src="board-map-light.webp" width="1241" height="760" loading="lazy" alt="The plan map of the board: the main plan s0 in the middle, the branches account, checkout and search around it, and their plans as dots whose colour says open, on hold or waiting for you">
+<img class="shot wide" src="board-map-light.webp" width="1280" height="800" loading="lazy" alt="The plan map of the board: at the left the plans as a tree, in the middle the main plan s0 with the branches account, checkout and search around it, and their plans as dots whose colour says open, on hold or waiting for you">
 </picture>
-<p>The home page shows where the time went: the hours you or Claude spent on each project, by day.</p>
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="board-home-dark.webp">
-<img class="shot wide" src="board-home-light.webp" width="1280" height="615" loading="lazy" alt="The home page of the board: you in the middle, four example projects around it, larger the more hours they took, and a heat map of the hours by project and day">
-</picture>
+<p>A page of its own shows where the time went: the hours you or Claude spent on each project, by day.</p>
 <p class="note">The board with example projects. It runs on your machine only and needs Node.js 24. <a href="https://github.com/AlimKose/taskpass#the-board">How to start it</a></p>
 
 <h2>When Auto stops</h2>

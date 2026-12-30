@@ -34,7 +34,7 @@ Then try it on [three small steps](https://github.com/AlimKose/taskpass-example)
   <img src="docs/app-light.webp" width="860" alt="VS Code with a Claude Code chat: taskpass sent step 5 of the plan by itself, Claude works on it, the taskpass row stands above the prompt, and the Tasks window beside the chat shows 4 of 9 steps done">
 </picture>
 
-*taskpass 0.4.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option `font_patch` on.*
+*taskpass 0.5.0 in VS Code. The project is an example and Claude's answers in it are scripted; the plugin and its windows are real, drawn with the option `font_patch` on.*
 
 **1. Plans that outlive a chat.** Each piece of work is a Markdown file in `.task`: steps with the check that proves them, open
 defects, and the last handoff. You can read it, correct it and commit it. New plans are numbered and hang under one main plan, so
@@ -167,7 +167,7 @@ opened by a click on the step count:
   <img src="docs/terminal-light.webp" width="860" alt="Claude Code in a terminal: taskpass sent step 5 of the plan by itself, the Open plans window beside the chat lists three plans with their next step, and the status row under the prompt reads 4/9 AUTO 1/10 161k/300k">
 </picture>
 
-*A real run of Claude Code 2.1.358 with taskpass 0.3.0. The project is an example and Claude's answers in it are scripted.*
+*A real run of Claude Code 2.1.358 with taskpass 0.5.0. The project is an example and Claude's answers in it are scripted.*
 
 [Tested platforms](#tested-platforms) says what each part of the line is and what a terminal does not have.
 
@@ -210,7 +210,7 @@ out.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/plans-dark.webp">
-  <img src="docs/plans-light.webp" width="366" alt="The Open plans window: s1·login·page at 4 of 9 steps in this chat, s2·order·emails at 2 of 3 and s3·search·page at 1 of 3, each with its next step">
+  <img src="docs/plans-light.webp" width="366" alt="The Open plans window: s1·login·page at 4 of 9 steps in this chat, s3·search·page at 1 of 3 and s2·order·emails at 2 of 3, each with its next step">
 </picture>
 
 ### Many plans, one tree
@@ -243,9 +243,18 @@ A page on your own computer that shows the plans of all projects right under you
 `/taskpass board`: it opens `http://localhost:4747/` in your default browser. `board/board.cmd` in the plugin's folder does the same. Each browser needs this
 once, since it hands the browser the key to your plans. From then on that address is a bookmark: each session of Claude Code sees to it that the board runs.
 
+**Now**, the first page, shows what waits for you and what is due:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/board-now-dark.webp">
+  <img src="docs/board-now-light.webp" width="860" alt="The page Now of the board: three decisions that wait for you, one overdue step and one due today, the two chats that write now above them, and beside them the chosen question with its suggestion and the buttons Continue in terminal, Open plan and Copy line">
+</picture>
+
+**Plan map** draws one project:
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/board-map-dark.webp">
-  <img src="docs/board-map-light.webp" width="860" alt="The plan map of the board: the main plan s0 in the middle, the branches account, checkout and search around it, and their plans as dots whose colour says open, on hold or waiting for you">
+  <img src="docs/board-map-light.webp" width="860" alt="The plan map of the board: at the left the plans as a tree, in the middle the main plan s0 with the branches account, checkout and search around it, and their plans as dots whose colour says open, on hold or waiting for you">
 </picture>
 
 **Work** lists the open plans of all projects:
