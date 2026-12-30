@@ -5,6 +5,7 @@ import { ASK, AUTO, clears, drain, engine, goOn, lastLog, logOf, nl, planWorld, 
 import type { World } from './world.ts'
 
 const WAIT = '<!-- Auto: wait -->'
+const STOP = '<!-- Auto: stop -->'
 const endOn = async ($: any, text: string) => {
   await $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: false, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: text })
   await $.turn.complete({ ...turn, answer: text })
@@ -22,7 +23,8 @@ const look = async (w: World, n = 1) => {
 }
 // every turn end past the threshold with Auto on leaves a record with its reason: one chat stood for hours with none (2026-12-24)
 for (const [name, person, answer, hold] of [
-  ['a stop of the person', true, `Yes.${nl}${WAIT}`, 'stopped'],
+  ['a stop of the person', true, `Yes.${nl}${STOP}`, 'stopped'],
+  ['a wait of the answer to the person', true, `Done.${nl}${WAIT}`, 'wait'],
   ['a wait of the answer', false, `Later.${nl}${WAIT}`, 'wait'],
   ['an answer that did not say', false, 'Done.', 'unsaid'],
 ] as const)
@@ -148,7 +150,8 @@ test('a question still holds after a reload, and the chat says so again', async 
 })
 
 for (const [name, person, answer, says] of [
-  ['a stop of the person', true, `Yes.${nl}${WAIT}`, 'you said stop'],
+  ['a stop of the person', true, `Yes.${nl}${STOP}`, 'you said stop'],
+  ['a wait of the answer to the person', true, `Done.${nl}${WAIT}`, 'ended its answer on wait'],
   ['a wait of the answer', false, `Later.${nl}${WAIT}`, 'ended its answer on wait'],
   ['an answer that did not say', false, 'Done.', 'did not say if Auto may go on'],
 ] as const)

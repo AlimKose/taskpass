@@ -1,4 +1,5 @@
-// Auto acts only on an answer that ends on `Auto: go`. `Auto: wait` after a person's prompt holds it until they speak again, and an answer
+// Auto acts only on an answer that ends on `Auto: go`. `Auto: stop` (the person said so) and `Auto: wait` (Claude waits) after a person's
+// prompt hold it until they speak again, and an answer
 // that says neither goes back once (before: no sign meant go, and Auto sent a step a second after "stop", seen 2026-12-24).
 import { expect, test } from 'claude-code/testing'
 import { autoWord, joined, shownWithout, turnBlock, withoutBlock } from '../src/block.ts'
@@ -8,13 +9,14 @@ const stop = ($: any, last: string, again = false): Promise<any> =>
   $.classic.Stop({ hook_event_name: 'Stop', stop_hook_active: again, session_id: 's', transcript_path: 't', cwd: 'C:/repo', last_assistant_message: last })
 const GO = '<!-- Auto: go -->'
 const WAIT = '<!-- Auto: wait -->'
+const STOP = '<!-- Auto: stop -->'
 
 const endOn = async ($: any, text: string) => {
   await stop($, text)
   await $.turn.complete({ ...turn, answer: text })
   await drain()
 }
-const PAUSED = ['Yes, you can close the chat.', '', '➡️ Next step: 2. b — src/b.ts', '', LINE.replace(' -->', ' Auto: wait -->')].join(nl)
+const PAUSED = ['Yes, you can close the chat.', '', '➡️ Next step: 2. b — src/b.ts', '', LINE.replace(' -->', ' Auto: stop -->')].join(nl)
 const note = (r: any) => (r.additionalContext ?? []).join(' ')
 
 test('a person who says stop gets no next step, also not after a task that ends later; their next prompt lets Auto go on', async ($, on) => {
@@ -35,6 +37,23 @@ test('a person who says stop gets no next step, also not after a task that ends 
   expect(sent(w).length).toBe(1)
 })
 
+// seen 2026-12-30: "go on" was answered with a wait because the context was full, and the row said "your stop"
+test('a wait of Claude in the answer to the person holds like a stop, but is not called theirs', async ($, on) => {
+  const w = runWorld()
+  engine(on, w)
+  await start($, w)
+  await typedPrompt($, 'go on')
+  await endOn($, `Done. This chat is full.${nl}${WAIT}`)
+  await notify($, 'b1')
+  await endOn($, goOn('The build is green.'))
+  expect(sent(w)).toEqual([])
+  expect(w.toasts.some(t => t.includes('you said stop'))).toBe(false)
+  expect(w.toasts.filter(t => t.includes('Claude ended its answer on wait')).length).toBe(1)
+  await typedPrompt($, 'go on')
+  await endOn($, goOn('ok'))
+  expect(sent(w).length).toBe(1)
+})
+
 test('the step already in the queue does not start either, and no other goes out in its place', async ($, on) => {
   const w = runWorld()
   engine(on, w)
@@ -47,7 +66,7 @@ test('the step already in the queue does not start either, and no other goes out
   expect(sent(w)).toEqual([step])
 })
 
-for (const [said, n] of [[`Yes, you can close it.${nl}${WAIT}`, 0], [goOn('Done.'), 1]] as const)
+for (const [said, n] of [[`Yes, you can close it.${nl}${STOP}`, 0], [goOn('Done.'), 1]] as const)
   test(`past the threshold a stop holds the renewal too: ${n} with the answer "${said.slice(0, 5)}"`, async ($, on) => {
     const w = planWorld()
     engine(on, w)
@@ -168,6 +187,8 @@ test('a question holds Auto over go', async ($, on) => {
 
 test('the word is read at the end alone, in the handoff line or its own comment, and never reaches the screen or the saved block', async ($, on) => {
   const inLine = LINE.replace(' -->', ' Auto: go -->')
+  expect(autoWord(STOP)).toBe('stop')
+  expect(withoutBlock(`x${nl}${STOP}`)).toBe('x')
   expect([GO, WAIT, `x${nl}${GO}${nl}`, inLine, `${LINE}${nl}${WAIT}`, `${GO}${nl}${LINE}`].map(autoWord)).toEqual(['go', 'wait', 'go', 'go', 'wait', 'go'])
   expect(['ok', 'Auto: go', `${GO} and more`, '<!-- Auto: maybe -->', '--> Auto: go -->', undefined].map(autoWord)).toEqual([null, null, null, null, null, null])
   expect(turnBlock(`x${nl}${inLine}`)).toEqual(turnBlock(`x${nl}${LINE}`))
@@ -184,9 +205,9 @@ test('the person\'s prompt carries the rule for the line with Auto on, also wher
   const w = runWorld()
   engine(on, w)
   await start($, w)
-  expect(note(await typedPrompt($, 'how long does it take'))).toContain('Auto: wait')
+  expect(note(await typedPrompt($, 'how long does it take'))).toContain('Auto: stop')
   w.file = w.file.replace(/- \[ \] (.*)/g, '- [ ] $1 (on hold: later)')
-  expect(note(await typedPrompt($, 'and now'))).toContain('Auto: wait')
+  expect(note(await typedPrompt($, 'and now'))).toContain('Auto: stop')
   w.store[AUTO] = { ...(w.store[AUTO] as object), on: false }
-  expect(note(await typedPrompt($, 'and then'))).not.toContain('Auto: wait')
+  expect(note(await typedPrompt($, 'and then'))).not.toContain('Auto: stop')
 })
