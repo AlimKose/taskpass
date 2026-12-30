@@ -177,7 +177,7 @@ export const homeCss=`
 .both section{min-width:0;padding:16px}
 .both section:last-child{container-type:inline-size;border-left:1px solid var(--c-edge)}
 @container(max-width:800px){.heat .thin{color:transparent}}
-.around{width:100%;height:min(calc(100vh - 110px),640px);touch-action:none;user-select:none}
+.around{width:100%;height:min(calc(100vh - 114px),640px);touch-action:none;user-select:none}
 .around text{fill:var(--c-dim);font-size:12px;text-anchor:middle;pointer-events:none}
 .around .name{fill:var(--c-text);font-size:13px;font-weight:600}
 .around .tie{stroke:var(--c-guide)}
